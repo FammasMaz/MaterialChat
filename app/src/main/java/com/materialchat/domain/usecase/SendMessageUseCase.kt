@@ -68,6 +68,7 @@ class SendMessageUseCase @Inject constructor(
     private val recallMemoriesUseCase: RecallMemoriesUseCase,
     private val extractMemoriesUseCase: ExtractMemoriesUseCase,
     private val autoArchiveConnectionChecks: AutoArchiveConnectionChecksUseCase,
+    private val chatHistoryMemory: ChatHistoryMemoryUseCase,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @ApplicationContext private val context: Context
 ) {
@@ -226,7 +227,14 @@ class SendMessageUseCase @Inject constructor(
         val messages = conversationRepository.getMessages(conversationId)
 
         val isConnectionCheck = ConnectionCheckDetector.isConnectionCheck(userContent)
-        val recalledMemories = if (conversation.isEphemeral || isConnectionCheck) {
+        val referenceSavedMemories = !conversation.isEphemeral && !isConnectionCheck &&
+            runCatching { appPreferences.referenceSavedMemories.first() }.getOrDefault(true)
+        val chatHistorySection = if (conversation.isEphemeral || isConnectionCheck) {
+            null
+        } else {
+            runCatching { chatHistoryMemory.buildPromptSection(conversationId, provider) }.getOrNull()
+        }
+        val recalledMemories = if (!referenceSavedMemories) {
             emptyList()
         } else {
             runCatching {
@@ -246,7 +254,7 @@ class SendMessageUseCase @Inject constructor(
         val memoryAwarePrompt = appendRecalledMemories(
             basePrompt = webSearchContext.systemPrompt,
             recalledMemories = recalledMemories
-        )
+        ).let { prompt -> chatHistorySection?.appendTo(prompt) ?: prompt }
         val requestSystemPrompt = appendImageToolInstructions(
             basePrompt = memoryAwarePrompt,
             modelName = conversation.modelName
@@ -455,7 +463,7 @@ class SendMessageUseCase @Inject constructor(
                         )
                     }
 
-                        if (!conversation.isEphemeral && !isConnectionCheck && !memoryExtractionScheduled && completedContent.isNotBlank()) {
+                        if (referenceSavedMemories && !memoryExtractionScheduled && completedContent.isNotBlank()) {
                             memoryExtractionScheduled = true
                             schedulePassiveMemoryExtraction(
                                 provider = provider,
@@ -469,6 +477,11 @@ class SendMessageUseCase @Inject constructor(
                                 recalledMemories = recalledMemories
                             ) { updatedMetadata ->
                                 memoryMetadataJson = updatedMetadata
+                            }
+                        }
+                        if (!conversation.isEphemeral && !isConnectionCheck && !provider.type.isOnDevice && completedContent.isNotBlank()) {
+                            applicationScope.launch {
+                                runCatching { chatHistoryMemory.refreshProfileIfDue(provider, conversation.modelName) }
                             }
                         }
                         if (!conversation.isEphemeral && isConnectionCheck && completedContent.isNotBlank()) {

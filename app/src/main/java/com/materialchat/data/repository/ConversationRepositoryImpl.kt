@@ -527,6 +527,31 @@ class ConversationRepositoryImpl @Inject constructor(
         return conversationDao.getConnectionCheckCandidateIds(maxUserMessages, maxUserMessageChars)
     }
 
+    override suspend fun getRecentChatDigests(
+        excludeConversationId: String?,
+        limit: Int,
+        updatedAfter: Long
+    ): List<com.materialchat.domain.model.ChatDigest> = withContext(Dispatchers.IO) {
+        val conversations = conversationDao.getRecentConversationsForContext(
+            excludeId = excludeConversationId ?: "",
+            updatedAfter = updatedAfter,
+            limit = limit
+        )
+        if (conversations.isEmpty()) return@withContext emptyList()
+        val messagesByConversation = conversations.map { it.id }
+            .chunked(500)
+            .flatMap { messageDao.getUserMessageTexts(it) }
+            .groupBy({ it.conversationId }, { it.content })
+        conversations.map { conversation ->
+            com.materialchat.domain.model.ChatDigest(
+                conversationId = conversation.id,
+                title = conversation.title,
+                updatedAt = conversation.updatedAt,
+                userMessages = messagesByConversation[conversation.id].orEmpty()
+            )
+        }
+    }
+
     // ========== Sibling Branch Operations ==========
 
     override fun observeSiblingBranches(parentId: String, branchSourceMessageId: String): Flow<List<Conversation>> {

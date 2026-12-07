@@ -81,9 +81,11 @@ import com.materialchat.ui.theme.CustomShapes
 @Composable
 fun MemoriesScreen(
     onNavigateBack: () -> Unit,
-    viewModel: MemoriesViewModel = hiltViewModel()
+    viewModel: MemoriesViewModel = hiltViewModel(),
+    aboutYouViewModel: AboutYouViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val aboutYou by aboutYouViewModel.uiState.collectAsStateWithLifecycle()
     val haptics = rememberHapticFeedback()
     var showDeleteAllDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -95,6 +97,9 @@ fun MemoriesScreen(
                 is MemoriesEvent.ShowSnackbar -> snackbarHostState.showSnackbar(event.message)
             }
         }
+    }
+    LaunchedEffect(aboutYouViewModel) {
+        aboutYouViewModel.messages.collect { snackbarHostState.showSnackbar(it) }
     }
 
     Scaffold(
@@ -139,6 +144,15 @@ fun MemoriesScreen(
         ExpressiveContentSurface(
             padding = PaddingValues(top = paddingValues.calculateTopPadding())
         ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+            AboutYouCard(
+                state = aboutYou,
+                onSave = aboutYouViewModel::save,
+                onRebuild = aboutYouViewModel::rebuild,
+                onClear = aboutYouViewModel::clear,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)
+            )
+            Box(modifier = Modifier.weight(1f)) {
             when {
                 state.isLoading -> MemoriesLoadingContent()
                 state.error != null -> LoadErrorContent(
@@ -152,6 +166,8 @@ fun MemoriesScreen(
                     onSearchQueryChange = viewModel::updateSearchQuery,
                     onDeleteMemory = viewModel::deleteMemory
                 )
+            }
+            }
             }
         }
     }

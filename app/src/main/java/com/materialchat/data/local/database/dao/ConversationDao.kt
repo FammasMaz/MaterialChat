@@ -278,6 +278,25 @@ interface ConversationDao {
     suspend fun getConnectionCheckCandidateIds(maxUserMessages: Int, maxUserMessageChars: Int): List<String>
 
     /**
+     * Most recently active main-list conversations for chat-history context: not temporary,
+     * not archived (which also keeps auto-archived "u up?" chats out), root threads only, with
+     * at least one user message, excluding [excludeId]. When [updatedAfter] is set, only
+     * conversations active after it.
+     */
+    @Query("""
+        SELECT c.* FROM conversations c
+        WHERE c.is_ephemeral = 0
+        AND c.is_archived = 0
+        AND c.parent_id IS NULL
+        AND c.id != :excludeId
+        AND c.updated_at > :updatedAfter
+        AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.role = 'USER')
+        ORDER BY c.updated_at DESC
+        LIMIT :limit
+    """)
+    suspend fun getRecentConversationsForContext(excludeId: String, updatedAfter: Long, limit: Int): List<ConversationEntity>
+
+    /**
      * Get all root conversations with their branch counts.
      * Returns a Flow of root conversations.
      */

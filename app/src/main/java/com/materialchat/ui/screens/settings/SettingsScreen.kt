@@ -381,6 +381,8 @@ fun SettingsScreen(
     val onAlwaysShowThinkingChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateAlwaysShowThinking(enabled) } }
     val onShowTokenCounterChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateShowTokenCounter(enabled) } }
     val onAutoArchiveConnectionChecksChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateAutoArchiveConnectionChecks(enabled) } }
+    val onReferenceSavedMemoriesChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateReferenceSavedMemories(enabled) } }
+    val onReferenceChatHistoryChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateReferenceChatHistory(enabled) } }
     val onAutoCheckUpdatesChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateAutoCheckUpdates(enabled) } }
     val onCheckForUpdates = remember(viewModel) { { viewModel.checkForUpdates() } }
     val onDownloadUpdate = remember(viewModel) { { update: AppUpdate -> viewModel.downloadUpdate(update) } }
@@ -492,6 +494,8 @@ fun SettingsScreen(
             onAlwaysShowThinkingChange = onAlwaysShowThinkingChange,
             onShowTokenCounterChange = onShowTokenCounterChange,
             onAutoArchiveConnectionChecksChange = onAutoArchiveConnectionChecksChange,
+            onReferenceSavedMemoriesChange = onReferenceSavedMemoriesChange,
+            onReferenceChatHistoryChange = onReferenceChatHistoryChange,
             onAutoCheckUpdatesChange = onAutoCheckUpdatesChange,
             onCheckForUpdates = onCheckForUpdates,
             onDownloadUpdate = onDownloadUpdate,
@@ -692,6 +696,8 @@ private fun SettingsContent(
     onAlwaysShowThinkingChange: (Boolean) -> Unit,
     onShowTokenCounterChange: (Boolean) -> Unit,
     onAutoArchiveConnectionChecksChange: (Boolean) -> Unit,
+    onReferenceSavedMemoriesChange: (Boolean) -> Unit,
+    onReferenceChatHistoryChange: (Boolean) -> Unit,
     onAutoCheckUpdatesChange: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (AppUpdate) -> Unit,
@@ -766,6 +772,8 @@ private fun SettingsContent(
                     onAlwaysShowThinkingChange = onAlwaysShowThinkingChange,
                     onShowTokenCounterChange = onShowTokenCounterChange,
                     onAutoArchiveConnectionChecksChange = onAutoArchiveConnectionChecksChange,
+                    onReferenceSavedMemoriesChange = onReferenceSavedMemoriesChange,
+                    onReferenceChatHistoryChange = onReferenceChatHistoryChange,
                     onAutoCheckUpdatesChange = onAutoCheckUpdatesChange,
                     onCheckForUpdates = onCheckForUpdates,
                     onDownloadUpdate = onDownloadUpdate,
@@ -850,6 +858,8 @@ private fun SuccessContent(
     onAlwaysShowThinkingChange: (Boolean) -> Unit,
     onShowTokenCounterChange: (Boolean) -> Unit,
     onAutoArchiveConnectionChecksChange: (Boolean) -> Unit,
+    onReferenceSavedMemoriesChange: (Boolean) -> Unit,
+    onReferenceChatHistoryChange: (Boolean) -> Unit,
     onAutoCheckUpdatesChange: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (AppUpdate) -> Unit,
@@ -1171,11 +1181,29 @@ private fun SuccessContent(
             SettingsGroup {
                 SettingsNavRow(
                     index = 0,
-                    count = 1,
+                    count = 3,
                     title = "Memories",
                     icon = Icons.Outlined.Memory,
-                    supporting = "Review, search, and delete passive memories saved on this device",
+                    supporting = "Review saved memories and what MaterialChat knows about you",
                     onClick = onNavigateToMemories
+                )
+                SettingsToggleRow(
+                    index = 1,
+                    count = 3,
+                    title = "Reference saved memories",
+                    supporting = "Save and recall facts and preferences you share",
+                    icon = Icons.Outlined.AutoAwesome,
+                    checked = uiState.referenceSavedMemories,
+                    onCheckedChange = onReferenceSavedMemoriesChange
+                )
+                SettingsToggleRow(
+                    index = 2,
+                    count = 3,
+                    title = "Reference chat history",
+                    supporting = "Let cloud models use your recent chats and an \"About you\" summary",
+                    icon = Icons.Outlined.History,
+                    checked = uiState.referenceChatHistory,
+                    onCheckedChange = onReferenceChatHistoryChange
                 )
             }
         }

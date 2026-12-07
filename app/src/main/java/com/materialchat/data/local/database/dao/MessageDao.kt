@@ -24,6 +24,17 @@ import kotlinx.coroutines.flow.Flow
 interface MessageDao {
 
     /**
+     * User-message text for [conversationIds], oldest first, for chat-history digests.
+     * Only the columns the digest needs, so large assistant replies are never loaded.
+     */
+    @Query("""
+        SELECT conversation_id AS conversationId, content, created_at AS createdAt FROM messages
+        WHERE role = 'USER' AND conversation_id IN (:conversationIds) AND TRIM(content) != ''
+        ORDER BY created_at ASC
+    """)
+    suspend fun getUserMessageTexts(conversationIds: List<String>): List<UserMessageText>
+
+    /**
      * Insert a new message. Replaces on conflict.
      */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -379,3 +390,10 @@ interface MessageDao {
     """)
     suspend fun getAvgDurationByModelSince(timestamp: Long): List<ModelAvgDuration>
 }
+
+/** Projection for [MessageDao.getUserMessageTexts]. */
+data class UserMessageText(
+    val conversationId: String,
+    val content: String,
+    val createdAt: Long
+)

@@ -297,6 +297,18 @@ interface ConversationRepository {
     suspend fun getConnectionCheckCandidateIds(maxUserMessages: Int, maxUserMessageChars: Int): List<String> =
         emptyList()
 
+    /**
+     * Digests (title, last activity, user messages only) of the [limit] most recently active
+     * main-list conversations other than [excludeConversationId], newest first. Temporary,
+     * archived and branch conversations are excluded. [updatedAfter] limits it to chats active
+     * after that time.
+     */
+    suspend fun getRecentChatDigests(
+        excludeConversationId: String?,
+        limit: Int,
+        updatedAfter: Long = 0L
+    ): List<com.materialchat.domain.model.ChatDigest> = emptyList()
+
     // ========== Sibling Branch Operations ==========
 
     /**

@@ -32,6 +32,7 @@ import com.materialchat.domain.repository.WebSearchRepository
 import com.materialchat.domain.usecase.BranchConversationUseCase
 import com.materialchat.domain.usecase.ExportConversationUseCase
 import com.materialchat.domain.usecase.AutoArchiveConnectionChecksUseCase
+import com.materialchat.domain.usecase.ChatHistoryMemoryUseCase
 import com.materialchat.domain.usecase.ExtractMemoriesUseCase
 import com.materialchat.domain.usecase.GenerateConversationTitleUseCase
 import com.materialchat.domain.usecase.GetConversationsUseCase
@@ -401,6 +402,7 @@ class ChatViewModelAttachmentCleanupTest {
             recallMemoriesUseCase = RecallMemoriesUseCase(memory),
             extractMemoriesUseCase = ExtractMemoriesUseCase(chat, memory, localModels, providers, preferences, Json),
             autoArchiveConnectionChecks = AutoArchiveConnectionChecksUseCase(persistence, preferences),
+            chatHistoryMemory = ChatHistoryMemoryUseCase(persistence, memory, chat, providers, preferences),
             applicationScope = applicationScope,
             context = context
         )

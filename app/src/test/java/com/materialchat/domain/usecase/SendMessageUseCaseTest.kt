@@ -53,6 +53,9 @@ class SendMessageUseCaseTest {
     private lateinit var applicationScope: TestScope
     private lateinit var context: Context
     private lateinit var sendMessageUseCase: SendMessageUseCase
+    private val chatHistoryMemory = mockk<ChatHistoryMemoryUseCase>(relaxed = true).also {
+        coEvery { it.buildPromptSection(any(), any(), any()) } returns null
+    }
 
     private val testProvider = Provider(
         id = "provider-1",
@@ -106,6 +109,7 @@ class SendMessageUseCaseTest {
             recallMemoriesUseCase = recallMemoriesUseCase,
             extractMemoriesUseCase = extractMemoriesUseCase,
             autoArchiveConnectionChecks = mockk(relaxed = true),
+            chatHistoryMemory = chatHistoryMemory,
             applicationScope = applicationScope,
             context = context
         )
@@ -138,6 +142,37 @@ class SendMessageUseCaseTest {
         assertEquals(MessageRole.ASSISTANT, assistantMessage.role)
         assertEquals("", assistantMessage.content)
         assertTrue(assistantMessage.isStreaming)
+    }
+
+    @Test
+    fun `invoke - appends chat history context to the system prompt`() = runTest {
+        setupSuccessfulFlow()
+        coEvery { chatHistoryMemory.buildPromptSection(any(), any(), any()) } returns ChatHistorySection(
+            profile = "## Preferences\n- Prefers metric units (2026-11-02)",
+            recentChats = "- 2026-12-01 · Lisbon trip: planning a March trip",
+            now = 0L
+        )
+        val systemPromptSlot = slot<String>()
+        every {
+            chatRepository.sendMessage(
+                provider = any(),
+                messages = any(),
+                model = any(),
+                reasoningEffort = any(),
+                systemPrompt = capture(systemPromptSlot),
+                disableTools = any(),
+                nativeWebSearch = any(),
+                ownerId = any()
+            )
+        } returns completedFlow("Hello!")
+
+        // "Hello!" (the default) is a connection check, which skips chat history on purpose.
+        invokeUseCase(userContent = "Plan my weekend", systemPrompt = "Be helpful.").toList()
+
+        val prompt = systemPromptSlot.captured
+        assertTrue(prompt.startsWith("Be helpful."))
+        assertTrue(prompt.contains("Prefers metric units"))
+        assertTrue(prompt.contains("Lisbon trip: planning a March trip"))
     }
 
     @Test

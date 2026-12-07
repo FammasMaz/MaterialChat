@@ -1,0 +1,96 @@
+package com.materialchat.data.repository
+
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.materialchat.data.local.database.MaterialChatDatabase
+import com.materialchat.data.local.database.entity.ConversationEntity
+import com.materialchat.data.mapper.toEntity
+import com.materialchat.domain.model.Message
+import com.materialchat.domain.model.MessageRole
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * "Reference chat history" digests come from real Room queries: newest first, user messages only
+ * (in order), and never the current chat, temporary chats, archived chats, branches, or chats
+ * without a user message.
+ */
+@RunWith(AndroidJUnit4::class)
+class ChatDigestQueryTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private lateinit var database: MaterialChatDatabase
+    private lateinit var repository: ConversationRepositoryImpl
+
+    @Before
+    fun setUp() {
+        database = Room.inMemoryDatabaseBuilder(context, MaterialChatDatabase::class.java).build()
+        repository = ConversationRepositoryImpl(database.conversationDao(), database.messageDao(), context)
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun digestsAreNewestFirstUserOnlyAndFiltered() = runBlocking {
+        conversation("old", updatedAt = 100)
+        message("old", MessageRole.USER, "first question", 1)
+        message("old", MessageRole.ASSISTANT, "long assistant answer", 2)
+        message("old", MessageRole.USER, "follow up", 3)
+        conversation("new", updatedAt = 300)
+        message("new", MessageRole.USER, "newest question", 4)
+        conversation("current", updatedAt = 400)
+        message("current", MessageRole.USER, "this chat", 5)
+        conversation("temp", updatedAt = 500, ephemeral = true)
+        message("temp", MessageRole.USER, "temporary", 6)
+        conversation("archived", updatedAt = 600, archived = true)
+        message("archived", MessageRole.USER, "u up?", 7)
+        conversation("branch", updatedAt = 700, parentId = "old")
+        message("branch", MessageRole.USER, "branch question", 8)
+        conversation("assistantOnly", updatedAt = 800)
+        message("assistantOnly", MessageRole.ASSISTANT, "hello", 9)
+
+        val digests = repository.getRecentChatDigests(excludeConversationId = "current", limit = 10)
+        assertEquals(listOf("new", "old"), digests.map { it.conversationId })
+        assertEquals(listOf("first question", "follow up"), digests[1].userMessages)
+
+        val since = repository.getRecentChatDigests(excludeConversationId = null, limit = 10, updatedAfter = 200)
+        assertEquals(listOf("current", "new"), since.map { it.conversationId })
+        assertEquals(1, repository.getRecentChatDigests(excludeConversationId = null, limit = 1).size)
+    }
+
+    private suspend fun conversation(
+        id: String,
+        updatedAt: Long,
+        ephemeral: Boolean = false,
+        archived: Boolean = false,
+        parentId: String? = null
+    ) {
+        database.conversationDao().insert(
+            ConversationEntity(
+                id = id,
+                title = id,
+                providerId = null,
+                modelName = "model",
+                isEphemeral = ephemeral,
+                isArchived = archived,
+                parentId = parentId,
+                createdAt = 1L,
+                updatedAt = updatedAt
+            )
+        )
+    }
+
+    private suspend fun message(conversationId: String, role: MessageRole, content: String, createdAt: Long) {
+        // Inserted directly so the conversations' updated_at stays as set above.
+        database.messageDao().insert(
+            Message(conversationId = conversationId, role = role, content = content, createdAt = createdAt).toEntity()
+        )
+    }
+}

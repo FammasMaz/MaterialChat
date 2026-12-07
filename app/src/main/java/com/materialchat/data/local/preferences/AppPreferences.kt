@@ -93,6 +93,10 @@ class AppPreferences(private val context: Context) {
         val SHOW_TOKEN_COUNTER = booleanPreferencesKey("show_token_counter")
         val AUTO_ARCHIVE_CONNECTION_CHECKS = booleanPreferencesKey("auto_archive_connection_checks")
         val CONNECTION_CHECK_SWEEP_DONE = booleanPreferencesKey("connection_check_sweep_done")
+        val REFERENCE_SAVED_MEMORIES = booleanPreferencesKey("reference_saved_memories")
+        val REFERENCE_CHAT_HISTORY = booleanPreferencesKey("reference_chat_history")
+        val USER_PROFILE_TEXT = stringPreferencesKey("user_profile_text")
+        val USER_PROFILE_BUILT_AT = longPreferencesKey("user_profile_built_at")
         val FONT_SIZE_SCALE = stringPreferencesKey("font_size_scale")
         val PITCH_BLACK_DARK = booleanPreferencesKey("pitch_black_dark")
         val NEURAL_EXPRESSIVE = booleanPreferencesKey("neural_expressive")
@@ -895,6 +899,55 @@ class AppPreferences(private val context: Context) {
     suspend fun setShowTokenCounter(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[Keys.SHOW_TOKEN_COUNTER] = enabled
+        }
+    }
+
+    // ========== Chat-history memory ==========
+
+    /** "Reference saved memories": recall saved memories into prompts. On by default. */
+    val referenceSavedMemories: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[Keys.REFERENCE_SAVED_MEMORIES] ?: true
+    }.distinctUntilChanged()
+
+    suspend fun setReferenceSavedMemories(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[Keys.REFERENCE_SAVED_MEMORIES] = enabled }
+    }
+
+    /**
+     * "Reference chat history": send a digest of recent chats and the "About you" profile with
+     * cloud requests, ChatGPT/Gemini style. On by default.
+     */
+    val referenceChatHistory: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[Keys.REFERENCE_CHAT_HISTORY] ?: true
+    }.distinctUntilChanged()
+
+    suspend fun setReferenceChatHistory(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[Keys.REFERENCE_CHAT_HISTORY] = enabled }
+    }
+
+    /** The "About you" profile distilled from past chats (user-editable). Empty when none. */
+    val userProfileText: Flow<String> = dataStore.data.map { preferences ->
+        preferences[Keys.USER_PROFILE_TEXT].orEmpty()
+    }.distinctUntilChanged()
+
+    /** When the profile was last rebuilt from chats (epoch ms), 0 when never. */
+    val userProfileBuiltAt: Flow<Long> = dataStore.data.map { preferences ->
+        preferences[Keys.USER_PROFILE_BUILT_AT] ?: 0L
+    }.distinctUntilChanged()
+
+    /** Stores [text]; [builtAt] is set after a rebuild from chats, left unchanged for user edits. */
+    suspend fun setUserProfile(text: String, builtAt: Long? = null) {
+        dataStore.edit { preferences ->
+            preferences[Keys.USER_PROFILE_TEXT] = text
+            if (builtAt != null) preferences[Keys.USER_PROFILE_BUILT_AT] = builtAt
+        }
+    }
+
+    /** Clears the profile; the next rebuild starts from scratch over all recent chats. */
+    suspend fun clearUserProfile() {
+        dataStore.edit { preferences ->
+            preferences.remove(Keys.USER_PROFILE_TEXT)
+            preferences.remove(Keys.USER_PROFILE_BUILT_AT)
         }
     }
 

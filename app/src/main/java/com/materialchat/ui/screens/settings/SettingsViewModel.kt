@@ -306,15 +306,21 @@ class SettingsViewModel @Inject constructor(
                 appPreferences.defaultImageOutputFormat,
                 combine(
                     appPreferences.preferOnDeviceTitleModel,
-                    appPreferences.autoArchiveConnectionChecks
-                ) { preferOnDevice, autoArchive -> preferOnDevice to autoArchive }
+                    appPreferences.autoArchiveConnectionChecks,
+                    appPreferences.referenceSavedMemories,
+                    appPreferences.referenceChatHistory
+                ) { preferOnDevice, autoArchive, savedMemories, chatHistory ->
+                    MemoryToggles(preferOnDevice, autoArchive, savedMemories, chatHistory)
+                }
             ) { data, fontSizeScale, imageModel, imageFormat, onDeviceAndArchive ->
                 data.copy(
                     fontSizeScale = fontSizeScale,
                     defaultImageGenerationModel = imageModel,
                     defaultImageOutputFormat = imageFormat,
-                    preferOnDeviceTitleModel = onDeviceAndArchive.first,
-                    autoArchiveConnectionChecks = onDeviceAndArchive.second
+                    preferOnDeviceTitleModel = onDeviceAndArchive.preferOnDevice,
+                    autoArchiveConnectionChecks = onDeviceAndArchive.autoArchive,
+                    referenceSavedMemories = onDeviceAndArchive.referenceSavedMemories,
+                    referenceChatHistory = onDeviceAndArchive.referenceChatHistory
                 )
             },
                 combine(
@@ -394,6 +400,8 @@ class SettingsViewModel @Inject constructor(
                         fontSizeScale = data.fontSizeScale,
                         showTokenCounter = data.showTokenCounter,
                         autoArchiveConnectionChecks = data.autoArchiveConnectionChecks,
+                        referenceSavedMemories = data.referenceSavedMemories,
+                        referenceChatHistory = data.referenceChatHistory,
                         appVersion = appVersion,
                         autoCheckUpdates = data.autoCheckUpdates,
                         updateState = data.updateState,
@@ -1185,6 +1193,22 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun updateReferenceSavedMemories(enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching { appPreferences.setReferenceSavedMemories(enabled) }.onFailure {
+                _events.emit(SettingsEvent.ShowSnackbar(message = CopyRules.failureLine("save memory setting")))
+            }
+        }
+    }
+
+    fun updateReferenceChatHistory(enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching { appPreferences.setReferenceChatHistory(enabled) }.onFailure {
+                _events.emit(SettingsEvent.ShowSnackbar(message = CopyRules.failureLine("save chat history setting")))
+            }
+        }
+    }
+
     /**
      * Updates whether "u up?" / "test" chats are archived automatically.
      */
@@ -1498,11 +1522,20 @@ class SettingsViewModel @Inject constructor(
         val fontSizeScale: Float,
         val showTokenCounter: Boolean,
         val autoArchiveConnectionChecks: Boolean = true,
+        val referenceSavedMemories: Boolean = true,
+        val referenceChatHistory: Boolean = true,
         val webSearchEnabled: Boolean = false,
         val webSearchProvider: String = "EXA",
         val searxngBaseUrl: String = "",
         val webSearchMaxResults: Int = 5,
         val premiumState: PremiumState = PremiumState()
+    )
+
+    private data class MemoryToggles(
+        val preferOnDevice: Boolean,
+        val autoArchive: Boolean,
+        val referenceSavedMemories: Boolean,
+        val referenceChatHistory: Boolean
     )
 
     /**

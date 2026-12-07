@@ -71,6 +71,8 @@ sealed interface SettingsUiState {
         val alwaysShowThinking: Boolean = false,
         val showTokenCounter: Boolean = false,
         val autoArchiveConnectionChecks: Boolean = true,
+        val referenceSavedMemories: Boolean = true,
+        val referenceChatHistory: Boolean = true,
         // Web search settings
         val webSearchEnabled: Boolean = false,
         val webSearchProvider: String = "EXA",
