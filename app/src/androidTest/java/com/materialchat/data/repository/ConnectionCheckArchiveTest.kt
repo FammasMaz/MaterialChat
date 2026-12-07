@@ -9,10 +9,7 @@ import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.usecase.AutoArchiveConnectionChecksUseCase
-import io.mockk.every
-import io.mockk.mockk
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,9 +35,12 @@ class ConnectionCheckArchiveTest {
     fun setUp() {
         database = Room.inMemoryDatabaseBuilder(context, MaterialChatDatabase::class.java).build()
         repository = ConversationRepositoryImpl(database.conversationDao(), database.messageDao(), context)
-        val preferences = mockk<AppPreferences>(relaxed = true)
-        every { preferences.autoArchiveConnectionChecks } returns flowOf(true)
-        every { preferences.connectionCheckSweepDone } returns flowOf(false)
+        // Real DataStore: mockk cannot mock final classes on API 26-27.
+        val preferences = AppPreferences(context)
+        runBlocking {
+            preferences.setAutoArchiveConnectionChecks(true) // also re-arms the sweep
+            preferences.setConnectionCheckSweepDone(false)
+        }
         useCase = AutoArchiveConnectionChecksUseCase(repository, preferences)
     }
 
