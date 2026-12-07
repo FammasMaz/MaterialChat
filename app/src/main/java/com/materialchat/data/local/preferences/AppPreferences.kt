@@ -97,6 +97,8 @@ class AppPreferences(private val context: Context) {
         val REFERENCE_CHAT_HISTORY = booleanPreferencesKey("reference_chat_history")
         val USER_PROFILE_TEXT = stringPreferencesKey("user_profile_text")
         val USER_PROFILE_BUILT_AT = longPreferencesKey("user_profile_built_at")
+        val USER_PROFILE_REVISION = longPreferencesKey("user_profile_revision")
+        val USER_PROFILE_LAST_ATTEMPT_AT = longPreferencesKey("user_profile_last_attempt_at")
         val FONT_SIZE_SCALE = stringPreferencesKey("font_size_scale")
         val PITCH_BLACK_DARK = booleanPreferencesKey("pitch_black_dark")
         val NEURAL_EXPRESSIVE = booleanPreferencesKey("neural_expressive")
@@ -935,19 +937,51 @@ class AppPreferences(private val context: Context) {
         preferences[Keys.USER_PROFILE_BUILT_AT] ?: 0L
     }.distinctUntilChanged()
 
-    /** Stores [text]; [builtAt] is set after a rebuild from chats, left unchanged for user edits. */
-    suspend fun setUserProfile(text: String, builtAt: Long? = null) {
+    /** Bumped by every user edit or clear, so a rebuild in flight never overwrites them. */
+    val userProfileRevision: Flow<Long> = dataStore.data.map { preferences ->
+        preferences[Keys.USER_PROFILE_REVISION] ?: 0L
+    }.distinctUntilChanged()
+
+    /** When a background rebuild was last attempted (epoch ms), for failure backoff. */
+    val userProfileLastAttemptAt: Flow<Long> = dataStore.data.map { preferences ->
+        preferences[Keys.USER_PROFILE_LAST_ATTEMPT_AT] ?: 0L
+    }.distinctUntilChanged()
+
+    suspend fun setUserProfileLastAttemptAt(at: Long) {
+        dataStore.edit { preferences -> preferences[Keys.USER_PROFILE_LAST_ATTEMPT_AT] = at }
+    }
+
+    /** A user edit of the profile. Keeps the rebuild cursor; bumps the revision. */
+    suspend fun setUserProfile(text: String) {
         dataStore.edit { preferences ->
             preferences[Keys.USER_PROFILE_TEXT] = text
-            if (builtAt != null) preferences[Keys.USER_PROFILE_BUILT_AT] = builtAt
+            preferences[Keys.USER_PROFILE_REVISION] = (preferences[Keys.USER_PROFILE_REVISION] ?: 0L) + 1
         }
     }
 
-    /** Clears the profile; the next rebuild starts from scratch over all recent chats. */
+    /**
+     * Stores a rebuilt profile only if nobody edited or cleared it since the rebuild started
+     * ([expectedRevision]). Returns false when the result was discarded.
+     */
+    suspend fun replaceUserProfileFromRebuild(text: String, builtAt: Long, expectedRevision: Long): Boolean {
+        var stored = false
+        dataStore.edit { preferences ->
+            if ((preferences[Keys.USER_PROFILE_REVISION] ?: 0L) == expectedRevision) {
+                preferences[Keys.USER_PROFILE_TEXT] = text
+                preferences[Keys.USER_PROFILE_BUILT_AT] = builtAt
+                stored = true
+            }
+        }
+        return stored
+    }
+
+    /** Clears the profile; the next build starts over from the most recent chats. */
     suspend fun clearUserProfile() {
         dataStore.edit { preferences ->
             preferences.remove(Keys.USER_PROFILE_TEXT)
             preferences.remove(Keys.USER_PROFILE_BUILT_AT)
+            preferences.remove(Keys.USER_PROFILE_LAST_ATTEMPT_AT)
+            preferences[Keys.USER_PROFILE_REVISION] = (preferences[Keys.USER_PROFILE_REVISION] ?: 0L) + 1
         }
     }
 

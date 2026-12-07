@@ -34,7 +34,8 @@ class ChatHistoryMemoryUseCase @Inject constructor(
 
     /**
      * The chat-history section for a request in [conversationId], or null when the feature is
-     * off, the provider is on-device (small context), or there is nothing to add.
+     * off, the provider is on-device (small context), or there is nothing to add. Chats held by
+     * on-device providers stay on the device and are never included.
      */
     suspend fun buildPromptSection(
         conversationId: String,
@@ -44,9 +45,11 @@ class ChatHistoryMemoryUseCase @Inject constructor(
         if (provider.type.isOnDevice) return null
         if (!appPreferences.referenceChatHistory.first()) return null
         val profile = appPreferences.userProfileText.first().trim().takeIf { it.isNotEmpty() }
-        val digests = conversationRepository.getRecentChatDigests(
-            excludeConversationId = conversationId,
-            limit = ChatHistoryPrompt.MAX_RECENT_CHATS
+        val digests = shareable(
+            conversationRepository.getRecentChatDigests(
+                excludeConversationId = conversationId,
+                limit = ChatHistoryPrompt.MAX_RECENT_CHATS + DIGEST_HEADROOM
+            )
         )
         val recent = ChatHistoryPrompt.recentChatsBlock(digests)
         if (profile == null && recent == null) return null
@@ -54,9 +57,9 @@ class ChatHistoryMemoryUseCase @Inject constructor(
     }
 
     /**
-     * Rebuilds the profile in the background when enough has changed: the first build once
-     * [MIN_CHATS_FOR_PROFILE] chats exist, then at most every [MIN_REBUILD_INTERVAL_MS] once at
-     * least [MIN_CHATS_FOR_PROFILE] chats were active since the last build.
+     * Rebuilds the profile in the background when worthwhile: at least [MIN_CHATS_FOR_PROFILE]
+     * chats with new user messages since the last build, and at most one attempt (successful or
+     * not) per [MIN_REBUILD_INTERVAL_MS], so a failing provider costs at most a few calls a day.
      */
     suspend fun refreshProfileIfDue(
         defaultProvider: Provider,
@@ -64,21 +67,26 @@ class ChatHistoryMemoryUseCase @Inject constructor(
         now: Long = System.currentTimeMillis()
     ): Boolean {
         if (!appPreferences.referenceChatHistory.first()) return false
-        val builtAt = appPreferences.userProfileBuiltAt.first()
-        if (builtAt > 0 && now - builtAt < MIN_REBUILD_INTERVAL_MS) return false
-        val changed = conversationRepository.getRecentChatDigests(
-            excludeConversationId = null,
-            limit = MIN_CHATS_FOR_PROFILE,
-            updatedAfter = builtAt
-        )
-        if (changed.size < MIN_CHATS_FOR_PROFILE) return false
+        if (now - appPreferences.userProfileLastAttemptAt.first() < MIN_REBUILD_INTERVAL_MS) return false
+        val cursor = currentCursor()
+        val changed = shareable(
+            conversationRepository.getRecentChatDigests(
+                excludeConversationId = null,
+                limit = MIN_CHATS_FOR_PROFILE + DIGEST_HEADROOM,
+                updatedAfter = cursor
+            )
+        ).count { ChatHistoryPrompt.hasContent(it) }
+        if (changed < MIN_CHATS_FOR_PROFILE) return false
+        appPreferences.setUserProfileLastAttemptAt(now)
         return rebuildProfile(defaultProvider, defaultModel, now).isSuccess
     }
 
     /**
-     * Rebuilds the profile now from chats active since the last build (all recent chats when
-     * there is no profile). [defaultProvider]/[defaultModel] are used unless an explicit memory
-     * model is assigned; when both are null the most recent chat's model is used.
+     * Rebuilds the profile now. The first build reads the newest [MAX_CHATS_PER_REBUILD] chats;
+     * later builds read chats with new user messages since the last build, oldest first, and
+     * advance the cursor only past the chats actually read, so a backlog is picked up by the
+     * next build instead of being skipped. A user edit or clear made while the model is working
+     * wins: the rebuilt text is then discarded.
      */
     suspend fun rebuildProfile(
         defaultProvider: Provider? = null,
@@ -87,21 +95,34 @@ class ChatHistoryMemoryUseCase @Inject constructor(
     ): Result<String> {
         if (!rebuildLock.tryLock()) return Result.failure(ProfileRebuildException(ProfileRebuildException.Reason.ALREADY_RUNNING))
         try {
+            val revision = appPreferences.userProfileRevision.first()
             val existing = appPreferences.userProfileText.first().trim()
-            val builtAt = if (existing.isEmpty()) 0L else appPreferences.userProfileBuiltAt.first()
-            val digests = conversationRepository.getRecentChatDigests(
-                excludeConversationId = null,
-                limit = MAX_CHATS_PER_REBUILD,
-                updatedAfter = builtAt
+            val cursor = currentCursor()
+            val firstBuild = cursor == 0L
+            val digests = shareable(
+                conversationRepository.getRecentChatDigests(
+                    excludeConversationId = null,
+                    limit = MAX_CHATS_PER_REBUILD,
+                    updatedAfter = cursor,
+                    oldestFirst = !firstBuild
+                )
             )
-            val chats = ChatHistoryPrompt.recentChatsBlock(digests, maxChars = REBUILD_CHATS_CHARS)
-                ?: return Result.failure(ProfileRebuildException(ProfileRebuildException.Reason.NO_NEW_CHATS))
-            val (provider, model) = resolveModel(defaultProvider, defaultModel, digests.firstOrNull()?.conversationId)
+            if (digests.isEmpty()) return Result.failure(ProfileRebuildException(ProfileRebuildException.Reason.NO_NEW_CHATS))
+            val fit = ChatHistoryPrompt.fit(digests, REBUILD_CHATS_CHARS, MAX_CHATS_PER_REBUILD)
+            val consumed = digests.take(fit.consumed)
+            val newCursor = consumed.maxOfOrNull { it.updatedAt } ?: cursor
+            if (fit.lines.isEmpty()) {
+                // Only check-ins since the last build: move past them without a model call.
+                if (consumed.isNotEmpty()) appPreferences.replaceUserProfileFromRebuild(existing, newCursor, revision)
+                return Result.failure(ProfileRebuildException(ProfileRebuildException.Reason.NO_NEW_CHATS))
+            }
+            val (provider, model) = resolveModel(defaultProvider, defaultModel, consumed.lastOrNull()?.conversationId)
                 ?: return Result.failure(ProfileRebuildException(ProfileRebuildException.Reason.NO_CLOUD_MODEL))
             val savedMemories = runCatching { memoryRepository.observeActiveMemories().first() }
                 .getOrDefault(emptyList())
                 .take(MAX_SAVED_MEMORIES_IN_REBUILD)
                 .joinToString("\n") { "- ${it.content}" }
+            val chats = (if (firstBuild) fit.lines else fit.lines.asReversed()).joinToString("\n")
 
             val prompt = buildString {
                 append("Today: ${ChatHistoryPrompt.formatDate(now)}\n\n")
@@ -118,12 +139,29 @@ class ChatHistoryMemoryUseCase @Inject constructor(
                 reasoningEffort = ReasoningEffort.NONE
             ).mapCatching { raw ->
                 sanitizeProfile(raw) ?: throw ProfileRebuildException(ProfileRebuildException.Reason.EMPTY_RESPONSE)
+            }.mapCatching { profile ->
+                if (!appPreferences.replaceUserProfileFromRebuild(profile, newCursor, revision)) {
+                    throw ProfileRebuildException(ProfileRebuildException.Reason.EDITED_MEANWHILE)
+                }
+                profile
             }
-            result.onSuccess { appPreferences.setUserProfile(it, builtAt = now) }
             return result
         } finally {
             rebuildLock.unlock()
         }
+    }
+
+    /** The rebuild cursor: last user-message time already folded in; 0 when there is no profile. */
+    private suspend fun currentCursor(): Long =
+        if (appPreferences.userProfileText.first().isBlank()) 0L else appPreferences.userProfileBuiltAt.first()
+
+    /** Drops chats that belong to on-device providers: those never leave the device. */
+    private suspend fun shareable(digests: List<com.materialchat.domain.model.ChatDigest>): List<com.materialchat.domain.model.ChatDigest> {
+        if (digests.isEmpty()) return digests
+        val onDevice = runCatching { providerRepository.getProviders() }.getOrDefault(emptyList())
+            .filter { it.type.isOnDevice }
+            .mapTo(HashSet()) { it.id }
+        return if (onDevice.isEmpty()) digests else digests.filter { it.providerId == null || it.providerId !in onDevice }
     }
 
     private suspend fun resolveModel(
@@ -148,7 +186,8 @@ class ChatHistoryMemoryUseCase @Inject constructor(
 
     companion object {
         const val MIN_CHATS_FOR_PROFILE = 3
-        const val MIN_REBUILD_INTERVAL_MS = 12L * 60 * 60 * 1000
+        const val MIN_REBUILD_INTERVAL_MS = 6L * 60 * 60 * 1000
+        private const val DIGEST_HEADROOM = 10
         const val MAX_CHATS_PER_REBUILD = 40
         const val REBUILD_CHATS_CHARS = 14_000
         const val MAX_SAVED_MEMORIES_IN_REBUILD = 40
@@ -194,5 +233,5 @@ data class ChatHistorySection(
 
 /** Why a profile rebuild did not happen; mapped to fixed copy by the UI. */
 class ProfileRebuildException(val reason: Reason) : Exception(reason.name) {
-    enum class Reason { ALREADY_RUNNING, NO_NEW_CHATS, NO_CLOUD_MODEL, EMPTY_RESPONSE }
+    enum class Reason { ALREADY_RUNNING, NO_NEW_CHATS, NO_CLOUD_MODEL, EMPTY_RESPONSE, EDITED_MEANWHILE }
 }

@@ -178,13 +178,14 @@ fun MemoriesScreen(
             modifier = Modifier.dialogEntrance(),
             icon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
             title = { Text("Delete all memories?") },
-            text = { Text("This removes every saved memory from this device. Chat history stays intact.") },
+            text = { Text("This removes every saved memory and the About you summary from this device. Chat history stays intact.") },
             confirmButton = {
                 TextButton(
                     colors = dialogDestructiveButtonColors(),
                     onClick = {
                         haptics.perform(HapticPattern.CONFIRM)
                         viewModel.deleteAllMemories()
+                        aboutYouViewModel.clear()
                         showDeleteAllDialog = false
                     }
                 ) {

@@ -298,15 +298,16 @@ interface ConversationRepository {
         emptyList()
 
     /**
-     * Digests (title, last activity, user messages only) of the [limit] most recently active
-     * main-list conversations other than [excludeConversationId], newest first. Temporary,
-     * archived and branch conversations are excluded. [updatedAfter] limits it to chats active
-     * after that time.
+     * Digests (title, last user activity, user messages only) of up to [limit] main-list
+     * conversations other than [excludeConversationId] whose last user message is after
+     * [updatedAfter]; newest first unless [oldestFirst]. Temporary, archived and branch
+     * conversations are excluded.
      */
     suspend fun getRecentChatDigests(
         excludeConversationId: String?,
         limit: Int,
-        updatedAfter: Long = 0L
+        updatedAfter: Long = 0L,
+        oldestFirst: Boolean = false
     ): List<com.materialchat.domain.model.ChatDigest> = emptyList()
 
     // ========== Sibling Branch Operations ==========

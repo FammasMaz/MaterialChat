@@ -25,14 +25,15 @@ interface MessageDao {
 
     /**
      * User-message text for [conversationIds], oldest first, for chat-history digests.
-     * Only the columns the digest needs, so large assistant replies are never loaded.
+     * Only the columns the digest needs, each message cut to [maxChars] in SQL so large pastes
+     * and assistant replies are never loaded.
      */
     @Query("""
-        SELECT conversation_id AS conversationId, content, created_at AS createdAt FROM messages
+        SELECT conversation_id AS conversationId, SUBSTR(content, 1, :maxChars) AS content, created_at AS createdAt FROM messages
         WHERE role = 'USER' AND conversation_id IN (:conversationIds) AND TRIM(content) != ''
         ORDER BY created_at ASC
     """)
-    suspend fun getUserMessageTexts(conversationIds: List<String>): List<UserMessageText>
+    suspend fun getUserMessageTexts(conversationIds: List<String>, maxChars: Int = 400): List<UserMessageText>
 
     /**
      * Insert a new message. Replaces on conflict.

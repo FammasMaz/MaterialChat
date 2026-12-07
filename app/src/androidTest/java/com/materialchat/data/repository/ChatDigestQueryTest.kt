@@ -59,10 +59,32 @@ class ChatDigestQueryTest {
         val digests = repository.getRecentChatDigests(excludeConversationId = "current", limit = 10)
         assertEquals(listOf("new", "old"), digests.map { it.conversationId })
         assertEquals(listOf("first question", "follow up"), digests[1].userMessages)
+        // Activity is the last user message time, not the conversation's updated_at.
+        assertEquals(3L, digests[1].updatedAt)
 
-        val since = repository.getRecentChatDigests(excludeConversationId = null, limit = 10, updatedAfter = 200)
+        val since = repository.getRecentChatDigests(excludeConversationId = null, limit = 10, updatedAfter = 3)
         assertEquals(listOf("current", "new"), since.map { it.conversationId })
+        val oldestFirst = repository.getRecentChatDigests(excludeConversationId = null, limit = 10, updatedAfter = 0, oldestFirst = true)
+        assertEquals(listOf("old", "new", "current"), oldestFirst.map { it.conversationId })
         assertEquals(1, repository.getRecentChatDigests(excludeConversationId = null, limit = 1).size)
+    }
+
+    @Test
+    fun renamingOrArchiveTogglingIsNotActivity() = runBlocking {
+        conversation("a", updatedAt = 100)
+        message("a", MessageRole.USER, "real question", 10)
+        repository.updateConversationTitle("a", "Renamed")
+        repository.archiveConversation("a")
+        repository.unarchiveConversation("a")
+        assertEquals(0, repository.getRecentChatDigests(excludeConversationId = null, limit = 10, updatedAfter = 10).size)
+        assertEquals("Renamed", repository.getRecentChatDigests(excludeConversationId = null, limit = 10).single().title)
+    }
+
+    @Test
+    fun hugeMessagesAreCutInSql() = runBlocking {
+        conversation("big", updatedAt = 100)
+        message("big", MessageRole.USER, "x".repeat(200_000), 10)
+        assertEquals(400, repository.getRecentChatDigests(excludeConversationId = null, limit = 10).single().userMessages.single().length)
     }
 
     private suspend fun conversation(

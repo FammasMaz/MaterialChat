@@ -2,6 +2,10 @@ package com.materialchat.ui.screens.memories
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,13 +46,15 @@ import java.text.DateFormat
 import java.util.Date
 
 const val ABOUT_YOU_CARD_TAG = "about_you_card"
-private const val COLLAPSED_LINES = 5
+const val ABOUT_YOU_ACTIONS_TAG = "about_you_actions"
+private const val COLLAPSED_LINES = 4
+private val EXPANDED_MAX_HEIGHT = 280.dp
 
 /**
  * "About you": the profile that "Reference chat history" shares with cloud models, with
  * edit / rebuild / clear actions. Collapsed to a few lines so the memories list stays visible.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun AboutYouCard(
     state: AboutYouUiState,
@@ -115,19 +121,32 @@ fun AboutYouCard(
 
             if (state.profile.isBlank()) {
                 Text(
-                    text = "Nothing yet. After a few chats MaterialChat writes a short summary of your preferences and projects here, so new chats know you. Tap Build now to start.",
+                    text = if (state.chatHistoryEnabled) {
+                        "Nothing yet. After a few chats MaterialChat writes a short summary of your preferences and projects here, so new chats know you"
+                    } else {
+                        "Turn on Reference chat history in Settings → Data to build a summary from your chats"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant
                 )
             } else {
-                Text(
-                    text = state.profile,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = if (expanded) Int.MAX_VALUE else COLLAPSED_LINES,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { if (!expanded) overflowing = it.hasVisualOverflow },
-                    modifier = Modifier.clickable(enabled = overflowing || expanded) { expanded = !expanded }
-                )
+                // Expanded text scrolls inside a capped height so the memories list stays reachable.
+                Box(
+                    modifier = if (expanded) {
+                        Modifier.heightIn(max = EXPANDED_MAX_HEIGHT).verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier
+                    }
+                ) {
+                    Text(
+                        text = state.profile,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = if (expanded) Int.MAX_VALUE else COLLAPSED_LINES,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!expanded) overflowing = it.hasVisualOverflow },
+                        modifier = Modifier.clickable(enabled = overflowing || expanded) { expanded = !expanded }
+                    )
+                }
                 if (overflowing || expanded) {
                     Text(
                         text = if (expanded) "Show less" else "Show all",
@@ -138,16 +157,15 @@ fun AboutYouCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().testTag(ABOUT_YOU_ACTIONS_TAG),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
             ) {
                 if (state.profile.isNotBlank()) {
                     TextButton(onClick = { confirmClear = true }) { Text("Clear") }
                     TextButton(onClick = { editing = true }) { Text("Edit") }
                 }
-                TextButton(onClick = onRebuild, enabled = !state.isRebuilding) {
+                TextButton(onClick = onRebuild, enabled = !state.isRebuilding && state.chatHistoryEnabled) {
                     Text(if (state.profile.isBlank()) "Build now" else "Update")
                 }
             }
@@ -155,7 +173,8 @@ fun AboutYouCard(
     }
 
     if (editing) {
-        var draft by rememberSaveable(state.profile) { mutableStateOf(state.profile) }
+        // Seeded once per edit session: a rebuild landing mid-edit must not wipe the typing.
+        var draft by rememberSaveable { mutableStateOf(state.profile) }
         AlertDialog(
             onDismissRequest = { editing = false },
             modifier = Modifier.dialogEntrance(),

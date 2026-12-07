@@ -530,24 +530,27 @@ class ConversationRepositoryImpl @Inject constructor(
     override suspend fun getRecentChatDigests(
         excludeConversationId: String?,
         limit: Int,
-        updatedAfter: Long
+        updatedAfter: Long,
+        oldestFirst: Boolean
     ): List<com.materialchat.domain.model.ChatDigest> = withContext(Dispatchers.IO) {
-        val conversations = conversationDao.getRecentConversationsForContext(
-            excludeId = excludeConversationId ?: "",
-            updatedAfter = updatedAfter,
-            limit = limit
-        )
-        if (conversations.isEmpty()) return@withContext emptyList()
-        val messagesByConversation = conversations.map { it.id }
+        val exclude = excludeConversationId ?: ""
+        val rows = if (oldestFirst) {
+            conversationDao.getOldestChangedConversationsForContext(exclude, updatedAfter, limit)
+        } else {
+            conversationDao.getRecentConversationsForContext(exclude, updatedAfter, limit)
+        }
+        if (rows.isEmpty()) return@withContext emptyList()
+        val messagesByConversation = rows.map { it.id }
             .chunked(500)
             .flatMap { messageDao.getUserMessageTexts(it) }
             .groupBy({ it.conversationId }, { it.content })
-        conversations.map { conversation ->
+        rows.map { row ->
             com.materialchat.domain.model.ChatDigest(
-                conversationId = conversation.id,
-                title = conversation.title,
-                updatedAt = conversation.updatedAt,
-                userMessages = messagesByConversation[conversation.id].orEmpty()
+                conversationId = row.id,
+                title = row.title,
+                updatedAt = row.lastUserMessageAt,
+                userMessages = messagesByConversation[row.id].orEmpty(),
+                providerId = row.providerId
             )
         }
     }

@@ -44,13 +44,17 @@ class ChatHistoryMemoryUseCaseTest {
         every { preferences.userProfileBuiltAt } returns flowOf(0L)
         every { preferences.memoryExtractionModel } returns flowOf("")
         every { memories.observeActiveMemories() } returns flowOf(emptyList<Memory>())
+        every { preferences.userProfileRevision } returns flowOf(0L)
+        every { preferences.userProfileLastAttemptAt } returns flowOf(0L)
+        coEvery { preferences.replaceUserProfileFromRebuild(any(), any(), any()) } returns true
+        coEvery { providers.getProviders() } returns listOf(cloud, local)
         useCase = ChatHistoryMemoryUseCase(conversations, memories, chat, providers, preferences)
     }
 
     @Test
     fun `prompt section carries profile and recent chats, excluding the current chat`() = runTest {
         every { preferences.userProfileText } returns flowOf("## Preferences\n- Likes short answers (2026-11-01)")
-        coEvery { conversations.getRecentChatDigests("current", any(), any()) } returns listOf(digest("a", "Trip", "plan Lisbon in March"))
+        coEvery { conversations.getRecentChatDigests("current", any(), any(), any()) } returns listOf(digest("a", "Trip", "plan Lisbon in March"))
 
         val section = useCase.buildPromptSection("current", cloud)
 
@@ -58,39 +62,63 @@ class ChatHistoryMemoryUseCaseTest {
         val prompt = section!!.appendTo("Base")
         assertTrue(prompt.contains("Likes short answers"))
         assertTrue(prompt.contains("Trip: plan Lisbon in March"))
-        coVerify { conversations.getRecentChatDigests("current", ChatHistoryPrompt.MAX_RECENT_CHATS, 0L) }
+        coVerify { conversations.getRecentChatDigests("current", any(), 0L, false) }
     }
 
     @Test
     fun `no prompt section when disabled, on-device, or empty`() = runTest {
-        coEvery { conversations.getRecentChatDigests(any(), any(), any()) } returns listOf(digest("a", "Trip", "plan Lisbon"))
+        coEvery { conversations.getRecentChatDigests(any(), any(), any(), any()) } returns listOf(digest("a", "Trip", "plan Lisbon"))
         assertNull(useCase.buildPromptSection("c", local))
 
         every { preferences.referenceChatHistory } returns flowOf(false)
         assertNull(useCase.buildPromptSection("c", cloud))
 
         every { preferences.referenceChatHistory } returns flowOf(true)
-        coEvery { conversations.getRecentChatDigests(any(), any(), any()) } returns emptyList()
+        coEvery { conversations.getRecentChatDigests(any(), any(), any(), any()) } returns emptyList()
         assertNull(useCase.buildPromptSection("c", cloud))
     }
 
     @Test
-    fun `profile refresh waits for enough chats and the rebuild interval`() = runTest {
-        coEvery { conversations.getRecentChatDigests(null, any(), any()) } returns listOf(digest("a", "A", "one real question"))
+    fun `profile refresh waits for enough real chats and backs off between attempts`() = runTest {
+        // Two real chats and check-ins only: not enough.
+        coEvery { conversations.getRecentChatDigests(null, any(), any(), any()) } returns listOf(
+            digest("a", "A", "one real question"), digest("b", "B", "another real one"),
+            digest("c", "C", "u up?"), digest("d", "D", "hello?")
+        )
         assertFalse(useCase.refreshProfileIfDue(cloud, "m", now = 10 * day))
 
-        every { preferences.userProfileText } returns flowOf("- old")
-        every { preferences.userProfileBuiltAt } returns flowOf(10 * day)
-        coEvery { conversations.getRecentChatDigests(null, any(), any()) } returns List(5) { digest("c$it", "T$it", "real question $it") }
-        assertFalse(useCase.refreshProfileIfDue(cloud, "m", now = 10 * day + 60_000))
+        // An attempt less than the interval ago: skip without touching the model.
+        coEvery { conversations.getRecentChatDigests(null, any(), any(), any()) } returns List(5) { digest("c$it", "T$it", "real question $it") }
+        every { preferences.userProfileLastAttemptAt } returns flowOf(10 * day - 60_000)
+        assertFalse(useCase.refreshProfileIfDue(cloud, "m", now = 10 * day))
         coVerify(exactly = 0) { chat.generateSimpleCompletion(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `due refresh records the attempt and rebuilds, and a failure is not retried immediately`() = runTest {
+        coEvery { conversations.getRecentChatDigests(null, any(), any(), any()) } returns List(5) { digest("c$it", "T$it", "real question $it") }
+        coEvery { chat.generateSimpleCompletion(any(), any(), any(), any(), any()) } returns Result.failure(RuntimeException("429"))
+
+        assertFalse(useCase.refreshProfileIfDue(cloud, "m", now = 10 * day))
+        coVerify(exactly = 1) { preferences.setUserProfileLastAttemptAt(10 * day) }
+        coVerify(exactly = 1) { chat.generateSimpleCompletion(any(), any(), any(), any(), any()) }
+
+        every { preferences.userProfileLastAttemptAt } returns flowOf(10 * day)
+        assertFalse(useCase.refreshProfileIfDue(cloud, "m", now = 10 * day + 60 * 60 * 1000))
+        coVerify(exactly = 1) { chat.generateSimpleCompletion(any(), any(), any(), any(), any()) }
+
+        coEvery { chat.generateSimpleCompletion(any(), any(), any(), any(), any()) } returns Result.success("- Asks real questions (2026-12-01)")
+        assertTrue(useCase.refreshProfileIfDue(cloud, "m", now = 10 * day + ChatHistoryMemoryUseCase.MIN_REBUILD_INTERVAL_MS))
     }
 
     @Test
     fun `rebuild merges new chats into the existing profile and stores it`() = runTest {
         every { preferences.userProfileText } returns flowOf("- Prefers Kotlin")
         every { preferences.userProfileBuiltAt } returns flowOf(5 * day)
-        coEvery { conversations.getRecentChatDigests(null, any(), 5 * day) } returns listOf(digest("a", "Trip", "plan Lisbon in March"))
+        coEvery { conversations.getRecentChatDigests(null, any(), 5 * day, true) } returns listOf(
+            digest("a", "Trip", "plan Lisbon in March", updatedAt = 5 * day + 10),
+            digest("b", "Code", "fix my Room query", updatedAt = 5 * day + 20)
+        )
         val prompt = slot<String>()
         coEvery { chat.generateSimpleCompletion(cloud, capture(prompt), "m", any(), any()) } returns
             Result.success("```\n## Preferences\n- Prefers Kotlin\n## Projects and interests\n- Planning a Lisbon trip (2026-12-01)\n```")
@@ -100,15 +128,17 @@ class ChatHistoryMemoryUseCaseTest {
         assertTrue(result.isSuccess)
         assertTrue(prompt.captured.contains("- Prefers Kotlin"))
         assertTrue(prompt.captured.contains("Trip: plan Lisbon in March"))
+        assertTrue(prompt.captured.indexOf("Code: fix my Room query") < prompt.captured.indexOf("Trip: plan Lisbon"))
         val saved = "## Preferences\n- Prefers Kotlin\n## Projects and interests\n- Planning a Lisbon trip (2026-12-01)"
-        coVerify { preferences.setUserProfile(saved, 6 * day) }
+        // Cursor advances to the newest chat actually read, not to "now".
+        coVerify { preferences.replaceUserProfileFromRebuild(saved, 5 * day + 20, 0L) }
     }
 
     @Test
     fun `rebuild uses the assigned memory model and never an on-device model`() = runTest {
         every { preferences.memoryExtractionModel } returns flowOf(com.materialchat.domain.util.TaskModelAssignmentCodec.encode("cloud", "cheap-model"))
         coEvery { providers.getProvider("cloud") } returns cloud
-        coEvery { conversations.getRecentChatDigests(null, any(), any()) } returns listOf(digest("a", "Trip", "plan Lisbon"))
+        coEvery { conversations.getRecentChatDigests(null, any(), any(), any()) } returns listOf(digest("a", "Trip", "plan Lisbon"))
         coEvery { chat.generateSimpleCompletion(any(), any(), any(), any(), any()) } returns Result.success("- Planning a trip (2026-12-01)")
 
         assertTrue(useCase.rebuildProfile(local, "gemma").isSuccess)
@@ -121,12 +151,61 @@ class ChatHistoryMemoryUseCaseTest {
 
     @Test
     fun `failed or empty model output leaves the profile untouched`() = runTest {
-        coEvery { conversations.getRecentChatDigests(null, any(), any()) } returns listOf(digest("a", "Trip", "plan Lisbon"))
+        coEvery { conversations.getRecentChatDigests(null, any(), any(), any()) } returns listOf(digest("a", "Trip", "plan Lisbon"))
         coEvery { chat.generateSimpleCompletion(any(), any(), any(), any(), any()) } returns Result.success("  ```  ```  ")
         assertTrue(useCase.rebuildProfile(cloud, "m").isFailure)
         coEvery { chat.generateSimpleCompletion(any(), any(), any(), any(), any()) } returns Result.failure(RuntimeException("429"))
         assertTrue(useCase.rebuildProfile(cloud, "m").isFailure)
-        coVerify(exactly = 0) { preferences.setUserProfile(any(), any()) }
+        coVerify(exactly = 0) { preferences.replaceUserProfileFromRebuild(any(), any(), any()) }
+    }
+
+    @Test
+    fun `an edit during a rebuild wins over the rebuilt text`() = runTest {
+        coEvery { conversations.getRecentChatDigests(null, any(), any(), any()) } returns listOf(digest("a", "Trip", "plan Lisbon"))
+        coEvery { chat.generateSimpleCompletion(any(), any(), any(), any(), any()) } returns Result.success("- Planning a trip (2026-12-01)")
+        coEvery { preferences.replaceUserProfileFromRebuild(any(), any(), any()) } returns false
+
+        val result = useCase.rebuildProfile(cloud, "m")
+        assertEquals(
+            ProfileRebuildException.Reason.EDITED_MEANWHILE,
+            (result.exceptionOrNull() as ProfileRebuildException).reason
+        )
+    }
+
+    @Test
+    fun `backlog beyond one rebuild advances the cursor only past what was read`() = runTest {
+        every { preferences.userProfileText } returns flowOf("- old")
+        every { preferences.userProfileBuiltAt } returns flowOf(day)
+        // More changed chats than one rebuild reads.
+        val backlog = List(80) { n -> digest("c$n", "Chat $n", "real question number $n", updatedAt = day + n + 1L) }
+        coEvery { conversations.getRecentChatDigests(null, any(), day, true) } returns backlog
+        coEvery { chat.generateSimpleCompletion(any(), any(), any(), any(), any()) } returns Result.success("- new (2026-12-01)")
+        val cursor = slot<Long>()
+        coEvery { preferences.replaceUserProfileFromRebuild(any(), capture(cursor), any()) } returns true
+
+        assertTrue(useCase.rebuildProfile(cloud, "m").isSuccess)
+        assertEquals(day + ChatHistoryMemoryUseCase.MAX_CHATS_PER_REBUILD, cursor.captured)
+    }
+
+    @Test
+    fun `check-in-only backlog moves the cursor without a model call`() = runTest {
+        every { preferences.userProfileText } returns flowOf("- old")
+        every { preferences.userProfileBuiltAt } returns flowOf(day)
+        coEvery { conversations.getRecentChatDigests(null, any(), day, true) } returns listOf(digest("a", "A", "u up?", updatedAt = day + 5))
+        assertTrue(useCase.rebuildProfile(cloud, "m").isFailure)
+        coVerify { preferences.replaceUserProfileFromRebuild("- old", day + 5, 0L) }
+        coVerify(exactly = 0) { chat.generateSimpleCompletion(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `chats from on-device providers never reach the prompt`() = runTest {
+        coEvery { conversations.getRecentChatDigests("current", any(), any(), any()) } returns listOf(
+            digest("p", "Private", "my local-only secret plan", providerId = "local"),
+            digest("q", "Public", "plan Lisbon", providerId = "cloud")
+        )
+        val prompt = useCase.buildPromptSection("current", cloud)!!.appendTo("Base")
+        assertFalse(prompt.contains("local-only"))
+        assertTrue(prompt.contains("plan Lisbon"))
     }
 
     @Test
@@ -151,11 +230,36 @@ class ChatHistoryMemoryUseCaseTest {
     }
 
     @Test
+    fun `long chats show their most recent messages and secrets are dropped`() {
+        val line = ChatHistoryPrompt.chatLine(
+            digest("a", "Long", *Array(20) { "message number $it about the project" }),
+            ChatHistoryPrompt.PER_CHAT_CHARS
+        )!!
+        assertTrue(line.contains("message number 19"))
+        assertFalse(line.contains("message number 0 "))
+        assertNull(ChatHistoryPrompt.chatLine(digest("s", "Keys", "my key is sk-abcdefghijklmnopqrstuvwx"), 300))
+        assertNull(ChatHistoryPrompt.chatLine(digest("s", "Pw", "password: hunter22"), 300))
+        assertNotNull(ChatHistoryPrompt.chatLine(digest("ok", "Pw", "recommend a password manager"), 300))
+    }
+
+    @Test
+    fun `history is delimited as data`() {
+        val prompt = ChatHistoryPrompt.append("Base", "- Likes tea (2026-01-01)", "- 2026-01-02 · T: hi there friend")
+        assertTrue(prompt.contains("<chat_history>"))
+        assertTrue(prompt.trimEnd().endsWith("</chat_history>"))
+    }
+
+    @Test
     fun `append is a no-op without content`() {
         assertEquals("Base", ChatHistoryPrompt.append("Base", null, null))
         assertEquals("Base", ChatHistoryPrompt.append("Base", "   ", ""))
     }
 
-    private fun digest(id: String, title: String, vararg messages: String) =
-        ChatDigest(conversationId = id, title = title, updatedAt = 1_764_547_200_000L, userMessages = messages.toList())
+    private fun digest(
+        id: String,
+        title: String,
+        vararg messages: String,
+        updatedAt: Long = 1_764_547_200_000L,
+        providerId: String? = null
+    ) = ChatDigest(conversationId = id, title = title, updatedAt = updatedAt, userMessages = messages.toList(), providerId = providerId)
 }

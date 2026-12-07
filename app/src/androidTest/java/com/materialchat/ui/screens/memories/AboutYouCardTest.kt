@@ -11,7 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -56,6 +58,13 @@ class AboutYouCardTest {
     """.trimIndent()
 
     @Test
+    fun disabledHistoryDisablesBuilding() {
+        setCard(AboutYouUiState(profile = "", chatHistoryEnabled = false))
+        compose.onNodeWithText("Build now").assertIsNotEnabled()
+        compose.onNodeWithText("Not shared · Reference chat history is off").assertIsDisplayed()
+    }
+
+    @Test
     fun emptyCardOffersBuildNow() {
         var rebuilds = 0
         setCard(AboutYouUiState(profile = ""), onRebuild = { rebuilds++ })
@@ -85,9 +94,10 @@ class AboutYouCardTest {
         val collapsed = capture()
         saveEvidence("collapsed", collapsed)
         // Actions sit on one row inside the card at phone width.
-        compose.onNodeWithText("Clear").assertIsDisplayed()
-        compose.onNodeWithText("Edit").assertIsDisplayed()
-        compose.onNodeWithText("Update").assertIsDisplayed()
+        val tops = listOf("Clear", "Edit", "Update").map {
+            compose.onNodeWithText(it).assertIsDisplayed().getUnclippedBoundsInRoot().top
+        }
+        assertEquals("actions must share one row: $tops", 1, tops.distinct().size)
         compose.onNodeWithText("Show all").assertIsDisplayed().performClick()
         compose.waitForIdle()
         val expanded = capture()

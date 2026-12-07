@@ -60,7 +60,8 @@ class AboutYouViewModel @Inject constructor(
         rebuilding.value = true
         viewModelScope.launch {
             try {
-                chatHistoryMemory.rebuildProfile()
+                runCatching { chatHistoryMemory.rebuildProfile() }
+                    .fold({ it }, { Result.failure(it) })
                     .onSuccess { _messages.emit("Profile updated from your recent chats") }
                     .onFailure { _messages.emit(rebuildFailureLine(it)) }
             } finally {
@@ -74,6 +75,7 @@ class AboutYouViewModel @Inject constructor(
             ProfileRebuildException.Reason.ALREADY_RUNNING -> "Your profile is already updating"
             ProfileRebuildException.Reason.NO_NEW_CHATS -> "No new chats since the last update"
             ProfileRebuildException.Reason.NO_CLOUD_MODEL -> "Add a cloud provider to build your profile"
+            ProfileRebuildException.Reason.EDITED_MEANWHILE -> "Kept your edit; the update was discarded"
             else -> CopyRules.failureLine("update your profile")
         }
 

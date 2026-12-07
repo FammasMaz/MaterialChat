@@ -8,6 +8,8 @@ package com.materialchat.domain.model
 data class ChatDigest(
     val conversationId: String,
     val title: String,
+    /** When the user last wrote in this chat (epoch ms). */
     val updatedAt: Long,
-    val userMessages: List<String>
+    val userMessages: List<String>,
+    val providerId: String? = null
 )

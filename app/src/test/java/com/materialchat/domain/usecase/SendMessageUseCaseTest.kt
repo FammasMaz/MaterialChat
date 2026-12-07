@@ -176,6 +176,20 @@ class SendMessageUseCaseTest {
     }
 
     @Test
+    fun `invoke - check-ins and disabled saved memories skip memory and history`() = runTest {
+        setupSuccessfulFlow()
+        every { appPreferences.referenceSavedMemories } returns flowOf(false)
+        invokeUseCase(userContent = "Plan my weekend").toList()
+        coVerify(exactly = 0) { recallMemoriesUseCase(any(), any(), any()) }
+
+        every { appPreferences.referenceSavedMemories } returns flowOf(true)
+        invokeUseCase(userContent = "u up?").toList()
+        coVerify(exactly = 0) { recallMemoriesUseCase(any(), any(), any()) }
+        // Only the first (real) message asked for chat history.
+        coVerify(exactly = 1) { chatHistoryMemory.buildPromptSection(any(), any(), any()) }
+    }
+
+    @Test
     fun `invoke - sends current conversation to chat repository`() = runTest {
         setupSuccessfulFlow()
         val providerSlot = slot<Provider>()
