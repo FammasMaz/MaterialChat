@@ -34,7 +34,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.materialchat.ui.components.dialogActionButtonColors
 import com.materialchat.ui.components.dialogDestructiveButtonColors
@@ -67,6 +73,8 @@ fun AboutYouCard(
     var editing by rememberSaveable { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var overflowing by remember { mutableStateOf(false) }
+    val headingColor = MaterialTheme.colorScheme.primary
+    val profileText = remember(state.profile, headingColor) { formatProfile(state.profile, headingColor) }
     val scheme = MaterialTheme.colorScheme
     val updated = remember(state.builtAt) {
         if (state.builtAt > 0) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(state.builtAt)) else null
@@ -105,7 +113,7 @@ fun AboutYouCard(
                     Text(
                         text = when {
                             !state.chatHistoryEnabled -> "Not shared · Reference chat history is off"
-                            updated != null -> "Built from your recent chats · updated $updated"
+                            updated != null -> "Updated $updated"
                             else -> "Built from your recent chats"
                         },
                         style = MaterialTheme.typography.labelMedium,
@@ -139,7 +147,7 @@ fun AboutYouCard(
                     }
                 ) {
                     Text(
-                        text = state.profile,
+                        text = profileText,
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = if (expanded) Int.MAX_VALUE else COLLAPSED_LINES,
                         overflow = TextOverflow.Ellipsis,
@@ -215,5 +223,30 @@ fun AboutYouCard(
             shape = ExpressiveShapes.Dialog,
             containerColor = scheme.surfaceContainerHigh
         )
+    }
+}
+
+/**
+ * Renders the profile's light markdown as text: "## Heading" lines become bold coloured labels
+ * and "- " bullets become "•", so users never see raw markup.
+ */
+internal fun formatProfile(profile: String, headingColor: Color): AnnotatedString = buildAnnotatedString {
+    val lines = profile.lines().map { it.trimEnd() }.filter { it.isNotBlank() }
+    lines.forEachIndexed { index, raw ->
+        val line = raw.replace("**", "").trim()
+        when {
+            line.startsWith("#") -> {
+                if (index > 0) append("\n")
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = headingColor)) {
+                    append(line.trimStart('#').trim())
+                }
+            }
+            line.startsWith("- ") || line.startsWith("* ") -> {
+                append("• ")
+                append(line.drop(2).trim())
+            }
+            else -> append(line)
+        }
+        if (index < lines.lastIndex) append("\n")
     }
 }

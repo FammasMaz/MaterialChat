@@ -91,6 +91,9 @@ class AboutYouCardTest {
             }
         }
         compose.waitForIdle()
+        // Markup is rendered, never shown raw.
+        compose.onNodeWithText("## Preferences", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("• Prefers concise answers", substring = true).assertIsDisplayed()
         val collapsed = capture()
         saveEvidence("collapsed", collapsed)
         // Actions sit on one row inside the card at phone width.
@@ -111,7 +114,7 @@ class AboutYouCardTest {
         compose.onNodeWithText("Save").performClick()
         compose.waitForIdle()
         assertEquals("- Likes tea", saved)
-        compose.onNodeWithText("- Likes tea").assertIsDisplayed()
+        compose.onNodeWithText("• Likes tea").assertIsDisplayed()
     }
 
     private fun setCard(state: AboutYouUiState, onRebuild: () -> Unit = {}) {
