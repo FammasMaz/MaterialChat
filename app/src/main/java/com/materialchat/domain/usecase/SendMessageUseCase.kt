@@ -67,6 +67,7 @@ class SendMessageUseCase @Inject constructor(
     private val generateConversationTitleUseCase: GenerateConversationTitleUseCase,
     private val recallMemoriesUseCase: RecallMemoriesUseCase,
     private val extractMemoriesUseCase: ExtractMemoriesUseCase,
+    private val autoArchiveConnectionChecks: AutoArchiveConnectionChecksUseCase,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @ApplicationContext private val context: Context
 ) {
@@ -133,6 +134,12 @@ class SendMessageUseCase @Inject constructor(
         withContext(NonCancellable) {
             conversationRepository.addMessage(userMessage)
             onUserMessageSaved()
+        }
+        if (conversation.isArchived && !conversation.isEphemeral) {
+            // A "u up?" chat we archived that the user now continues for real comes back.
+            applicationScope.launch {
+                runCatching { autoArchiveConnectionChecks.onUserMessageSaved(conversationId) }
+            }
         }
         currentCoroutineContext().ensureActive()
 
@@ -218,7 +225,8 @@ class SendMessageUseCase @Inject constructor(
         // IMPORTANT: Get messages BEFORE adding the placeholder to avoid sending empty assistant message
         val messages = conversationRepository.getMessages(conversationId)
 
-        val recalledMemories = if (conversation.isEphemeral) {
+        val isConnectionCheck = ConnectionCheckDetector.isConnectionCheck(userContent)
+        val recalledMemories = if (conversation.isEphemeral || isConnectionCheck) {
             emptyList()
         } else {
             runCatching {
@@ -447,7 +455,7 @@ class SendMessageUseCase @Inject constructor(
                         )
                     }
 
-                        if (!conversation.isEphemeral && !memoryExtractionScheduled && completedContent.isNotBlank()) {
+                        if (!conversation.isEphemeral && !isConnectionCheck && !memoryExtractionScheduled && completedContent.isNotBlank()) {
                             memoryExtractionScheduled = true
                             schedulePassiveMemoryExtraction(
                                 provider = provider,
@@ -461,6 +469,11 @@ class SendMessageUseCase @Inject constructor(
                                 recalledMemories = recalledMemories
                             ) { updatedMetadata ->
                                 memoryMetadataJson = updatedMetadata
+                            }
+                        }
+                        if (!conversation.isEphemeral && isConnectionCheck && completedContent.isNotBlank()) {
+                            applicationScope.launch {
+                                runCatching { autoArchiveConnectionChecks.onReplyCompleted(conversationId) }
                             }
                         }
                     }

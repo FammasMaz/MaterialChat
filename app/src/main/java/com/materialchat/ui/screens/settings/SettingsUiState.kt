@@ -70,6 +70,7 @@ sealed interface SettingsUiState {
         val beautifulModelNamesEnabled: Boolean = true,
         val alwaysShowThinking: Boolean = false,
         val showTokenCounter: Boolean = false,
+        val autoArchiveConnectionChecks: Boolean = true,
         // Web search settings
         val webSearchEnabled: Boolean = false,
         val webSearchProvider: String = "EXA",

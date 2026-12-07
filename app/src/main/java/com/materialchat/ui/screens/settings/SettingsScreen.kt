@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.FormatSize
@@ -379,6 +380,7 @@ fun SettingsScreen(
     val onRememberLastModelChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateRememberLastModelEnabled(enabled) } }
     val onAlwaysShowThinkingChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateAlwaysShowThinking(enabled) } }
     val onShowTokenCounterChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateShowTokenCounter(enabled) } }
+    val onAutoArchiveConnectionChecksChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateAutoArchiveConnectionChecks(enabled) } }
     val onAutoCheckUpdatesChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateAutoCheckUpdates(enabled) } }
     val onCheckForUpdates = remember(viewModel) { { viewModel.checkForUpdates() } }
     val onDownloadUpdate = remember(viewModel) { { update: AppUpdate -> viewModel.downloadUpdate(update) } }
@@ -489,6 +491,7 @@ fun SettingsScreen(
             onRememberLastModelChange = onRememberLastModelChange,
             onAlwaysShowThinkingChange = onAlwaysShowThinkingChange,
             onShowTokenCounterChange = onShowTokenCounterChange,
+            onAutoArchiveConnectionChecksChange = onAutoArchiveConnectionChecksChange,
             onAutoCheckUpdatesChange = onAutoCheckUpdatesChange,
             onCheckForUpdates = onCheckForUpdates,
             onDownloadUpdate = onDownloadUpdate,
@@ -688,6 +691,7 @@ private fun SettingsContent(
     onRememberLastModelChange: (Boolean) -> Unit,
     onAlwaysShowThinkingChange: (Boolean) -> Unit,
     onShowTokenCounterChange: (Boolean) -> Unit,
+    onAutoArchiveConnectionChecksChange: (Boolean) -> Unit,
     onAutoCheckUpdatesChange: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (AppUpdate) -> Unit,
@@ -761,6 +765,7 @@ private fun SettingsContent(
                     onRememberLastModelChange = onRememberLastModelChange,
                     onAlwaysShowThinkingChange = onAlwaysShowThinkingChange,
                     onShowTokenCounterChange = onShowTokenCounterChange,
+                    onAutoArchiveConnectionChecksChange = onAutoArchiveConnectionChecksChange,
                     onAutoCheckUpdatesChange = onAutoCheckUpdatesChange,
                     onCheckForUpdates = onCheckForUpdates,
                     onDownloadUpdate = onDownloadUpdate,
@@ -844,6 +849,7 @@ private fun SuccessContent(
     onRememberLastModelChange: (Boolean) -> Unit,
     onAlwaysShowThinkingChange: (Boolean) -> Unit,
     onShowTokenCounterChange: (Boolean) -> Unit,
+    onAutoArchiveConnectionChecksChange: (Boolean) -> Unit,
     onAutoCheckUpdatesChange: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (AppUpdate) -> Unit,
@@ -1115,7 +1121,7 @@ private fun SuccessContent(
             SettingsGroup {
                 SettingsToggleRow(
                     index = 0,
-                    count = 3,
+                    count = 4,
                     title = "Remember last model",
                     supporting = "New chats use your last selected model",
                     icon = Icons.Outlined.History,
@@ -1124,7 +1130,7 @@ private fun SuccessContent(
                 )
                 SettingsToggleRow(
                     index = 1,
-                    count = 3,
+                    count = 4,
                     title = "Always show thinking",
                     supporting = "Show model reasoning content by default",
                     icon = Icons.Outlined.Psychology,
@@ -1133,12 +1139,21 @@ private fun SuccessContent(
                 )
                 SettingsToggleRow(
                     index = 2,
-                    count = 3,
+                    count = 4,
                     title = "Token counter",
                     supporting = "Show word and estimated token count while typing",
                     icon = Icons.Outlined.Numbers,
                     checked = uiState.showTokenCounter,
                     onCheckedChange = onShowTokenCounterChange
+                )
+                SettingsToggleRow(
+                    index = 3,
+                    count = 4,
+                    title = "Auto-archive test chats",
+                    supporting = "Move \"u up?\", \"test\" and \"hello?\" check-ins to Archived",
+                    icon = Icons.Outlined.Archive,
+                    checked = uiState.autoArchiveConnectionChecks,
+                    onCheckedChange = onAutoArchiveConnectionChecksChange
                 )
             }
         }

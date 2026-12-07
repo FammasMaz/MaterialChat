@@ -523,6 +523,10 @@ class ConversationRepositoryImpl @Inject constructor(
         return conversationDao.getBranchCount(parentId)
     }
 
+    override suspend fun getConnectionCheckCandidateIds(maxUserMessages: Int, maxUserMessageChars: Int): List<String> {
+        return conversationDao.getConnectionCheckCandidateIds(maxUserMessages, maxUserMessageChars)
+    }
+
     // ========== Sibling Branch Operations ==========
 
     override fun observeSiblingBranches(parentId: String, branchSourceMessageId: String): Flow<List<Conversation>> {

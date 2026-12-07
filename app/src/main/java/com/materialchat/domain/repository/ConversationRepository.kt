@@ -289,6 +289,14 @@ interface ConversationRepository {
      */
     suspend fun getBranchCount(parentId: String): Int
 
+    /**
+     * IDs of active (not archived, not ephemeral) root conversations without branches that have
+     * an assistant reply, 1..[maxUserMessages] user messages, and no user message longer than
+     * [maxUserMessageChars]. A cheap SQL pre-filter for connection-check detection.
+     */
+    suspend fun getConnectionCheckCandidateIds(maxUserMessages: Int, maxUserMessageChars: Int): List<String> =
+        emptyList()
+
     // ========== Sibling Branch Operations ==========
 
     /**

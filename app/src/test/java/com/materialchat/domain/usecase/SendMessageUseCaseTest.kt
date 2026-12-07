@@ -105,6 +105,7 @@ class SendMessageUseCaseTest {
             generateConversationTitleUseCase = generateConversationTitleUseCase,
             recallMemoriesUseCase = recallMemoriesUseCase,
             extractMemoriesUseCase = extractMemoriesUseCase,
+            autoArchiveConnectionChecks = mockk(relaxed = true),
             applicationScope = applicationScope,
             context = context
         )

@@ -304,13 +304,17 @@ class SettingsViewModel @Inject constructor(
                 appPreferences.fontSizeScale,
                 appPreferences.defaultImageGenerationModel,
                 appPreferences.defaultImageOutputFormat,
-                appPreferences.preferOnDeviceTitleModel
-            ) { data, fontSizeScale, imageModel, imageFormat, preferOnDeviceTitleModel ->
+                combine(
+                    appPreferences.preferOnDeviceTitleModel,
+                    appPreferences.autoArchiveConnectionChecks
+                ) { preferOnDevice, autoArchive -> preferOnDevice to autoArchive }
+            ) { data, fontSizeScale, imageModel, imageFormat, onDeviceAndArchive ->
                 data.copy(
                     fontSizeScale = fontSizeScale,
                     defaultImageGenerationModel = imageModel,
                     defaultImageOutputFormat = imageFormat,
-                    preferOnDeviceTitleModel = preferOnDeviceTitleModel
+                    preferOnDeviceTitleModel = onDeviceAndArchive.first,
+                    autoArchiveConnectionChecks = onDeviceAndArchive.second
                 )
             },
                 combine(
@@ -389,6 +393,7 @@ class SettingsViewModel @Inject constructor(
                         alwaysShowThinking = data.alwaysShowThinking,
                         fontSizeScale = data.fontSizeScale,
                         showTokenCounter = data.showTokenCounter,
+                        autoArchiveConnectionChecks = data.autoArchiveConnectionChecks,
                         appVersion = appVersion,
                         autoCheckUpdates = data.autoCheckUpdates,
                         updateState = data.updateState,
@@ -1181,6 +1186,21 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
+     * Updates whether "u up?" / "test" chats are archived automatically.
+     */
+    fun updateAutoArchiveConnectionChecks(enabled: Boolean) {
+        viewModelScope.launch {
+            try {
+                appPreferences.setAutoArchiveConnectionChecks(enabled)
+            } catch (e: Exception) {
+                _events.emit(SettingsEvent.ShowSnackbar(
+                    message = CopyRules.failureLine("save auto-archive setting")
+                ))
+            }
+        }
+    }
+
+    /**
      * Updates the show token counter setting.
      */
     fun updateShowTokenCounter(enabled: Boolean) {
@@ -1477,6 +1497,7 @@ class SettingsViewModel @Inject constructor(
         val alwaysShowThinking: Boolean,
         val fontSizeScale: Float,
         val showTokenCounter: Boolean,
+        val autoArchiveConnectionChecks: Boolean = true,
         val webSearchEnabled: Boolean = false,
         val webSearchProvider: String = "EXA",
         val searxngBaseUrl: String = "",

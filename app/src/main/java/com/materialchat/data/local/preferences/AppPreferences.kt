@@ -91,6 +91,8 @@ class AppPreferences(private val context: Context) {
         val BEAUTIFUL_MODEL_NAMES = booleanPreferencesKey("beautiful_model_names")
         val ALWAYS_SHOW_THINKING = booleanPreferencesKey("always_show_thinking")
         val SHOW_TOKEN_COUNTER = booleanPreferencesKey("show_token_counter")
+        val AUTO_ARCHIVE_CONNECTION_CHECKS = booleanPreferencesKey("auto_archive_connection_checks")
+        val CONNECTION_CHECK_SWEEP_DONE = booleanPreferencesKey("connection_check_sweep_done")
         val FONT_SIZE_SCALE = stringPreferencesKey("font_size_scale")
         val PITCH_BLACK_DARK = booleanPreferencesKey("pitch_black_dark")
         val NEURAL_EXPRESSIVE = booleanPreferencesKey("neural_expressive")
@@ -893,6 +895,35 @@ class AppPreferences(private val context: Context) {
     suspend fun setShowTokenCounter(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[Keys.SHOW_TOKEN_COUNTER] = enabled
+        }
+    }
+
+    // ========== Connection-check chats ==========
+
+    /**
+     * Whether throwaway "u up?" / "test" / "hello?" chats are archived automatically so they
+     * stay out of the conversation list. On by default.
+     */
+    val autoArchiveConnectionChecks: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[Keys.AUTO_ARCHIVE_CONNECTION_CHECKS] ?: true
+    }.distinctUntilChanged()
+
+    /** Enabling also re-arms the one-time sweep of existing chats. */
+    suspend fun setAutoArchiveConnectionChecks(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[Keys.AUTO_ARCHIVE_CONNECTION_CHECKS] = enabled
+            if (enabled) preferences[Keys.CONNECTION_CHECK_SWEEP_DONE] = false
+        }
+    }
+
+    /** Whether existing chats have already been swept for connection checks. */
+    val connectionCheckSweepDone: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[Keys.CONNECTION_CHECK_SWEEP_DONE] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun setConnectionCheckSweepDone(done: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[Keys.CONNECTION_CHECK_SWEEP_DONE] = done
         }
     }
 

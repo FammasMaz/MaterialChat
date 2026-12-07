@@ -258,6 +258,26 @@ interface ConversationDao {
     suspend fun getBranchCount(parentId: String): Int
 
     /**
+     * Pre-filter for throwaway connection-check chats ("u up?", "test"): active root conversations
+     * without branches that have an assistant reply, few user messages, and only short ones.
+     */
+    @Query("""
+        SELECT c.id FROM conversations c
+        WHERE c.is_ephemeral = 0
+        AND c.is_archived = 0
+        AND c.parent_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM conversations b WHERE b.parent_id = c.id)
+        AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.role = 'ASSISTANT')
+        AND (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id AND m.role = 'USER')
+            BETWEEN 1 AND :maxUserMessages
+        AND NOT EXISTS (
+            SELECT 1 FROM messages m
+            WHERE m.conversation_id = c.id AND m.role = 'USER' AND LENGTH(TRIM(m.content)) > :maxUserMessageChars
+        )
+    """)
+    suspend fun getConnectionCheckCandidateIds(maxUserMessages: Int, maxUserMessageChars: Int): List<String>
+
+    /**
      * Get all root conversations with their branch counts.
      * Returns a Flow of root conversations.
      */

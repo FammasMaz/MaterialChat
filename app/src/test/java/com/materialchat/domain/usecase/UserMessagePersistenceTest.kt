@@ -180,6 +180,7 @@ class UserMessagePersistenceTest(private val fusion: Boolean) {
             generateConversationTitleUseCase = mockk(),
             recallMemoriesUseCase = mockk(),
             extractMemoriesUseCase = mockk(),
+            autoArchiveConnectionChecks = mockk(relaxed = true),
             applicationScope = scope,
             context = mockk<Context>(relaxed = true)
         )
