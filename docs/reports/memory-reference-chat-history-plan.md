@@ -1,6 +1,29 @@
 # Reference chat history memory: research and plan
 
-Status: research only. No code changed yet.
+Status: research only. No memory code has changed yet. Claims were adversarially re-checked on 2026-12-07; see "Verification" below.
+
+## Verification (second pass, sources reopened)
+
+- **ChatGPT recent-chats block.** CONFIRMED by 3 independent teardowns: about 15–40 recent chats, each as timestamp + title + the user's own messages, with no assistant replies.
+- **ChatGPT saved memories.** These are dated one-liners and are the source-of-truth layer. CONFIRMED by reverse-engineering (RE).
+- **ChatGPT profile.** It exists, with confidence tags (CONFIRMED-RE). Two details were wrong and are corrected:
+  - The "~4k tokens" figure has no source.
+  - "Every few days" is unproven. The refresh cadence is unknown.
+- **ChatGPT, 2025.** There was no RAG over past chats (CONFIRMED-RE).
+- **ChatGPT, 2026.** Search over past chats is official (Jan 15 2026, with sources shown; faster in May 2026). The official FAQ also says it does *not* search on every reply, only "when it is likely to improve a response". The claim that it searches by default is wrong.
+- **ChatGPT, June 2026.** Memory moved to an auto-updating, user-editable "memory summary". The old saved-memories behaviour is now a legacy toggle. Internals after this change are unpublished, so all 2025 teardowns describe the legacy path.
+- **Claude.** Two search tools, `conversation_search` (RAG) and `recent_chats`, launched Aug 2025 (CONFIRMED official). A memory summary was added Sep/Oct 2025, rebuilt every 24 h. In Jul 2026 it became category entries.
+- **Gemini, setting.** CONFIRMED official: "Your past chats" has been on by default since Aug 2025. Since Mar 2026 it lives under Settings → Personal Intelligence → Memory and has a user-editable memory summary.
+- **Gemini, past-chat answers.** You can ask about past chats by topic or timeframe, and "Previous chats" appears as a source. Whether it does this with a tool or an injected block is unverified.
+- **Gemini, corrections.** "Pro only" is outdated: since Feb 2026 it covers all Gemini 3 models. The "only use with a trigger phrase" rule came from a single Nov 2025 dump. Google's 2026 docs say Gemini decides for itself when past chats help.
+
+User preference: model the design on ChatGPT + Gemini. That means:
+
+1. An always-injected recent-chats block, with user messages only.
+2. Dated saved facts that override the profile.
+3. A sectioned profile where every line carries its source date and source chat.
+4. Personalising only when relevant, with past chats shown as sources.
+5. A user-editable summary that matches what the model actually sees.
 
 ## How the big apps do it
 
