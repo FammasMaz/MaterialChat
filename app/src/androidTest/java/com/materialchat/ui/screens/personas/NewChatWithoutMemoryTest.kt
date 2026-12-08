@@ -50,7 +50,10 @@ class NewChatWithoutMemoryTest {
         compose.waitForIdle()
         compose.onNodeWithText("Doesn't use or update your memories and past chats").assertIsDisplayed()
         // The clickable row merges its texts, so this node is the whole row inside the sheet window.
-        saveBitmap("new-chat-without-memory-row", compose.onNodeWithText("New chat without memory").captureToImage().asAndroidBitmap())
+        // Compose can't capture dialog windows below API 28; the assertions above still run there.
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            saveBitmap("new-chat-without-memory-row", compose.onNodeWithText("New chat without memory").captureToImage().asAndroidBitmap())
+        }
         compose.onNodeWithText("New chat without memory").performClick()
         compose.waitForIdle()
         assertEquals(1, started)
