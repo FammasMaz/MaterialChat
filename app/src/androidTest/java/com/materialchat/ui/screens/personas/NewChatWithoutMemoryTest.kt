@@ -49,7 +49,8 @@ class NewChatWithoutMemoryTest {
         }
         compose.waitForIdle()
         compose.onNodeWithText("Doesn't use or update your memories and past chats").assertIsDisplayed()
-        saveScreenshot("new-chat-without-memory-sheet")
+        // The clickable row merges its texts, so this node is the whole row inside the sheet window.
+        saveBitmap("new-chat-without-memory-row", compose.onNodeWithText("New chat without memory").captureToImage().asAndroidBitmap())
         compose.onNodeWithText("New chat without memory").performClick()
         compose.waitForIdle()
         assertEquals(1, started)
@@ -95,6 +96,14 @@ class NewChatWithoutMemoryTest {
         } finally {
             db.close()
         }
+    }
+
+    private fun saveBitmap(name: String, bitmap: Bitmap) {
+        val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+        val directory = if (output != null) File(output, "new-chat-without-memory")
+        else File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "new-chat-without-memory")
+        check(directory.isDirectory || directory.mkdirs())
+        File(directory, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private fun saveScreenshot(name: String) {
