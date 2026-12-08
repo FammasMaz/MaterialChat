@@ -272,6 +272,70 @@ class MemoryRepositoryImplTest {
         assertTrue(recalled.isEmpty())
     }
 
+    private fun candidate(content: String, kind: MemoryKind = MemoryKind.USER_PREFERENCE) =
+        com.materialchat.domain.model.MemoryCandidate(content = content, kind = kind, confidence = 0.8f)
+
+    private fun stubExisting(vararg existing: Memory) {
+        val entities = existing.map { it.toEntity() }
+        coEvery { memoryDao.getActiveMemories(any()) } returns entities
+        coEvery { memoryDao.getByNormalizedContent(any()) } answers { entities.firstOrNull { it.normalizedContent == firstArg<String>() } }
+        coEvery { memoryDao.getById(any()) } answers { entities.firstOrNull { it.id == firstArg<String>() } }
+        coEvery { memoryDao.insert(any()) } returns 1L
+    }
+
+    @Test
+    fun `save - an exact repeat is refreshed but not reported as saved`() = runTest {
+        repository = MemoryRepositoryImpl(memoryDao, StandardTestDispatcher(testScheduler))
+        stubExisting(memory("User prefers dark mode for UI work", MemoryKind.USER_PREFERENCE))
+        assertTrue(repository.saveCandidates(listOf(candidate("User prefers dark mode for UI work"))).isEmpty())
+        io.mockk.coVerify(exactly = 0) { memoryDao.insert(any()) }
+        io.mockk.coVerify(exactly = 1) { memoryDao.update(any()) }
+    }
+
+    @Test
+    fun `save - reworded same fact is not saved again`() = runTest {
+        repository = MemoryRepositoryImpl(memoryDao, StandardTestDispatcher(testScheduler))
+        stubExisting(
+            memory("User prefers dark mode for UI work", MemoryKind.USER_PREFERENCE),
+            memory("User owns a Pixel 9 Pro", MemoryKind.PERSONAL_FACT)
+        )
+        listOf(
+            "Prefers dark mode for UI work",
+            "The user prefers a dark mode for their UI work",
+            "User owns a Pixel 9 Pro phone",
+            "Owns a Pixel 9 Pro"
+        ).forEach { reworded ->
+            assertTrue("'$reworded' was saved as new", repository.saveCandidates(listOf(candidate(reworded))).isEmpty())
+        }
+        io.mockk.coVerify(exactly = 0) { memoryDao.insert(any()) }
+    }
+
+    @Test
+    fun `save - a more detailed restatement replaces the old wording`() = runTest {
+        repository = MemoryRepositoryImpl(memoryDao, StandardTestDispatcher(testScheduler))
+        stubExisting(memory("User owns a Pixel 9 Pro", MemoryKind.PERSONAL_FACT))
+        val updated = io.mockk.slot<com.materialchat.data.local.database.entity.MemoryEntity>()
+        coEvery { memoryDao.update(capture(updated)) } returns Unit
+        assertTrue(repository.saveCandidates(listOf(candidate("User owns a Pixel 9 Pro in obsidian black"))).isEmpty())
+        assertEquals("User owns a Pixel 9 Pro in obsidian black", updated.captured.content)
+    }
+
+    @Test
+    fun `save - genuinely different facts are still saved`() = runTest {
+        repository = MemoryRepositoryImpl(memoryDao, StandardTestDispatcher(testScheduler))
+        stubExisting(
+            memory("User lives in Berlin", MemoryKind.PERSONAL_FACT),
+            memory("User prefers dark mode for UI work", MemoryKind.USER_PREFERENCE)
+        )
+        listOf(
+            "User works in Munich",
+            "User prefers light mode when reading",
+            "User's girlfriend Maya works as a nurse"
+        ).forEach { fresh ->
+            assertEquals("'$fresh' was not saved", 1, repository.saveCandidates(listOf(candidate(fresh))).size)
+        }
+    }
+
     private val everydayMemories = listOf(
         memory("MaterialChat is built with Kotlin and Jetpack Compose", MemoryKind.PROJECT_FACT, 0.86f),
         memory("User lives in Berlin", MemoryKind.PERSONAL_FACT, 0.86f),

@@ -36,7 +36,8 @@ class ExtractMemoriesUseCase @Inject constructor(
         assistantMessageId: String? = null,
         userContent: String,
         assistantResponse: String,
-        recentMessages: List<Message>
+        recentMessages: List<Message>,
+        knownMemories: List<String> = emptyList()
     ): List<Memory> {
         saveVerbatimSnippets(
             conversationId = conversationId,
@@ -63,7 +64,8 @@ class ExtractMemoriesUseCase @Inject constructor(
                 sourceMessageId = sourceMessageId,
                 userContent = userContent,
                 assistantResponse = assistantResponse,
-                recentMessages = recentMessages
+                recentMessages = recentMessages,
+                knownMemories = knownMemories
             ).getOrDefault(emptyList())
         } else {
             emptyList()
@@ -132,9 +134,10 @@ class ExtractMemoriesUseCase @Inject constructor(
         sourceMessageId: String,
         userContent: String,
         assistantResponse: String,
-        recentMessages: List<Message>
+        recentMessages: List<Message>,
+        knownMemories: List<String>
     ): Result<List<MemoryCandidate>> {
-        val prompt = buildExtractionPrompt(userContent, assistantResponse, recentMessages)
+        val prompt = buildExtractionPrompt(userContent, assistantResponse, recentMessages, knownMemories)
         val response = generateWithPreferredLightweightModel(
             prompt = prompt,
             defaultProvider = defaultProvider,
@@ -189,8 +192,11 @@ class ExtractMemoriesUseCase @Inject constructor(
     private fun buildExtractionPrompt(
         userContent: String,
         assistantResponse: String,
-        recentMessages: List<Message>
+        recentMessages: List<Message>,
+        knownMemories: List<String> = emptyList()
     ): String {
+        val known = knownMemories.take(MAX_KNOWN_MEMORIES_IN_PROMPT)
+            .joinToString("\n") { "- ${sanitizeForExtraction(it).take(MAX_CONTEXT_CHARS)}" }
         val recentContext = recentMessages
             .takeLast(4)
             .joinToString(separator = "\n") { message ->
@@ -205,6 +211,9 @@ ${sanitizeForExtraction(userContent).take(MAX_LATEST_CHARS)}
 
 Assistant response:
 ${sanitizeForExtraction(assistantResponse).take(MAX_LATEST_CHARS)}
+
+Already saved (do not extract these again, reworded or not; only extract genuinely new facts):
+${known.ifEmpty { "(none)" }}
 
 Extract only durable memories that will help future chats.
         """.trimIndent()
@@ -363,6 +372,7 @@ Extract only durable memories that will help future chats.
     )
 
     private companion object {
+        const val MAX_KNOWN_MEMORIES_IN_PROMPT = 8
         const val DEFAULT_CONFIDENCE = 0.72f
         const val MAX_CONTEXT_CHARS = 420
         const val MAX_LATEST_CHARS = 1200

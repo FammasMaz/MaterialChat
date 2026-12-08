@@ -110,15 +110,41 @@ class MemoryRepositoryImpl @Inject constructor(
         val existing = memoryDao.getByNormalizedContent(normalized)
         val now = System.currentTimeMillis()
         if (existing != null) {
+            // Already known: refresh it, but it is not a new memory, so no "Memory saved" pill.
             if (existing.isArchived) return@withContext null
-            val updated = existing.copy(
-                confidence = maxOf(existing.confidence, candidate.confidence.coerceIn(0f, 1f)),
-                sourceConversationId = existing.sourceConversationId ?: candidate.sourceConversationId,
-                sourceMessageId = existing.sourceMessageId ?: candidate.sourceMessageId,
-                updatedAt = now
+            memoryDao.update(
+                existing.copy(
+                    confidence = maxOf(existing.confidence, candidate.confidence.coerceIn(0f, 1f)),
+                    sourceConversationId = existing.sourceConversationId ?: candidate.sourceConversationId,
+                    sourceMessageId = existing.sourceMessageId ?: candidate.sourceMessageId,
+                    updatedAt = now
+                )
             )
-            memoryDao.update(updated)
-            return@withContext updated.toDomain()
+            return@withContext null
+        }
+
+        // Same fact in other words ("Prefers dark mode" vs "User likes dark mode"): refresh the
+        // existing memory instead of saving a near-copy. A more detailed restatement replaces
+        // the old wording; either way it is not reported as newly saved.
+        val candidateTerms = baseTerms(content)
+        val nearDuplicate = getMemoryRecallCandidates(tokenize(content), emptySet())
+            .filter { !it.isArchived }
+            .map { it to memorySimilarity(candidateTerms, baseTerms(it.content)) }
+            .filter { (_, similarity) -> similarity.isDuplicate }
+            .maxByOrNull { (_, similarity) -> similarity.jaccard }
+        if (nearDuplicate != null) {
+            val (memory, similarity) = nearDuplicate
+            val refined = similarity.candidateAddsDetail && content.length > memory.content.length
+            val entity = memoryDao.getById(memory.id) ?: return@withContext null
+            memoryDao.update(
+                entity.copy(
+                    content = if (refined) content else entity.content,
+                    normalizedContent = if (refined) normalized else entity.normalizedContent,
+                    confidence = maxOf(entity.confidence, candidate.confidence.coerceIn(0f, 1f)),
+                    updatedAt = now
+                )
+            )
+            return@withContext null
         }
 
         val memory = Memory(
@@ -267,6 +293,23 @@ class MemoryRepositoryImpl @Inject constructor(
             singleWord !in COMMON_SINGLE_WORDS
         val highConfidenceDurableMemory = memory.confidence >= 0.74f && memory.kind in PASSIVE_ONE_TOKEN_KINDS
         return distinctiveSingleWord && highConfidenceDurableMemory
+    }
+
+    private data class Similarity(val jaccard: Double, val containment: Double, val candidateAddsDetail: Boolean) {
+        /** Same fact: most words shared, or one statement is (almost) contained in the other. */
+        val isDuplicate: Boolean get() = jaccard >= DUPLICATE_JACCARD || containment >= DUPLICATE_CONTAINMENT
+    }
+
+    /** Word overlap between a new candidate and an existing memory (generic words ignored). */
+    private fun memorySimilarity(candidate: Set<String>, existing: Set<String>): Similarity {
+        val a = candidate - GENERIC_MEMORY_TOKENS
+        val b = existing - GENERIC_MEMORY_TOKENS
+        if (a.isEmpty() || b.isEmpty()) return Similarity(0.0, 0.0, false)
+        val shared = a.intersect(b).size.toDouble()
+        val smaller = minOf(a.size, b.size).toDouble()
+        // Containment needs a few words, or "lives in Paris" would swallow "lives in Paris, TX".
+        val containment = if (smaller >= 3) shared / smaller else 0.0
+        return Similarity(shared / a.union(b).size, containment, candidateAddsDetail = b.all { it in a } && a.size > b.size)
     }
 
     private data class WordMatch(
@@ -610,6 +653,8 @@ class MemoryRepositoryImpl @Inject constructor(
         const val MIN_SNIPPET_INTENT_RECALL_SCORE = 0.38
         const val MIN_INTENT_ONLY_CONFIDENCE = 0.72f
         const val MAX_PASSIVE_EXTRACTED_MEMORIES = 2
+        const val DUPLICATE_JACCARD = 0.6
+        const val DUPLICATE_CONTAINMENT = 0.85
         const val BM25_K1 = 1.2
         const val BM25_B = 0.75
         const val BM25_NORMALIZER = 1.2

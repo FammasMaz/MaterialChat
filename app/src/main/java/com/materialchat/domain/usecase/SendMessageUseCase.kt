@@ -600,9 +600,11 @@ class SendMessageUseCase @Inject constructor(
         savedMemories: List<Memory>,
         historyUse: HistoryUse? = null
     ): String? {
+        val recalledIds = recalledMemories.mapTo(HashSet()) { it.memory.id }
         val metadata = MemoryMessageMetadata(
             recalled = recalledMemories.map { it.memory.toReference() },
-            saved = savedMemories.map { it.toReference() },
+            // A memory that was just used is never also reported as saved.
+            saved = savedMemories.filter { it.id !in recalledIds }.map { it.toReference() },
             history = historyUse?.chats.orEmpty(),
             profileUsed = historyUse?.profileUsed == true
         )
@@ -633,7 +635,10 @@ class SendMessageUseCase @Inject constructor(
                     assistantMessageId = assistantMessageId,
                     userContent = userContent,
                     assistantResponse = assistantResponse,
-                    recentMessages = recentMessages
+                    recentMessages = recentMessages,
+                    knownMemories = recalledMemories
+                        .filter { it.source == RecalledMemorySource.EXTRACTED_MEMORY }
+                        .map { it.memory.content }
                 )
             }.onSuccess { savedMemories ->
                 val metadataJson = encodeMemoryMetadata(recalledMemories, savedMemories, historyUse)
