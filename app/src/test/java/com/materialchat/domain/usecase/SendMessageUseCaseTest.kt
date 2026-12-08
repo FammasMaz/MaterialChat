@@ -176,6 +176,30 @@ class SendMessageUseCaseTest {
     }
 
     @Test
+    fun `invoke - history citation is hidden from the reply and recorded for the pill`() = runTest {
+        setupSuccessfulFlow()
+        coEvery { chatHistoryMemory.buildPromptSection(any(), any(), any()) } returns ChatHistorySection(
+            profile = "- Prefers metric units (2026-11-02)",
+            recentChats = "- [c1] 2026-12-01 · Lisbon trip: planning a March trip",
+            now = 0L,
+            chats = listOf(com.materialchat.domain.model.ChatDigest("old-chat", "Lisbon trip", 1_764_547_200_000L, listOf("planning a March trip")))
+        )
+        every {
+            chatRepository.sendMessage(any(), any(), any(), any(), any(), any(), any(), any())
+        } returns completedFlow("Pack for 18°C in March.\n[[history: c1, profile]]")
+        val metadata = mutableListOf<String?>()
+        coEvery { conversationRepository.updateMessageMemoryMetadata(any(), captureNullable(metadata)) } returns Unit
+
+        val states = invokeUseCase(userContent = "What should I pack?").toList()
+
+        val completed = states.filterIsInstance<StreamingState.Completed>().single()
+        assertEquals("Pack for 18°C in March.", completed.finalContent)
+        val saved = kotlinx.serialization.json.Json.decodeFromString<com.materialchat.domain.model.MemoryMessageMetadata>(metadata.last()!!)
+        assertEquals(listOf("old-chat"), saved.history.map { it.id })
+        assertTrue(saved.profileUsed)
+    }
+
+    @Test
     fun `invoke - check-ins and disabled saved memories skip memory and history`() = runTest {
         setupSuccessfulFlow()
         every { appPreferences.referenceSavedMemories } returns flowOf(false)

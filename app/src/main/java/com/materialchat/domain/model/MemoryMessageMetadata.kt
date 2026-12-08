@@ -8,10 +8,17 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class MemoryMessageMetadata(
     val recalled: List<MemoryReference> = emptyList(),
-    val saved: List<MemoryReference> = emptyList()
+    val saved: List<MemoryReference> = emptyList(),
+    /** Past chats the reply said it relied on ("Reference chat history"); id = conversation id. */
+    val history: List<MemoryReference> = emptyList(),
+    /** Whether the reply said it relied on the "About you" profile. */
+    val profileUsed: Boolean = false
 ) {
     val hasAny: Boolean
-        get() = recalled.isNotEmpty() || saved.isNotEmpty()
+        get() = recalled.isNotEmpty() || saved.isNotEmpty() || hasHistory
+
+    val hasHistory: Boolean
+        get() = history.isNotEmpty() || profileUsed
 }
 
 @Serializable

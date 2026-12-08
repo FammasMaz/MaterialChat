@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
@@ -1277,6 +1278,23 @@ private fun MemoryDisclosure(
                     }
                 )
             }
+            if (metadata.hasHistory) {
+                // Shown only when the reply itself said it relied on chat history.
+                val sources = metadata.history.size + if (metadata.profileUsed) 1 else 0
+                MemoryIndicatorChip(
+                    label = if (sources == 1) "Chat history used" else "Chat history used · $sources",
+                    tapRouter = tapRouter,
+                    routeKey = "memory-history",
+                    icon = Icons.Filled.History,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    expanded = expanded,
+                    onClick = {
+                        haptics.perform(HapticPattern.CLICK, hapticsEnabled)
+                        expanded = !expanded
+                    }
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -1315,6 +1333,15 @@ private fun MemoryDisclosure(
                         MemoryReferenceList(
                             title = "Used",
                             memories = metadata.recalled
+                        )
+                    }
+                    if (metadata.hasHistory) {
+                        MemoryReferenceList(
+                            title = "From your chat history",
+                            memories = buildList {
+                                if (metadata.profileUsed) add(MemoryReference(id = "profile", label = "About you summary"))
+                                addAll(metadata.history)
+                            }
                         )
                     }
                 }

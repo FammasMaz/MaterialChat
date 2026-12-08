@@ -8,6 +8,7 @@ import com.materialchat.domain.model.Attachment
 import com.materialchat.domain.model.Conversation
 import com.materialchat.domain.model.Memory
 import com.materialchat.domain.model.MemoryMessageMetadata
+import com.materialchat.domain.model.MemoryReference
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.Provider
@@ -34,6 +35,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
@@ -270,6 +272,7 @@ class SendMessageUseCase @Inject constructor(
         )
         val assistantMessageId = conversationRepository.addMessage(assistantMessage)
         var webSearchMetadataJson = webSearchContext.metadata?.let { Json.encodeToString(it) }
+        var historyUse: HistoryUse? = null
         var memoryMetadataJson = encodeMemoryMetadata(recalledMemories, emptyList())
         webSearchMetadataJson?.let { metadataJson ->
             conversationRepository.updateMessageWebSearchMetadata(
@@ -311,7 +314,22 @@ class SendMessageUseCase @Inject constructor(
             disableTools = webSearchContext.metadata != null,
             nativeWebSearch = webSearchContext.nativeWebSearchEnabled,
             ownerId = conversationId
-        ).onEach { state ->
+        ).map { state ->
+            // Hide the "[[history: …]]" citation line from the text and remember what it cited.
+            if (chatHistorySection == null) return@map state
+            when (state) {
+                is StreamingState.Streaming -> state.copy(content = ChatHistoryCitation.stripForDisplay(state.content))
+                is StreamingState.Completed -> {
+                    val citation = ChatHistoryCitation.parse(state.finalContent)
+                    val (refs, profileUsed) = chatHistorySection.referencesFor(citation)
+                    historyUse = HistoryUse(refs, profileUsed).takeIf { refs.isNotEmpty() || profileUsed }
+                    state.copy(finalContent = citation.content)
+                }
+                is StreamingState.Error -> state.copy(partialContent = state.partialContent?.let(ChatHistoryCitation::stripForDisplay))
+                is StreamingState.Cancelled -> state.copy(partialContent = state.partialContent?.let(ChatHistoryCitation::stripForDisplay))
+                else -> state
+            }
+        }.onEach { state ->
             when (state) {
                 is StreamingState.Streaming -> {
                     accumulatedContent = state.content
@@ -441,6 +459,10 @@ class SendMessageUseCase @Inject constructor(
                     } else {
                         accumulatedContent = completedContent
                         contentUpdater.persistFinal(completedContent, state.finalThinkingContent)
+                        historyUse?.let {
+                            memoryMetadataJson = encodeMemoryMetadata(recalledMemories, emptyList(), it)
+                            conversationRepository.updateMessageMemoryMetadata(assistantMessageId, memoryMetadataJson)
+                        }
                         val revealHoldMs = calculatePostCompletionRevealHoldMs(
                             content = completedContent,
                             revealStartedAtMs = firstContentAtMs,
@@ -474,7 +496,8 @@ class SendMessageUseCase @Inject constructor(
                                 userContent = userContent,
                                 assistantResponse = completedContent,
                                 recentMessages = messages,
-                                recalledMemories = recalledMemories
+                                recalledMemories = recalledMemories,
+                                historyUse = historyUse
                             ) { updatedMetadata ->
                                 memoryMetadataJson = updatedMetadata
                             }
@@ -569,13 +592,19 @@ class SendMessageUseCase @Inject constructor(
         }.trimEnd()
     }
 
+    /** What a reply cited from "Reference chat history". */
+    private data class HistoryUse(val chats: List<MemoryReference>, val profileUsed: Boolean)
+
     private fun encodeMemoryMetadata(
         recalledMemories: List<RecalledMemory>,
-        savedMemories: List<Memory>
+        savedMemories: List<Memory>,
+        historyUse: HistoryUse? = null
     ): String? {
         val metadata = MemoryMessageMetadata(
             recalled = recalledMemories.map { it.memory.toReference() },
-            saved = savedMemories.map { it.toReference() }
+            saved = savedMemories.map { it.toReference() },
+            history = historyUse?.chats.orEmpty(),
+            profileUsed = historyUse?.profileUsed == true
         )
         if (!metadata.hasAny) return null
         return Json.encodeToString(metadata)
@@ -591,6 +620,7 @@ class SendMessageUseCase @Inject constructor(
         assistantResponse: String,
         recentMessages: List<Message>,
         recalledMemories: List<RecalledMemory>,
+        historyUse: HistoryUse?,
         onMetadataUpdated: (String?) -> Unit
     ) {
         applicationScope.launch {
@@ -606,7 +636,7 @@ class SendMessageUseCase @Inject constructor(
                     recentMessages = recentMessages
                 )
             }.onSuccess { savedMemories ->
-                val metadataJson = encodeMemoryMetadata(recalledMemories, savedMemories)
+                val metadataJson = encodeMemoryMetadata(recalledMemories, savedMemories, historyUse)
                 onMetadataUpdated(metadataJson)
                 conversationRepository.updateMessageMemoryMetadata(assistantMessageId, metadataJson)
             }

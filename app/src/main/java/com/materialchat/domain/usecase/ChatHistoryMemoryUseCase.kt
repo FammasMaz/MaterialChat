@@ -51,9 +51,9 @@ class ChatHistoryMemoryUseCase @Inject constructor(
                 limit = ChatHistoryPrompt.MAX_RECENT_CHATS + DIGEST_HEADROOM
             )
         )
-        val recent = ChatHistoryPrompt.recentChatsBlock(digests)
+        val recent = ChatHistoryPrompt.numberedBlock(digests)
         if (profile == null && recent == null) return null
-        return ChatHistorySection(profile = profile, recentChats = recent, now = now)
+        return ChatHistorySection(profile = profile, recentChats = recent?.text, now = now, chats = recent?.chats.orEmpty())
     }
 
     /**
@@ -226,9 +226,22 @@ Rules:
 data class ChatHistorySection(
     val profile: String?,
     val recentChats: String?,
-    val now: Long
+    val now: Long,
+    /** The chats behind labels c1, c2…: `chats[n - 1]` is cN. */
+    val chats: List<com.materialchat.domain.model.ChatDigest> = emptyList()
 ) {
     fun appendTo(basePrompt: String): String = ChatHistoryPrompt.append(basePrompt, profile, recentChats, now)
+
+    /** Pill references for what a reply cited; unknown labels are ignored. */
+    fun referencesFor(citation: ChatHistoryCitation.Parsed): Pair<List<com.materialchat.domain.model.MemoryReference>, Boolean> {
+        val refs = citation.chatNumbers.mapNotNull { chats.getOrNull(it - 1) }.map { chat ->
+            com.materialchat.domain.model.MemoryReference(
+                id = chat.conversationId,
+                label = "${chat.title.ifBlank { "Untitled" }} · ${ChatHistoryPrompt.formatDate(chat.updatedAt)}"
+            )
+        }
+        return refs to (citation.profileUsed && profile != null)
+    }
 }
 
 /** Why a profile rebuild did not happen; mapped to fixed copy by the UI. */

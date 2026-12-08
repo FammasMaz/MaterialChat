@@ -53,7 +53,14 @@ class MemoryRepositoryImpl @Inject constructor(
     ): List<RecalledMemory> = withContext(ioDispatcher) {
         val queryTokens = tokenize(query)
         val contextTokens = tokenize(conversationContext)
-        val intents = classifyRecallIntents(query)
+        // Personal-question intents ("my job", "my girlfriend") only count when the message is
+        // a question about the user; "my job interview is tomorrow, tips" is not asking for
+        // memories. Explicit memory questions ("do you remember…") always count.
+        val classified = classifyRecallIntents(query)
+        val intents = if (isDirectQuestion(query)) classified else classified.filterTo(HashSet()) { it == RecallIntent.GENERAL }
+        val queryWords = queryWords(query)
+        val leadingWord = query.lowercase().split(TOKEN_SPLIT_REGEX).firstOrNull { it.isNotBlank() }
+        val allowIntentOnly = intents.isNotEmpty()
         if (queryTokens.isEmpty() && contextTokens.isEmpty() && intents.isEmpty()) return@withContext emptyList()
         // Passive recall must be picky: only inject memories when lexical evidence is strong
         // or the user is explicitly asking about memory/preferences/personal facts.
@@ -63,7 +70,7 @@ class MemoryRepositoryImpl @Inject constructor(
 
         val extractedMemories = memories
             .mapNotNull { memory ->
-                val score = scoreMemory(memory, queryTokens, contextTokens, intents, memoryCorpus)
+                val score = scoreMemory(memory, queryTokens, queryWords, leadingWord, contextTokens, intents, allowIntentOnly, memoryCorpus)
                 if (score >= minimumScore) RecalledMemory(memory, score) else null
             }
             .sortedForRecall()
@@ -195,8 +202,11 @@ class MemoryRepositoryImpl @Inject constructor(
     private fun scoreMemory(
         memory: Memory,
         queryTokens: Set<String>,
+        queryWords: List<String>,
+        leadingWord: String?,
         contextTokens: Set<String>,
         intents: Set<RecallIntent>,
+        allowIntentOnly: Boolean,
         corpus: CorpusStats
     ): Double {
         val memoryTerms = tokenizeTerms(memory.content)
@@ -211,7 +221,8 @@ class MemoryRepositoryImpl @Inject constructor(
         val intentOnlyMatch = queryOverlap.isEmpty() && (kindMatchesIntent || generalRecall)
 
         if (queryOverlap.isEmpty() && !intentOnlyMatch) return 0.0
-        if (!intentOnlyMatch && !hasStrongEnoughLexicalMatch(memory, queryOverlap, hasRecallIntent)) return 0.0
+        if (intentOnlyMatch && !allowIntentOnly) return 0.0
+        if (!intentOnlyMatch && !hasStrongEnoughLexicalMatch(memory, matchWords(queryWords, baseTerms(memory.content), leadingWord), hasRecallIntent)) return 0.0
         // Intent-only (no token overlap) is reserved for explicit memory questions, not casual chat.
         if (intentOnlyMatch && !generalRecall && !kindMatchesIntent) return 0.0
 
@@ -229,19 +240,74 @@ class MemoryRepositoryImpl @Inject constructor(
         return (lexicalScore * BM25_SCORE_WEIGHT) + overlapBoost + rankingBoosts
     }
 
+    /**
+     * Whether the message and the memory share enough real words. Counted per word of the
+     * message, so one word's synonym expansions can't pose as several matches, and synonyms
+     * alone never recall anything in passive chat (they caused unrelated memories: "android"
+     * pulling in a Kotlin project fact).
+     */
     private fun hasStrongEnoughLexicalMatch(
         memory: Memory,
-        queryOverlap: Set<String>,
+        match: WordMatch,
         hasRecallIntent: Boolean
     ): Boolean {
-        if (queryOverlap.size >= 2) return true
-        if (queryOverlap.isEmpty()) return false
-        if (hasRecallIntent) return true
+        if (hasRecallIntent) return match.exact + match.synonym >= 1
+        // Everyday words ("works", "time") match but are not evidence on their own.
+        val strong = match.exactWords.count { it !in COMMON_SINGLE_WORDS && it !in GENERIC_MEMORY_TOKENS }
+        if (strong >= 2) return true
+        if (strong == 0) return false
+        if (match.exact + match.synonym >= 2) return true
 
-        val singleToken = queryOverlap.first()
-        val distinctiveSingleToken = singleToken.length >= 5 && singleToken !in GENERIC_MEMORY_TOKENS
+        val singleWord = match.exactWords.first { it !in COMMON_SINGLE_WORDS && it !in GENERIC_MEMORY_TOKENS }
+        // The opening word of a request is usually its verb ("Compose a poem", "Plan my day")
+        // and says nothing about the topic, so it can't recall a memory alone.
+        val distinctiveSingleWord = singleWord != match.leadingWord &&
+            singleWord.length >= 4 &&
+            singleWord !in GENERIC_MEMORY_TOKENS &&
+            singleWord !in COMMON_SINGLE_WORDS
         val highConfidenceDurableMemory = memory.confidence >= 0.74f && memory.kind in PASSIVE_ONE_TOKEN_KINDS
-        return distinctiveSingleToken && highConfidenceDurableMemory
+        return distinctiveSingleWord && highConfidenceDurableMemory
+    }
+
+    private data class WordMatch(
+        val exact: Int,
+        val synonym: Int,
+        val exactWords: List<String>,
+        val leadingWord: String?
+    )
+
+    /** Message words (no synonym expansion) matched against a memory's words and stems. */
+    private fun matchWords(queryWords: List<String>, memoryBase: Set<String>, leadingWord: String?): WordMatch {
+        var synonym = 0
+        val exactWords = mutableListOf<String>()
+        for (word in queryWords) {
+            val forms = setOfNotNull(word, stemToken(word))
+            if (forms.any { it in memoryBase }) {
+                exactWords += word
+            } else if (forms.any { form -> TOKEN_SYNONYMS[form].orEmpty().any { it in memoryBase || stemToken(it) in memoryBase } }) {
+                synonym++
+            }
+        }
+        return WordMatch(exactWords.size, synonym, exactWords, leadingWord)
+    }
+
+    /** Distinct content words of the message, as typed (no stems or synonyms). */
+    private fun queryWords(text: String): List<String> = text.lowercase()
+        .split(TOKEN_SPLIT_REGEX)
+        .map { it.trim() }
+        .filter { (it.length >= 3 || it in SHORT_MEMORY_TOKENS) && it !in STOP_WORDS }
+        .distinct()
+
+    /** A memory's words plus their stems, without synonym expansion. */
+    private fun baseTerms(text: String): Set<String> = text.lowercase()
+        .split(TOKEN_SPLIT_REGEX)
+        .map { it.trim() }
+        .filter { (it.length >= 3 || it in SHORT_MEMORY_TOKENS) && it !in STOP_WORDS }
+        .flatMapTo(HashSet()) { listOfNotNull(it, stemToken(it)) }
+
+    private fun isDirectQuestion(query: String): Boolean {
+        val trimmed = query.trim()
+        return trimmed.contains('?') || DIRECT_QUESTION_START_REGEX.containsMatchIn(trimmed)
     }
 
     private fun rankingBoosts(
@@ -567,8 +633,15 @@ class MemoryRepositoryImpl @Inject constructor(
         const val SNIPPET_ID_PREFIX = "snippet:"
         const val DAY_MS = 86_400_000L
 
+        // Explicit questions about what the assistant knows. Bare words like "remember",
+        // "memory", "before" or "what do you know" are everyday language ("how much memory does
+        // my phone have", "finish before Friday") and used to inject unrelated memories.
         val GENERAL_RECALL_REGEX = Regex(
-            "\\b(remember|memory|memories|what do you know about me|what have i told you|what do you know|do you know (?:about me|my|what i|what my|who i|where i|which)|previously|before)\\b",
+            "\\b(do you remember|what do you remember|you remember (?:me|my|that i|what i|when i|how i)|what do you know about me|what else do you know about me|what have i told you|what did i tell you about (?:me|myself)|(?:in|from) your memor(?:y|ies)|your memor(?:y|ies) (?:of|about) me|saved memor(?:y|ies)|do you know (?:about me|my|what i|what my|who i|where i|which))\\b",
+            RegexOption.IGNORE_CASE
+        )
+        val DIRECT_QUESTION_START_REGEX = Regex(
+            "^(what|which|who|whom|whose|where|when|how|do|does|did|am|is|are|can you tell|tell me)\\b",
             RegexOption.IGNORE_CASE
         )
         val PREFERENCE_RECALL_REGEX = Regex(
@@ -576,7 +649,7 @@ class MemoryRepositoryImpl @Inject constructor(
             RegexOption.IGNORE_CASE
         )
         val PERSONAL_RECALL_REGEX = Regex(
-            "\\b(about me|who am i|my name|where do i live|where i live|what do i do|my job|my role|my phone|my device|what [a-z0-9 ]{0,40}do i have|which [a-z0-9 ]{0,40}do i have|have i told you)\\b",
+            "\\b(about me|who am i|my name|where do i live|where i live|what do i do|my job|my role|what [a-z0-9 ]{0,40}do i (?:have|own|use)|which [a-z0-9 ]{0,40}do i (?:have|own|use)|have i told you)\\b",
             RegexOption.IGNORE_CASE
         )
         val PROJECT_RECALL_REGEX = Regex(
@@ -592,7 +665,7 @@ class MemoryRepositoryImpl @Inject constructor(
             RegexOption.IGNORE_CASE
         )
         val RELATIONSHIP_RECALL_REGEX = Regex(
-            "\\b(my wife|my husband|my partner|my girlfriend|my boyfriend|my gf|my bf|my spouse|my fiancee?|my fianc[eé]e?|girlfriend|boyfriend|partner|spouse|fiancee?|fianc[eé]e?|gf|bf|my friend|my son|my daughter|my team|my manager|family)\\b",
+            "\\bmy (?:wife|husband|partner|girlfriend|boyfriend|gf|bf|spouse|fianc[eé]e?|fiancee?|friend|best friend|son|daughter|kids?|children|mom|mum|dad|mother|father|brother|sister|family|manager|boss)\\b",
             RegexOption.IGNORE_CASE
         )
         val SENSITIVE_SNIPPET_REGEX = Regex(
@@ -623,6 +696,18 @@ class MemoryRepositoryImpl @Inject constructor(
             "project", "app", "assistant", "materialchat"
         )
         val SHORT_MEMORY_TOKENS = setOf("gf", "bf", "ai", "ui", "ux")
+
+        /** Everyday words too common to recall a memory on their own. */
+        val COMMON_SINGLE_WORDS = setOf(
+            "work", "works", "good", "best", "better", "time", "help", "code", "file", "data",
+            "text", "list", "page", "name", "type", "test", "home", "more", "much", "some",
+            "week", "year", "today", "thanks", "please", "write", "find", "show", "give", "tell",
+            "keep", "also", "only", "very", "really", "still", "here", "there", "know", "think",
+            "look", "great", "nice", "same", "different", "first", "last", "next", "long", "short",
+            "new", "old", "big", "small", "fix", "issue", "problem", "question", "answer", "idea",
+            "plan", "change", "update", "version", "phone", "people", "person", "thing", "things",
+            "money", "life", "world", "day", "night", "morning", "food", "water"
+        )
 
         val TOKEN_SYNONYMS = mapOf(
             "dark" to setOf("black", "theme", "mode"),

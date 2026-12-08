@@ -15,6 +15,7 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -183,5 +184,50 @@ class MessageListMemoryChipTest {
         compose.waitForIdle()
 
         assertPanelOpen(chip)
+    }
+
+    /**
+     * "Reference chat history": when a reply cites past chats, a "Chat history used" pill sits
+     * next to the memory pill in the real list and opens the panel listing those chats.
+     */
+    @Test
+    fun chatHistoryPillListsCitedChatsInTheRealList() {
+        val historyJson = Json.encodeToString(
+            MemoryMessageMetadata(
+                saved = listOf(MemoryReference(id = "m1", label = "Prefers tea")),
+                history = listOf(MemoryReference(id = "old-chat", label = "Lisbon trip · 2026-12-01")),
+                profileUsed = true
+            )
+        )
+        compose.setContent {
+            MaterialTheme {
+                MessageList(
+                    messages = (0 until 60).map { index ->
+                        val base = item(index)
+                        if (index == 59) base.copy(message = base.message.copy(memoryMetadata = historyJson)) else base
+                    },
+                    listState = LazyListState(firstVisibleItemIndex = 59),
+                    onCopyMessage = {},
+                    onRegenerateResponse = {},
+                    onBranchFromMessage = {},
+                    onRedoWithModel = {},
+                    onBookmarkToggle = {},
+                    onBookmarkLongPress = {},
+                    bookmarkedMessageIds = emptySet(),
+                    onNavigatePrevious = {},
+                    onNavigateNext = {},
+                    onQuoteMessage = {},
+                    hapticsEnabled = false,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Chat history used · 2").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("From your chat history").assertIsDisplayed()
+        compose.onNodeWithText("About you summary").assertIsDisplayed()
+        compose.onNodeWithText("Lisbon trip · 2026-12-01").assertIsDisplayed()
     }
 }

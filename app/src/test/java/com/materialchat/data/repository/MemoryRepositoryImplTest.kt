@@ -272,10 +272,71 @@ class MemoryRepositoryImplTest {
         assertTrue(recalled.isEmpty())
     }
 
+    private val everydayMemories = listOf(
+        memory("MaterialChat is built with Kotlin and Jetpack Compose", MemoryKind.PROJECT_FACT, 0.86f),
+        memory("User lives in Berlin", MemoryKind.PERSONAL_FACT, 0.86f),
+        memory("User owns a Pixel 9 Pro", MemoryKind.PERSONAL_FACT, 0.86f),
+        memory("User's girlfriend Maya works as a nurse", MemoryKind.RELATIONSHIP, 0.86f),
+        memory("User prefers concise answers with code first", MemoryKind.USER_PREFERENCE, 0.86f),
+        memory("User works as an Android developer", MemoryKind.PERSONAL_FACT, 0.86f)
+    )
+
+    @Test
+    fun `recall - everyday messages do not pull in unrelated memories`() = runTest {
+        repository = MemoryRepositoryImpl(memoryDao, StandardTestDispatcher(testScheduler))
+        coEvery { memoryDao.getActiveMemories(any()) } returns everydayMemories.map { it.toEntity() }
+        listOf(
+            "I need to finish the report before Friday",
+            "How much memory does a Raspberry Pi 5 have?",
+            "Remember to add tests to the PR description",
+            "My business partner wants the API spec by Monday",
+            "Family friendly restaurants in Lyon",
+            "Why does android battery drain so fast",
+            "What do you know about Rust lifetimes?",
+            "Previously the build took 3 minutes, now 10",
+            "Write a cover letter for a nurse position",
+            "Explain how a phone camera sensor works",
+            "My job interview is tomorrow, any tips",
+            "Compose a short poem about autumn"
+        ).forEach { query ->
+            val recalled = repository.recall(query = query, limit = 3)
+            assertTrue("'$query' recalled ${recalled.map { it.memory.content }}", recalled.isEmpty())
+        }
+    }
+
+    @Test
+    fun `recall - relevant messages still recall the right memory`() = runTest {
+        repository = MemoryRepositoryImpl(memoryDao, StandardTestDispatcher(testScheduler))
+        coEvery { memoryDao.getActiveMemories(any()) } returns everydayMemories.map { it.toEntity() }
+        mapOf(
+            "What phone do I have?" to "User owns a Pixel 9 Pro",
+            "Where do I live?" to "User lives in Berlin",
+            "What does my girlfriend do for work?" to "User's girlfriend Maya works as a nurse",
+            "Add a Jetpack Compose screen to MaterialChat" to "MaterialChat is built with Kotlin and Jetpack Compose",
+            "Show me a Kotlin Compose list example" to "MaterialChat is built with Kotlin and Jetpack Compose"
+        ).forEach { (query, expected) ->
+            val recalled = repository.recall(query = query, limit = 3).map { it.memory.content }
+            assertTrue("'$query' recalled $recalled", expected in recalled)
+        }
+    }
+
+    @Test
+    fun `recall - what do you remember about me returns everything`() = runTest {
+        repository = MemoryRepositoryImpl(memoryDao, StandardTestDispatcher(testScheduler))
+        coEvery { memoryDao.getActiveMemories(any()) } returns everydayMemories.map { it.toEntity() }
+        assertEquals(3, repository.recall(query = "What do you know about me?", limit = 3).size)
+    }
+
     private fun memory(
         content: String,
         kind: MemoryKind,
         confidence: Float = 0.78f
+    ): Memory = memoryOf(content, kind, confidence)
+
+    private fun memoryOf(
+        content: String,
+        kind: MemoryKind,
+        confidence: Float
     ) = Memory(
         id = content.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-'),
         content = content,
