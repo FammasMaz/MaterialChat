@@ -46,6 +46,7 @@ sealed interface ChatUiState {
         val conversationTitle: String,
         val conversationIcon: String? = null,
         val isEphemeral: Boolean = false,
+        val isMemoryOff: Boolean = false,
         val isArchived: Boolean = false,
         val providerName: String,
         val modelName: String,

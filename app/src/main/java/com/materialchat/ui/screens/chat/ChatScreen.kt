@@ -358,6 +358,7 @@ fun ChatScreen(
                         title = state.conversationTitle,
                         icon = state.conversationIcon,
                         isEphemeral = state.isEphemeral,
+                        isMemoryOff = state.isMemoryOff,
                         isArchived = state.isArchived,
                         modelName = state.modelName,
                         providerName = state.providerName,

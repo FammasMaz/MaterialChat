@@ -85,6 +85,17 @@ class CreateConversationUseCase @Inject constructor(
     }
 
     /**
+     * Creates a conversation that never uses saved memories or past chats, and saves no new
+     * memories, for when earlier context would only get in the way.
+     */
+    suspend fun withoutMemory(): String {
+        val activeProvider = providerRepository.getActiveProvider()
+            ?: throw IllegalStateException("No active provider configured. Please add a provider in settings.")
+
+        return createWithProvider(activeProvider, memoryDisabled = true)
+    }
+
+    /**
      * Creates a conversation with the given provider.
      * Uses the last used model if the setting is enabled and a model was previously used,
      * otherwise falls back to the provider's default model.
@@ -92,7 +103,8 @@ class CreateConversationUseCase @Inject constructor(
     private suspend fun createWithProvider(
         provider: Provider,
         personaId: String? = null,
-        isEphemeral: Boolean = false
+        isEphemeral: Boolean = false,
+        memoryDisabled: Boolean = false
     ): String {
         // Determine which model to use
         val modelToUse = if (appPreferences.rememberLastModel.first()) {
@@ -107,7 +119,8 @@ class CreateConversationUseCase @Inject constructor(
             providerId = provider.id,
             modelName = modelToUse,
             isEphemeral = isEphemeral,
-            personaId = personaId
+            personaId = personaId,
+            memoryDisabled = memoryDisabled
         )
 
         return conversationRepository.createConversation(conversation)

@@ -64,4 +64,16 @@ class ChatHeaderStatusTest {
         assertEquals("Lisbon", revealedTitle("Lisbon", 3f))
         assertEquals("", revealedTitle("Lisbon", -1f))
     }
+
+    @Test
+    fun `memory-off chats show the chip, except temporary chats which never use memory`() {
+        assertEquals(
+            listOf(ChatHeaderBadge.MemoryOff),
+            resolveChatHeaderBadges(false, false, false, ContextWindowLevel.Calm, isMemoryOff = true)
+        )
+        assertEquals(
+            listOf(ChatHeaderBadge.Temporary),
+            resolveChatHeaderBadges(true, false, false, ContextWindowLevel.Calm, isMemoryOff = true)
+        )
+    }
 }

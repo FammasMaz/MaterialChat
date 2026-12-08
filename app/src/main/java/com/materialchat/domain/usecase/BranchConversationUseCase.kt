@@ -63,6 +63,7 @@ class BranchConversationUseCase @Inject constructor(
             providerId = sourceConversation.providerId,
             modelName = sourceConversation.modelName,
             isEphemeral = sourceConversation.isEphemeral,
+            memoryDisabled = sourceConversation.memoryDisabled,
             isArchived = sourceConversation.isArchived,
             archiveTime = sourceConversation.archiveTime,
             parentId = parentId,

@@ -229,9 +229,9 @@ class SendMessageUseCase @Inject constructor(
         val messages = conversationRepository.getMessages(conversationId)
 
         val isConnectionCheck = ConnectionCheckDetector.isConnectionCheck(userContent)
-        val referenceSavedMemories = !conversation.isEphemeral && !isConnectionCheck &&
+        val referenceSavedMemories = !conversation.isEphemeral && !conversation.memoryDisabled && !isConnectionCheck &&
             runCatching { appPreferences.referenceSavedMemories.first() }.getOrDefault(true)
-        val chatHistorySection = if (conversation.isEphemeral || isConnectionCheck) {
+        val chatHistorySection = if (conversation.isEphemeral || conversation.memoryDisabled || isConnectionCheck) {
             null
         } else {
             runCatching { chatHistoryMemory.buildPromptSection(conversationId, provider, userMessage = userContent) }.getOrNull()

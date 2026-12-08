@@ -381,6 +381,7 @@ internal data class ChatSurfacePalette(
             val chips = ChatHeaderBadge.values().associateWith { badge ->
                 when (badge) {
                     ChatHeaderBadge.Temporary -> tonal(scheme.surfaceContainerHigh, scheme.onSurfaceVariant, body)
+                    ChatHeaderBadge.MemoryOff -> tonal(scheme.surfaceContainerHigh, scheme.onSurfaceVariant, body)
                     ChatHeaderBadge.Archived -> tonal(scheme.secondaryContainer, scheme.onSecondaryContainer, body)
                     ChatHeaderBadge.ContextHigh -> tonal(scheme.tertiaryContainer, scheme.onTertiaryContainer, body)
                     ChatHeaderBadge.ContextCritical -> tonal(scheme.errorContainer, scheme.onErrorContainer, body)

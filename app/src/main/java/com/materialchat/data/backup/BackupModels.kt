@@ -73,7 +73,8 @@ data class BackupConversation(
     val branchSourceMessageId: String?,
     val createdAt: Long,
     val personaId: String?,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val memoryDisabled: Boolean = false
 )
 
 @Serializable

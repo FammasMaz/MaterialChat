@@ -214,6 +214,18 @@ class SendMessageUseCaseTest {
     }
 
     @Test
+    fun `invoke - a chat started without memory never uses or saves memory`() = runTest {
+        setupSuccessfulFlow(conversation = testConversation.copy(memoryDisabled = true))
+        every { appPreferences.referenceSavedMemories } returns flowOf(true)
+
+        invokeUseCase(userContent = "What do you know about me?").toList()
+
+        coVerify(exactly = 0) { recallMemoriesUseCase(any(), any(), any()) }
+        coVerify(exactly = 0) { chatHistoryMemory.buildPromptSection(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { extractMemoriesUseCase(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
     fun `invoke - sends current conversation to chat repository`() = runTest {
         setupSuccessfulFlow()
         val providerSlot = slot<Provider>()

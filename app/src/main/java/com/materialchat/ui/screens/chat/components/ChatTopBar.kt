@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.HistoryToggleOff
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -118,6 +119,7 @@ fun ChatTopBar(
     title: String,
     icon: String? = null,
     isEphemeral: Boolean = false,
+    isMemoryOff: Boolean = false,
     isArchived: Boolean = false,
     modelName: String,
     providerName: String,
@@ -190,7 +192,8 @@ fun ChatTopBar(
         isEphemeral = isEphemeral,
         isArchived = isArchived,
         hasBranches = hasBranches,
-        contextLevel = contextWindowUsage.level
+        contextLevel = contextWindowUsage.level,
+        isMemoryOff = isMemoryOff
     )
     val streamingLabel = chatHeaderStreamingLabel(isStreaming)
 
@@ -486,6 +489,9 @@ private fun HeaderStatusChip(
     val (iconVector, label, container, content) = when (badge) {
         ChatHeaderBadge.Temporary -> ChipLook(
             Icons.Outlined.Timer, "Temporary", scheme.surfaceContainerHigh, scheme.onSurfaceVariant
+        )
+        ChatHeaderBadge.MemoryOff -> ChipLook(
+            Icons.Outlined.HistoryToggleOff, "Memory off", scheme.surfaceContainerHigh, scheme.onSurfaceVariant
         )
         ChatHeaderBadge.Archived -> ChipLook(
             Icons.Outlined.Archive, "Archived", scheme.secondaryContainer, scheme.onSecondaryContainer

@@ -371,7 +371,7 @@ class BackupRepository @Inject constructor(
 
     private fun ConversationEntity.toBackup() = BackupConversation(
         id, title, icon, providerId, modelName, isArchived, archiveTime,
-        parentId, branchSourceMessageId, createdAt, personaId, updatedAt
+        parentId, branchSourceMessageId, createdAt, personaId, updatedAt, memoryDisabled
     )
 
     private fun BackupConversation.toEntity(providerIds: Set<String>): ConversationEntity {
@@ -388,6 +388,7 @@ class BackupRepository @Inject constructor(
             branchSourceMessageId = branchSourceMessageId,
             createdAt = createdAt,
             personaId = personaId,
+            memoryDisabled = memoryDisabled,
             updatedAt = updatedAt
         )
     }

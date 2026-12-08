@@ -76,6 +76,20 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun createConversationWithoutMemory() {
+        viewModelScope.launch {
+            try {
+                val conversationId = createConversationUseCase.withoutMemory()
+                _navigateToChat.emit(conversationId)
+            } catch (e: IllegalStateException) {
+                _showError.emit("No provider configured")
+            } catch (e: Exception) {
+                _showError.emit(CopyRules.failureLine("create the conversation"))
+            }
+            _showPersonaPicker.value = false
+        }
+    }
+
     fun createNewConversationWithPersona(personaId: String) {
         viewModelScope.launch {
             try {

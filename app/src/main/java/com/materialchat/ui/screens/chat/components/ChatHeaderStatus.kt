@@ -11,6 +11,7 @@ internal const val NEW_CHAT_TITLE = "New Chat"
  */
 enum class ChatHeaderBadge {
     Temporary,
+    MemoryOff,
     Archived,
     ContextHigh,
     ContextCritical,
@@ -22,9 +23,12 @@ fun resolveChatHeaderBadges(
     isEphemeral: Boolean,
     isArchived: Boolean,
     hasBranches: Boolean,
-    contextLevel: ContextWindowLevel
+    contextLevel: ContextWindowLevel,
+    isMemoryOff: Boolean = false
 ): List<ChatHeaderBadge> = buildList {
     if (isEphemeral) add(ChatHeaderBadge.Temporary)
+    // Temporary chats never use memory either; one chip is enough there.
+    if (isMemoryOff && !isEphemeral) add(ChatHeaderBadge.MemoryOff)
     if (isArchived) add(ChatHeaderBadge.Archived)
     when (contextLevel) {
         ContextWindowLevel.Critical -> add(ChatHeaderBadge.ContextCritical)

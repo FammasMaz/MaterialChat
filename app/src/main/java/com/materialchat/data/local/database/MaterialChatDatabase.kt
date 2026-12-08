@@ -58,7 +58,7 @@ import com.materialchat.data.local.database.entity.WorkflowStepEntity
         MemorySnippetEntity::class,
         MessageFtsEntity::class
     ],
-    version = 23,
+    version = 24,
     exportSchema = true
 )
 abstract class MaterialChatDatabase : RoomDatabase() {
@@ -153,6 +153,13 @@ abstract class MaterialChatDatabase : RoomDatabase() {
             db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_messages_fts_AFTER_UPDATE AFTER UPDATE ON `messages` BEGIN INSERT INTO `messages_fts`(`docid`, `content`) VALUES (NEW.`rowid`, NEW.`content`); END")
             db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_messages_fts_AFTER_INSERT AFTER INSERT ON `messages` BEGIN INSERT INTO `messages_fts`(`docid`, `content`) VALUES (NEW.`rowid`, NEW.`content`); END")
             db.execSQL("INSERT INTO `messages_fts`(`messages_fts`) VALUES ('rebuild')")
+        }
+    }
+
+    /** Per-chat "without memory" flag (long-press New chat). */
+    internal val MIGRATION_23_24 = object : Migration(23, 24) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE conversations ADD COLUMN memory_disabled INTEGER NOT NULL DEFAULT 0")
         }
     }
 
@@ -570,7 +577,8 @@ abstract class MaterialChatDatabase : RoomDatabase() {
             MIGRATION_19_20,
             MIGRATION_20_21,
             MIGRATION_21_22,
-            MIGRATION_22_23
+            MIGRATION_22_23,
+            MIGRATION_23_24
         )
 
         /**

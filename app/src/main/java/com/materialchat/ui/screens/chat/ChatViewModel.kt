@@ -354,6 +354,7 @@ class ChatViewModel @Inject constructor(
                                 conversationTitle = conversation.title,
                                 conversationIcon = conversation.icon,
                                 isEphemeral = conversation.isEphemeral,
+                                isMemoryOff = conversation.memoryDisabled,
                                 isArchived = conversation.isArchived,
                                 providerName = providers.find { it.id == conversation.providerId }?.name
                                     ?: "Unknown provider",

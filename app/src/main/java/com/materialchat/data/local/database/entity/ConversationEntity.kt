@@ -70,6 +70,9 @@ data class ConversationEntity(
     @ColumnInfo(name = "branch_source_message_id", defaultValue = "NULL")
     val branchSourceMessageId: String? = null,
 
+    @ColumnInfo(name = "memory_disabled", defaultValue = "0")
+    val memoryDisabled: Boolean = false,
+
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
 

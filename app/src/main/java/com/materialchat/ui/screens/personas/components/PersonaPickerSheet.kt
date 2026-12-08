@@ -21,6 +21,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.HistoryToggleOff
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -57,7 +60,8 @@ fun PersonaPickerSheet(
     personas: List<Persona>,
     isVisible: Boolean,
     onDismiss: () -> Unit,
-    onPersonaSelected: (Persona) -> Unit
+    onPersonaSelected: (Persona) -> Unit,
+    onNewChatWithoutMemory: (() -> Unit)? = null
 ) {
     if (!isVisible) return
 
@@ -83,6 +87,52 @@ fun PersonaPickerSheet(
             )
 
             Spacer(modifier = Modifier.height(8.dp))
+
+            if (onNewChatWithoutMemory != null) {
+                // A clean slate: no saved memories, no past chats, nothing saved from it.
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = ExpressiveShapes.MenuSelection,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    onClick = onNewChatWithoutMemory
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.HistoryToggleOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "New chat without memory",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                text = "Doesn't use or update your memories and past chats",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
+            }
 
             // No-persona option
             Surface(
