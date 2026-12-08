@@ -193,6 +193,14 @@ interface ConversationDao {
     @Query("SELECT COUNT(*) FROM conversations")
     suspend fun getConversationCount(): Int
 
+    /** Chats "Reference chat history" can search: saved (not temporary), not branches, with a user message. */
+    @Query("""
+        SELECT COUNT(*) FROM conversations c
+        WHERE c.is_ephemeral = 0 AND c.parent_id IS NULL
+        AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.role = 'USER')
+    """)
+    fun observeSearchableChatCount(): kotlinx.coroutines.flow.Flow<Int>
+
     /**
      * Check if a conversation exists by ID.
      */

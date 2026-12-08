@@ -127,6 +127,16 @@ fun AboutYouCard(
                 }
             }
 
+            if (state.chatHistoryEnabled && state.searchableChats > 0) {
+                // Visible proof the full-history search is on and how much it covers.
+                Text(
+                    text = if (state.searchableChats == 1) "Cloud models can search your 1 past chat"
+                    else "Cloud models can search all ${state.searchableChats} of your past chats",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.primary
+                )
+            }
+
             if (state.profile.isBlank()) {
                 Text(
                     text = if (state.chatHistoryEnabled) {

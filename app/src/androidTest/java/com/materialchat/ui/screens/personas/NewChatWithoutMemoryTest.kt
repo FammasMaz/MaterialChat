@@ -7,7 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -98,7 +98,10 @@ class NewChatWithoutMemoryTest {
     }
 
     private fun saveScreenshot(name: String) {
-        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        // The bottom sheet is its own window, so there can be two roots; capture the visible one.
+        val roots = compose.onAllNodes(isRoot())
+        val index = roots.fetchSemanticsNodes().withIndex().maxBy { it.value.size.width * it.value.size.height }.index
+        val bitmap = roots[index].captureToImage().asAndroidBitmap()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         val directory = if (output != null) File(output, "new-chat-without-memory")

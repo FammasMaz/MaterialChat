@@ -22,7 +22,9 @@ data class AboutYouUiState(
     val profile: String = "",
     val builtAt: Long = 0L,
     val chatHistoryEnabled: Boolean = true,
-    val isRebuilding: Boolean = false
+    val isRebuilding: Boolean = false,
+    /** Past chats the full-history search covers. */
+    val searchableChats: Int = 0
 )
 
 /**
@@ -32,7 +34,8 @@ data class AboutYouUiState(
 @HiltViewModel
 class AboutYouViewModel @Inject constructor(
     private val appPreferences: AppPreferences,
-    private val chatHistoryMemory: ChatHistoryMemoryUseCase
+    private val chatHistoryMemory: ChatHistoryMemoryUseCase,
+    private val conversationRepository: com.materialchat.domain.repository.ConversationRepository
 ) : ViewModel() {
 
     private val rebuilding = MutableStateFlow(false)
@@ -43,9 +46,10 @@ class AboutYouViewModel @Inject constructor(
         appPreferences.userProfileText,
         appPreferences.userProfileBuiltAt,
         appPreferences.referenceChatHistory,
-        rebuilding
-    ) { profile, builtAt, enabled, isRebuilding ->
-        AboutYouUiState(profile, builtAt, enabled, isRebuilding)
+        rebuilding,
+        conversationRepository.observeSearchableChatCount()
+    ) { profile, builtAt, enabled, isRebuilding, chats ->
+        AboutYouUiState(profile, builtAt, enabled, isRebuilding, chats)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AboutYouUiState())
 
     fun save(text: String) {

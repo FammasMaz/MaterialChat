@@ -527,6 +527,9 @@ class ConversationRepositoryImpl @Inject constructor(
         return conversationDao.getConnectionCheckCandidateIds(maxUserMessages, maxUserMessageChars)
     }
 
+    override fun observeSearchableChatCount(): kotlinx.coroutines.flow.Flow<Int> =
+        conversationDao.observeSearchableChatCount()
+
     override suspend fun searchPastChats(
         words: List<String>,
         excludeConversationId: String?,

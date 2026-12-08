@@ -307,6 +307,9 @@ interface ConversationRepository {
      * Messages from any past chat (not temporary, not a branch, not [excludeConversationId])
      * containing any of [words] (prefix match), newest first, up to [limit].
      */
+    /** How many past chats "Reference chat history" can search. */
+    fun observeSearchableChatCount(): kotlinx.coroutines.flow.Flow<Int> = kotlinx.coroutines.flow.flowOf(0)
+
     suspend fun searchPastChats(
         words: List<String>,
         excludeConversationId: String?,

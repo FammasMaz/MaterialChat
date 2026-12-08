@@ -77,7 +77,7 @@ class AboutYouCardTest {
     @Test
     fun longProfileCollapsesExpandsAndEdits() {
         var saved: String? = null
-        var state by mutableStateOf(AboutYouUiState(profile = longProfile, builtAt = 1_764_979_200_000L))
+        var state by mutableStateOf(AboutYouUiState(profile = longProfile, builtAt = 1_764_979_200_000L, searchableChats = 412))
         compose.setContent {
             MaterialChatTheme(themeMode = AppPreferences.ThemeMode.LIGHT, dynamicColor = false) {
                 Box(Modifier.width(360.dp).padding(16.dp).testTag("host")) {
@@ -94,6 +94,7 @@ class AboutYouCardTest {
         // Markup is rendered, never shown raw.
         compose.onNodeWithText("## Preferences", substring = true).assertDoesNotExist()
         compose.onNodeWithText("• Prefers concise answers", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Cloud models can search all 412 of your past chats").assertIsDisplayed()
         val collapsed = capture()
         saveEvidence("collapsed", collapsed)
         // Actions sit on one row inside the card at phone width.
