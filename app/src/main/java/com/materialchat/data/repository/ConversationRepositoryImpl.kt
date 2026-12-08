@@ -527,6 +527,27 @@ class ConversationRepositoryImpl @Inject constructor(
         return conversationDao.getConnectionCheckCandidateIds(maxUserMessages, maxUserMessageChars)
     }
 
+    override suspend fun searchPastChats(
+        words: List<String>,
+        excludeConversationId: String?,
+        limit: Int
+    ): List<com.materialchat.domain.model.PastChatExcerpt> = withContext(Dispatchers.IO) {
+        val terms = words.map { it.lowercase().filter(Char::isLetterOrDigit) }.filter { it.length >= 2 }.distinct()
+        if (terms.isEmpty()) return@withContext emptyList()
+        val match = terms.joinToString(" OR ") { "$it*" }
+        messageDao.searchPastMessages(match, excludeConversationId ?: "", limit).map { hit ->
+            com.materialchat.domain.model.PastChatExcerpt(
+                conversationId = hit.conversationId,
+                title = hit.title,
+                providerId = hit.providerId,
+                role = runCatching { com.materialchat.domain.model.MessageRole.valueOf(hit.role) }
+                    .getOrDefault(com.materialchat.domain.model.MessageRole.USER),
+                createdAt = hit.createdAt,
+                excerpt = hit.excerpt
+            )
+        }
+    }
+
     override suspend fun getRecentChatDigests(
         excludeConversationId: String?,
         limit: Int,

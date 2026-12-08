@@ -40,7 +40,8 @@ class ChatHistoryMemoryUseCase @Inject constructor(
     suspend fun buildPromptSection(
         conversationId: String,
         provider: Provider,
-        now: Long = System.currentTimeMillis()
+        now: Long = System.currentTimeMillis(),
+        userMessage: String = ""
     ): ChatHistorySection? {
         if (provider.type.isOnDevice) return null
         if (!appPreferences.referenceChatHistory.first()) return null
@@ -52,8 +53,49 @@ class ChatHistoryMemoryUseCase @Inject constructor(
             )
         )
         val recent = ChatHistoryPrompt.numberedBlock(digests)
-        if (profile == null && recent == null) return null
-        return ChatHistorySection(profile = profile, recentChats = recent?.text, now = now, chats = recent?.chats.orEmpty())
+        val labelled = recent?.chats.orEmpty().toMutableList()
+        val older = searchPastChats(conversationId, userMessage)?.let { matches ->
+            // A match in a chat already listed keeps that chat's label; others get the next ones.
+            val numbered = matches.map { match ->
+                val existing = labelled.indexOfFirst { it.conversationId == match.conversationId }
+                val label = if (existing >= 0) {
+                    existing + 1
+                } else {
+                    labelled += com.materialchat.domain.model.ChatDigest(
+                        conversationId = match.conversationId,
+                        title = match.title,
+                        updatedAt = match.lastMatchAt,
+                        userMessages = emptyList()
+                    )
+                    labelled.size
+                }
+                label to match
+            }
+            PastChatSearch.block(numbered)
+        }
+        if (profile == null && recent == null && older == null) return null
+        return ChatHistorySection(
+            profile = profile,
+            recentChats = recent?.text,
+            now = now,
+            chats = labelled,
+            pastMatches = older
+        )
+    }
+
+    /** Full-text search of every past chat for the current message's topic words. */
+    private suspend fun searchPastChats(conversationId: String, userMessage: String): List<PastChatSearch.Match>? {
+        val terms = PastChatSearch.terms(userMessage)
+        if (terms.isEmpty()) return null
+        val hits = runCatching {
+            conversationRepository.searchPastChats(terms, conversationId, PastChatSearch.SEARCH_LIMIT)
+        }.getOrDefault(emptyList())
+        if (hits.isEmpty()) return null
+        val onDevice = runCatching { providerRepository.getProviders() }.getOrDefault(emptyList())
+            .filter { it.type.isOnDevice }
+            .mapTo(HashSet()) { it.id }
+        val shareableHits = hits.filter { it.providerId == null || it.providerId !in onDevice }
+        return PastChatSearch.rank(shareableHits, terms).takeIf { it.isNotEmpty() }
     }
 
     /**
@@ -228,9 +270,11 @@ data class ChatHistorySection(
     val recentChats: String?,
     val now: Long,
     /** The chats behind labels c1, c2…: `chats[n - 1]` is cN. */
-    val chats: List<com.materialchat.domain.model.ChatDigest> = emptyList()
+    val chats: List<com.materialchat.domain.model.ChatDigest> = emptyList(),
+    /** Excerpts from older chats that match the current message (full-text search). */
+    val pastMatches: String? = null
 ) {
-    fun appendTo(basePrompt: String): String = ChatHistoryPrompt.append(basePrompt, profile, recentChats, now)
+    fun appendTo(basePrompt: String): String = ChatHistoryPrompt.append(basePrompt, profile, recentChats, now, pastMatches)
 
     /** Pill references for what a reply cited; unknown labels are ignored. */
     fun referencesFor(citation: ChatHistoryCitation.Parsed): Pair<List<com.materialchat.domain.model.MemoryReference>, Boolean> {

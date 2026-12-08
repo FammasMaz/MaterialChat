@@ -87,6 +87,53 @@ class ChatDigestQueryTest {
         assertEquals(400, repository.getRecentChatDigests(excludeConversationId = null, limit = 10).single().userMessages.single().length)
     }
 
+    /** "Reference chat history" searches every past chat through the real FTS index. */
+    @Test
+    fun pastChatSearchFindsOldChatsAndSkipsExcludedOnes() = runBlocking {
+        conversation("ancient", updatedAt = 100)
+        message("ancient", MessageRole.USER, "Planning a trip to Lisbon in March with my sister", 1)
+        message("ancient", MessageRole.ASSISTANT, "Lisbon in March is mild, around 18°C.", 2)
+        conversation("other", updatedAt = 200)
+        message("other", MessageRole.USER, "Fix my Room migration crash", 3)
+        conversation("current", updatedAt = 300)
+        message("current", MessageRole.USER, "Lisbon again", 4)
+        conversation("temp", updatedAt = 400, ephemeral = true)
+        message("temp", MessageRole.USER, "Lisbon secret plan", 5)
+        conversation("branch", updatedAt = 500, parentId = "ancient")
+        message("branch", MessageRole.USER, "Lisbon branch", 6)
+
+        val hits = repository.searchPastChats(listOf("lisbon", "march"), excludeConversationId = "current", limit = 50)
+        assertEquals(setOf("ancient"), hits.map { it.conversationId }.toSet())
+        assertEquals(listOf(MessageRole.ASSISTANT, MessageRole.USER), hits.map { it.role })
+        org.junit.Assert.assertTrue(hits.last().excerpt.contains("Lisbon"))
+        // Prefix match: "migrat" finds "migration"; edits and deletes keep the index in sync.
+        assertEquals("other", repository.searchPastChats(listOf("migrat"), null, 10).single().conversationId)
+        val edited = database.messageDao().getMessagesForConversationOnce("other").single()
+        database.messageDao().update(edited.copy(content = "Fix my Gradle build"))
+        assertEquals(0, repository.searchPastChats(listOf("migration"), null, 10).size)
+        assertEquals(1, repository.searchPastChats(listOf("gradle"), null, 10).size)
+    }
+
+    /** Upgrading an existing install indexes the messages that were already there. */
+    @Test
+    fun migrationIndexesExistingMessages() = runBlocking {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("DROP TRIGGER IF EXISTS room_fts_content_sync_messages_fts_BEFORE_UPDATE")
+        db.execSQL("DROP TRIGGER IF EXISTS room_fts_content_sync_messages_fts_BEFORE_DELETE")
+        db.execSQL("DROP TRIGGER IF EXISTS room_fts_content_sync_messages_fts_AFTER_UPDATE")
+        db.execSQL("DROP TRIGGER IF EXISTS room_fts_content_sync_messages_fts_AFTER_INSERT")
+        db.execSQL("DROP TABLE IF EXISTS messages_fts")
+        conversation("before", updatedAt = 100)
+        message("before", MessageRole.USER, "Sourdough starter keeps dying", 1)
+
+        MaterialChatDatabase.MIGRATION_22_23.migrate(db)
+
+        assertEquals("before", repository.searchPastChats(listOf("sourdough"), null, 10).single().conversationId)
+        conversation("after", updatedAt = 200)
+        message("after", MessageRole.USER, "Sourdough hydration ratio", 2)
+        assertEquals(2, repository.searchPastChats(listOf("sourdough"), null, 10).size)
+    }
+
     private suspend fun conversation(
         id: String,
         updatedAt: Long,

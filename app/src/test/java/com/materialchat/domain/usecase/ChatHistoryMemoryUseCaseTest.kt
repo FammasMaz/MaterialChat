@@ -66,6 +66,25 @@ class ChatHistoryMemoryUseCaseTest {
     }
 
     @Test
+    fun `older chats matching the message are added with their own labels`() = runTest {
+        coEvery { conversations.getRecentChatDigests("current", any(), any(), any()) } returns listOf(digest("a", "Trip", "plan Lisbon in March"))
+        coEvery { conversations.searchPastChats(any(), "current", any()) } returns listOf(
+            excerpt("old", "Sourdough help", "my sourdough starter smells like acetone", providerId = "cloud"),
+            excerpt("a", "Trip", "Lisbon sourdough bakeries list", providerId = "cloud"),
+            excerpt("private", "Local chat", "sourdough starter on device", providerId = "local")
+        )
+
+        val section = useCase.buildPromptSection("current", cloud, userMessage = "Why does my sourdough starter smell weird?")!!
+
+        val prompt = section.appendTo("Base")
+        assertTrue(prompt.contains("[c2]") && prompt.contains("Sourdough help"))
+        assertTrue("on-device chats never reach a cloud model", !prompt.contains("on device"))
+        assertEquals(listOf("a", "old"), section.chats.map { it.conversationId })
+        val (refs, _) = section.referencesFor(ChatHistoryCitation.parse("x [[history: c2]]"))
+        assertEquals("old", refs.single().id)
+    }
+
+    @Test
     fun `no prompt section when disabled, on-device, or empty`() = runTest {
         coEvery { conversations.getRecentChatDigests(any(), any(), any(), any()) } returns listOf(digest("a", "Trip", "plan Lisbon"))
         assertNull(useCase.buildPromptSection("c", local))
@@ -262,4 +281,7 @@ class ChatHistoryMemoryUseCaseTest {
         updatedAt: Long = 1_764_547_200_000L,
         providerId: String? = null
     ) = ChatDigest(conversationId = id, title = title, updatedAt = updatedAt, userMessages = messages.toList(), providerId = providerId)
+
+    private fun excerpt(id: String, title: String, text: String, providerId: String?) =
+        com.materialchat.domain.model.PastChatExcerpt(id, title, providerId, com.materialchat.domain.model.MessageRole.USER, 5 * day, text)
 }

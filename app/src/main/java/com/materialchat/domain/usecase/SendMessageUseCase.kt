@@ -234,7 +234,7 @@ class SendMessageUseCase @Inject constructor(
         val chatHistorySection = if (conversation.isEphemeral || isConnectionCheck) {
             null
         } else {
-            runCatching { chatHistoryMemory.buildPromptSection(conversationId, provider) }.getOrNull()
+            runCatching { chatHistoryMemory.buildPromptSection(conversationId, provider, userMessage = userContent) }.getOrNull()
         }
         val recalledMemories = if (!referenceSavedMemories) {
             emptyList()

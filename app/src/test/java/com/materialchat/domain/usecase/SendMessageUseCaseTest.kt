@@ -54,7 +54,7 @@ class SendMessageUseCaseTest {
     private lateinit var context: Context
     private lateinit var sendMessageUseCase: SendMessageUseCase
     private val chatHistoryMemory = mockk<ChatHistoryMemoryUseCase>(relaxed = true).also {
-        coEvery { it.buildPromptSection(any(), any(), any()) } returns null
+        coEvery { it.buildPromptSection(any(), any(), any(), any()) } returns null
     }
 
     private val testProvider = Provider(
@@ -147,7 +147,7 @@ class SendMessageUseCaseTest {
     @Test
     fun `invoke - appends chat history context to the system prompt`() = runTest {
         setupSuccessfulFlow()
-        coEvery { chatHistoryMemory.buildPromptSection(any(), any(), any()) } returns ChatHistorySection(
+        coEvery { chatHistoryMemory.buildPromptSection(any(), any(), any(), any()) } returns ChatHistorySection(
             profile = "## Preferences\n- Prefers metric units (2026-11-02)",
             recentChats = "- 2026-12-01 · Lisbon trip: planning a March trip",
             now = 0L
@@ -178,7 +178,7 @@ class SendMessageUseCaseTest {
     @Test
     fun `invoke - history citation is hidden from the reply and recorded for the pill`() = runTest {
         setupSuccessfulFlow()
-        coEvery { chatHistoryMemory.buildPromptSection(any(), any(), any()) } returns ChatHistorySection(
+        coEvery { chatHistoryMemory.buildPromptSection(any(), any(), any(), any()) } returns ChatHistorySection(
             profile = "- Prefers metric units (2026-11-02)",
             recentChats = "- [c1] 2026-12-01 · Lisbon trip: planning a March trip",
             now = 0L,
@@ -210,7 +210,7 @@ class SendMessageUseCaseTest {
         invokeUseCase(userContent = "u up?").toList()
         coVerify(exactly = 0) { recallMemoriesUseCase(any(), any(), any()) }
         // Only the first (real) message asked for chat history.
-        coVerify(exactly = 1) { chatHistoryMemory.buildPromptSection(any(), any(), any()) }
+        coVerify(exactly = 1) { chatHistoryMemory.buildPromptSection(any(), any(), any(), any()) }
     }
 
     @Test

@@ -303,6 +303,16 @@ interface ConversationRepository {
      * [updatedAfter]; newest first unless [oldestFirst]. Temporary, archived and branch
      * conversations are excluded.
      */
+    /**
+     * Messages from any past chat (not temporary, not a branch, not [excludeConversationId])
+     * containing any of [words] (prefix match), newest first, up to [limit].
+     */
+    suspend fun searchPastChats(
+        words: List<String>,
+        excludeConversationId: String?,
+        limit: Int
+    ): List<com.materialchat.domain.model.PastChatExcerpt> = emptyList()
+
     suspend fun getRecentChatDigests(
         excludeConversationId: String?,
         limit: Int,

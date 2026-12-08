@@ -182,7 +182,7 @@ class UserMessagePersistenceTest(private val fusion: Boolean) {
             extractMemoriesUseCase = mockk(),
             autoArchiveConnectionChecks = mockk(relaxed = true),
             chatHistoryMemory = mockk<ChatHistoryMemoryUseCase>(relaxed = true).also {
-                io.mockk.coEvery { it.buildPromptSection(any(), any(), any()) } returns null
+                io.mockk.coEvery { it.buildPromptSection(any(), any(), any(), any()) } returns null
             },
             applicationScope = scope,
             context = mockk<Context>(relaxed = true)

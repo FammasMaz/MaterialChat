@@ -24,6 +24,26 @@ import kotlinx.coroutines.flow.Flow
 interface MessageDao {
 
     /**
+     * Messages from past chats matching an FTS4 [match] expression, newest first, with a short
+     * excerpt around the matched words. Temporary chats, branches and [excludeId] are skipped.
+     */
+    @Query("""
+        SELECT m.conversation_id AS conversationId, c.title AS title, c.provider_id AS providerId,
+            m.role AS role, m.created_at AS createdAt,
+            snippet(messages_fts, '', '', '…', -1, 40) AS excerpt
+        FROM messages_fts
+        JOIN messages m ON m.rowid = messages_fts.rowid
+        JOIN conversations c ON c.id = m.conversation_id
+        WHERE messages_fts MATCH :match
+        AND c.is_ephemeral = 0
+        AND c.parent_id IS NULL
+        AND c.id != :excludeId
+        ORDER BY m.created_at DESC
+        LIMIT :limit
+    """)
+    suspend fun searchPastMessages(match: String, excludeId: String, limit: Int): List<PastMessageHit>
+
+    /**
      * User-message text for [conversationIds], oldest first, for chat-history digests.
      * Only the columns the digest needs, each message cut to [maxChars] in SQL so large pastes
      * and assistant replies are never loaded.
@@ -397,4 +417,14 @@ data class UserMessageText(
     val conversationId: String,
     val content: String,
     val createdAt: Long
+)
+
+/** Projection for [MessageDao.searchPastMessages]. */
+data class PastMessageHit(
+    val conversationId: String,
+    val title: String,
+    val providerId: String?,
+    val role: String,
+    val createdAt: Long,
+    val excerpt: String
 )

@@ -98,9 +98,15 @@ object ChatHistoryPrompt {
      * Appends the chat-history section to [basePrompt]. Returns [basePrompt] unchanged when there
      * is neither a profile nor recent chats.
      */
-    fun append(basePrompt: String, profile: String?, recentChats: String?, now: Long = System.currentTimeMillis()): String {
+    fun append(
+        basePrompt: String,
+        profile: String?,
+        recentChats: String?,
+        now: Long = System.currentTimeMillis(),
+        pastMatches: String? = null
+    ): String {
         val cleanProfile = profile?.trim()?.takeIf { it.isNotEmpty() }?.ellipsize(PROFILE_CHARS)
-        if (cleanProfile == null && recentChats.isNullOrBlank()) return basePrompt
+        if (cleanProfile == null && recentChats.isNullOrBlank() && pastMatches.isNullOrBlank()) return basePrompt
         return buildString {
             append(basePrompt.trimEnd())
             append("\n\n")
@@ -125,6 +131,12 @@ object ChatHistoryPrompt {
                 append(recentChats)
                 append("\n")
             }
+            if (!pastMatches.isNullOrBlank()) {
+                append("\nFrom any past chat, including old ones: excerpts that mention words in the current message ")
+                append("(a keyword match, so they may be unrelated; ignore them unless they truly help):\n")
+                append(pastMatches)
+                append("\n")
+            }
             append("</chat_history>")
         }.trimEnd()
     }
@@ -136,7 +148,7 @@ object ChatHistoryPrompt {
     private val WHITESPACE = Regex("\\s+")
 
     /** Messages that look like they contain credentials are never shared as history. */
-    private val SECRET = Regex(
+    internal val SECRET = Regex(
         "(sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|" +
             "AIza[0-9A-Za-z_-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY|" +
             "\\bbearer\\s+[A-Za-z0-9._-]{20,}|" +

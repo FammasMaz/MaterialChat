@@ -21,6 +21,7 @@ import com.materialchat.data.local.database.entity.ConversationEntity
 import com.materialchat.data.local.database.entity.MessageEntity
 import com.materialchat.data.local.database.entity.MemoryEntity
 import com.materialchat.data.local.database.entity.MemorySnippetEntity
+import com.materialchat.data.local.database.entity.MessageFtsEntity
 import com.materialchat.data.local.database.entity.ModelRatingEntity
 import com.materialchat.data.local.database.entity.PersonaEntity
 import com.materialchat.data.local.database.entity.ProviderEntity
@@ -54,9 +55,10 @@ import com.materialchat.data.local.database.entity.WorkflowStepEntity
         WorkflowEntity::class,
         WorkflowStepEntity::class,
         MemoryEntity::class,
-        MemorySnippetEntity::class
+        MemorySnippetEntity::class,
+        MessageFtsEntity::class
     ],
-    version = 22,
+    version = 23,
     exportSchema = true
 )
 abstract class MaterialChatDatabase : RoomDatabase() {
@@ -138,6 +140,22 @@ abstract class MaterialChatDatabase : RoomDatabase() {
         /**
          * Migration from version 20 to 21: Add generation metrics columns.
          */
+    /**
+     * Full-text index over all message text (messages_fts) for searching every past chat.
+     * The statements are exactly the ones Room generates for [MessageFtsEntity], so the opened
+     * database validates; 'rebuild' indexes the messages that already exist.
+     */
+    internal val MIGRATION_22_23 = object : Migration(22, 23) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS `messages_fts` USING FTS4(`content` TEXT NOT NULL, tokenize=unicode61, content=`messages`)")
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_messages_fts_BEFORE_UPDATE BEFORE UPDATE ON `messages` BEGIN DELETE FROM `messages_fts` WHERE `docid`=OLD.`rowid`; END")
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_messages_fts_BEFORE_DELETE BEFORE DELETE ON `messages` BEGIN DELETE FROM `messages_fts` WHERE `docid`=OLD.`rowid`; END")
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_messages_fts_AFTER_UPDATE AFTER UPDATE ON `messages` BEGIN INSERT INTO `messages_fts`(`docid`, `content`) VALUES (NEW.`rowid`, NEW.`content`); END")
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_messages_fts_AFTER_INSERT AFTER INSERT ON `messages` BEGIN INSERT INTO `messages_fts`(`docid`, `content`) VALUES (NEW.`rowid`, NEW.`content`); END")
+            db.execSQL("INSERT INTO `messages_fts`(`messages_fts`) VALUES ('rebuild')")
+        }
+    }
+
     private val MIGRATION_21_22 = object : Migration(21, 22) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL(
@@ -551,7 +569,8 @@ abstract class MaterialChatDatabase : RoomDatabase() {
             MIGRATION_18_19,
             MIGRATION_19_20,
             MIGRATION_20_21,
-            MIGRATION_21_22
+            MIGRATION_21_22,
+            MIGRATION_22_23
         )
 
         /**
