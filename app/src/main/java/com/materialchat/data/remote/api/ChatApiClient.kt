@@ -1289,6 +1289,14 @@ class ChatApiClient(
                     return
                 }
                 is StreamingEvent.Error -> {
+                    // One malformed line in the middle of a healthy reply (a proxy's stray
+                    // non-JSON data line, an odd vendor event) used to abort the stream and cut
+                    // the reply off there. Once content is flowing, skip unparseable lines;
+                    // real error envelopes still end the stream.
+                    if (hasContent && event.code == StreamingEvent.Companion.ErrorCode.PARSE_ERROR) {
+                        android.util.Log.w("ChatApiClient", "Skipping unparseable stream line")
+                        return@forEach
+                    }
                     android.util.Log.e("ChatApiClient", "Stream error: ${event.message}")
                     onEvent(event)
                     return

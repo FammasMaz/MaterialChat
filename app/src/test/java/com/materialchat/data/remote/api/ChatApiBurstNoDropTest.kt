@@ -56,4 +56,35 @@ class ChatApiBurstNoDropTest {
         assertEquals(expected, content)
         assertTrue("terminal Done must survive the burst", events.any { it is StreamingEvent.Done })
     }
+
+    @Test
+    fun `a malformed line mid-reply is skipped instead of cutting the reply off`() = runBlocking {
+        val body = buildString {
+            append("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hello \"}}]}\n\n")
+            append("data: not-json-from-a-proxy\n\n")
+            append("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"world.\"}}]}\n\n")
+            append("data: [DONE]\n\n")
+        }
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body.toResponseBody("text/event-stream".toMediaType()))
+                    .build()
+            }
+            .build()
+        val events = ChatApiClient(okHttpClient = client).streamOpenAiChat(
+            baseUrl = "https://example.test",
+            model = "m",
+            messages = emptyList(),
+            apiKey = "k"
+        ).toList()
+        val content = events.filterIsInstance<StreamingEvent.Content>().joinToString("") { it.content }
+        assertEquals("Hello world.", content)
+        assertTrue(events.none { it is StreamingEvent.Error })
+        assertTrue(events.any { it is StreamingEvent.Done })
+    }
 }
