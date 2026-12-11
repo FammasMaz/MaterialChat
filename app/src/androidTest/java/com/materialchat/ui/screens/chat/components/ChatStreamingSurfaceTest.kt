@@ -50,9 +50,14 @@ import kotlin.math.abs
 class ChatStreamingSurfaceTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun rowTopAfterFold(hold: Boolean): Pair<Float, Float> {
+    private fun rowTopAfterFold(
+        hold: Boolean,
+        startIndex: Int = 20,
+        probeRow: Int = 24,
+        probeBottom: Boolean = false
+    ): Pair<Float, Float> {
         var expanded by mutableStateOf(true)
-        val listState = LazyListState(firstVisibleItemIndex = 20)
+        val listState = LazyListState(firstVisibleItemIndex = startIndex)
         compose.setContent {
             MaterialTheme {
                 val header by animateDpAsState(
@@ -77,14 +82,16 @@ class ChatStreamingSurfaceTest {
                 }
             }
         }
+        fun probe(): Float = compose.onNodeWithTag("row-$probeRow").fetchSemanticsNode().boundsInRoot
+            .let { if (probeBottom) it.bottom else it.top }
         compose.waitForIdle()
-        val before = compose.onNodeWithTag("row-24").fetchSemanticsNode().boundsInRoot.top
+        val before = probe()
         expanded = false
         compose.waitForIdle()
-        val collapsed = compose.onNodeWithTag("row-24").fetchSemanticsNode().boundsInRoot.top
+        val collapsed = probe()
         expanded = true
         compose.waitForIdle()
-        val reexpanded = compose.onNodeWithTag("row-24").fetchSemanticsNode().boundsInRoot.top
+        val reexpanded = probe()
         return (collapsed - before) to (reexpanded - before)
     }
 
@@ -94,6 +101,21 @@ class ChatStreamingSurfaceTest {
         val tolerance = with(compose.density) { 2.dp.toPx() }
         assertTrue("collapse moved the row by ${afterCollapse}px", abs(afterCollapse) <= tolerance)
         assertTrue("re-expand moved the row by ${afterExpand}px", abs(afterExpand) <= tolerance)
+    }
+
+    @Test
+    fun foldingHeaderAtTheListEndKeepsTheLastMessagePinned() {
+        // At the end the list refills the grown viewport itself; the hold must not add a
+        // second correction that pushes the last lines below the viewport.
+        val (afterCollapse, afterExpand) = rowTopAfterFold(
+            hold = true,
+            startIndex = 119,
+            probeRow = 119,
+            probeBottom = true
+        )
+        val tolerance = with(compose.density) { 2.dp.toPx() }
+        assertTrue("collapse moved the last row by ${afterCollapse}px", abs(afterCollapse) <= tolerance)
+        assertTrue("re-expand moved the last row by ${afterExpand}px", abs(afterExpand) <= tolerance)
     }
 
     @Test

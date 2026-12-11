@@ -13,7 +13,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,7 +47,10 @@ fun SmoothStreamingText(
 ) {
     val haptics = rememberHapticFeedback()
     val latestRawText by rememberUpdatedState(rawText)
-    var visibleText by remember { mutableStateOf(initialRevealText(rawText, isStreaming)) }
+    // Survives the bubble scrolling out of the LazyColumn (item saveable state), so a bubble
+    // that re-enters mid-stream resumes the reveal where it was instead of replaying from "".
+    var revealedChars by rememberSaveable { mutableIntStateOf(0) }
+    var visibleText by remember { mutableStateOf(initialRevealText(rawText, isStreaming, revealedChars)) }
     var lastTickHapticMillis by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(isStreaming) {
@@ -77,6 +82,7 @@ fun SmoothStreamingText(
                     }
                 }
             }
+            revealedChars = visibleText.length
             delay(if (visibleText == target) STREAMING_IDLE_POLL_MS else STREAMING_TEXT_FRAME_MS)
         }
     }
@@ -124,7 +130,10 @@ fun SmoothStreamingThinkingText(
 ) {
     val haptics = rememberHapticFeedback()
     val latestRawText by rememberUpdatedState(rawText)
-    var visibleText by remember { mutableStateOf(initialRevealText(rawText, isStreaming)) }
+    // Survives the bubble scrolling out of the LazyColumn (item saveable state), so a bubble
+    // that re-enters mid-stream resumes the reveal where it was instead of replaying from "".
+    var revealedChars by rememberSaveable { mutableIntStateOf(0) }
+    var visibleText by remember { mutableStateOf(initialRevealText(rawText, isStreaming, revealedChars)) }
     var lastTickHapticMillis by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(isStreaming) {
@@ -152,6 +161,7 @@ fun SmoothStreamingThinkingText(
                     }
                 }
             }
+            revealedChars = visibleText.length
             delay(if (visibleText == target) STREAMING_IDLE_POLL_MS else THINKING_TEXT_FRAME_MS)
         }
     }
@@ -181,13 +191,13 @@ private fun StreamingTailIndicator(color: Color) {
 }
 
 /**
- * Where a (re)composed reveal starts. A fresh stream starts empty and reveals word by word, but
- * a bubble re-entering composition mid-stream (scrolled back into view, rotation) already has a
- * body of text: restarting that from "" collapsed the reply to nothing and replayed it, which
- * read as the stream cutting off. Past the first short chunk, resume from what is already there.
+ * Where a (re)composed reveal starts. A fresh stream starts empty and reveals word by word. A
+ * bubble re-entering composition mid-stream (scrolled back into view) resumes from the length
+ * it had already revealed: restarting from "" collapsed the reply to nothing and replayed it,
+ * which read as the stream cutting off.
  */
-internal fun initialRevealText(rawText: String, isStreaming: Boolean): String =
-    if (!isStreaming || rawText.length > REVEAL_RESUME_THRESHOLD_CHARS) rawText else ""
+internal fun initialRevealText(rawText: String, isStreaming: Boolean, revealedChars: Int): String =
+    if (!isStreaming) rawText else rawText.take(revealedChars.coerceIn(0, rawText.length))
 
 private fun String.nextSmoothStreamingRevealEnd(startIndex: Int): Int {
     if (isEmpty()) return 0
@@ -234,7 +244,6 @@ private val NATURAL_STREAMING_BOUNDARIES = setOf('.', ',', ';', ':', '!', '?', '
 /** Test tag on the streaming reply's trailing M3 Expressive loading indicator. */
 internal const val STREAMING_TAIL_INDICATOR_TAG = "streaming-tail-indicator"
 private val STREAMING_TAIL_INDICATOR_SIZE = 28.dp
-private const val REVEAL_RESUME_THRESHOLD_CHARS = 240
 private const val STREAMING_TEXT_FRAME_MS = 18L
 private const val THINKING_TEXT_FRAME_MS = 28L
 /** Longer idle poll while waiting for more tokens — fewer wakeups, same reveal latency. */

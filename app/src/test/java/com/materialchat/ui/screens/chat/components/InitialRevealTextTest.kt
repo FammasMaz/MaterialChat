@@ -6,17 +6,22 @@ import org.junit.Test
 class InitialRevealTextTest {
     @Test
     fun `settled text shows in full`() {
-        assertEquals("done reply", initialRevealText("done reply", isStreaming = false))
+        assertEquals("done reply", initialRevealText("done reply", isStreaming = false, revealedChars = 0))
     }
 
     @Test
     fun `a fresh stream starts empty so the first words reveal`() {
-        assertEquals("", initialRevealText("Hello there", isStreaming = true))
+        assertEquals("", initialRevealText("x".repeat(1_000), isStreaming = true, revealedChars = 0))
     }
 
     @Test
-    fun `a bubble recomposed mid-stream resumes instead of replaying from empty`() {
+    fun `a bubble recomposed mid-stream resumes where it was instead of replaying from empty`() {
         val body = "x".repeat(1_000)
-        assertEquals(body, initialRevealText(body, isStreaming = true))
+        assertEquals(body.take(600), initialRevealText(body, isStreaming = true, revealedChars = 600))
+    }
+
+    @Test
+    fun `a saved length past the text is clamped`() {
+        assertEquals("abc", initialRevealText("abc", isStreaming = true, revealedChars = 99))
     }
 }

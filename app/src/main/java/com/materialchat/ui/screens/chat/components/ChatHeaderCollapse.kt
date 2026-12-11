@@ -138,8 +138,9 @@ fun rememberChatHeaderScrollState(): ChatHeaderScrollState {
  * animates. A LazyColumn anchors its items to the viewport TOP, so as the masthead folded or
  * unfolded on its spring, every message slid by the full masthead height under the finger —
  * a ~100dp lurch on each fold. This counter-scrolls the list by each change of [topInsetPx]
- * so only the header moves. At the list's ends the list clamps the delta itself, which is
- * right there: at the top the content follows the header, at the bottom it stays pinned.
+ * so only the header moves, with two edge rules (see [topInsetCompensation]): at the list's
+ * end the list already refills the grown viewport itself, and at its top the content simply
+ * follows the header down.
  */
 @Composable
 fun HoldListPositionAcrossTopInset(
@@ -148,14 +149,58 @@ fun HoldListPositionAcrossTopInset(
 ) {
     val latestTopInsetPx by rememberUpdatedState(topInsetPx)
     LaunchedEffect(listState) {
-        var previousTopPx = Float.NaN
-        snapshotFlow { latestTopInsetPx() }
-            .collect { top ->
-                val delta = top - previousTopPx
-                previousTopPx = top
-                if (!delta.isNaN() && delta != 0f) {
-                    listState.dispatchRawDelta(delta)
-                }
+        var previous: TopInsetFrame? = null
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()
+            val forwardRemaining = when {
+                last == null -> 0f
+                last.index < info.totalItemsCount - 1 -> Float.POSITIVE_INFINITY
+                else -> (last.offset + last.size + info.afterContentPadding - info.viewportEndOffset)
+                    .coerceAtLeast(0).toFloat()
             }
+            TopInsetFrame(
+                insetPx = latestTopInsetPx(),
+                forwardRemainingPx = forwardRemaining,
+                atTop = !listState.canScrollBackward
+            )
+        }.collect { frame ->
+            val before = previous
+            previous = frame
+            if (before != null) {
+                val compensation = topInsetCompensation(
+                    insetDeltaPx = frame.insetPx - before.insetPx,
+                    forwardRemainingBeforePx = before.forwardRemainingPx,
+                    wasAtTop = before.atTop
+                )
+                if (compensation != 0f) listState.dispatchRawDelta(compensation)
+            }
+        }
     }
+}
+
+internal data class TopInsetFrame(
+    val insetPx: Float,
+    val forwardRemainingPx: Float,
+    val atTop: Boolean
+)
+
+/**
+ * The scroll (positive = forward) that keeps list content fixed on screen when the inset above
+ * the list changes by [insetDeltaPx] (positive = the inset grew, the viewport shrank from the top).
+ *
+ * - Viewport shrank: scroll forward by the same amount, unless the list was at its very top,
+ *   where the first message should ride down with the unfolding header rather than tuck under it.
+ * - Viewport grew: scroll back by the same amount, but only by what was left to scroll forward
+ *   beforehand — a list at (or near) its end already refills the gap at the bottom on its own,
+ *   and compensating again pushed the last lines below the viewport.
+ */
+internal fun topInsetCompensation(
+    insetDeltaPx: Float,
+    forwardRemainingBeforePx: Float,
+    wasAtTop: Boolean
+): Float = when {
+    insetDeltaPx.isNaN() || insetDeltaPx == 0f -> 0f
+    insetDeltaPx > 0f -> if (wasAtTop) 0f else insetDeltaPx
+    else -> -minOf(-insetDeltaPx, forwardRemainingBeforePx.coerceAtLeast(0f))
 }
