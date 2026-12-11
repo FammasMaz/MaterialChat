@@ -122,12 +122,13 @@ fun MarkdownText(
     val codeTextColor = MaterialTheme.colorScheme.onSurface
     val linkColor = MaterialTheme.colorScheme.primary
 
-    val parsedContent = remember(markdown, textColor, codeTextColor, linkColor) {
+    val parsedContent = remember(markdown, textColor, codeTextColor, linkColor, isStreaming) {
         cachedParseMarkdown(
             markdown = markdown,
             baseColor = textColor,
             codeColor = codeTextColor,
-            linkColor = linkColor
+            linkColor = linkColor,
+            isStreaming = isStreaming
         )
     }
 
@@ -182,7 +183,8 @@ private data class MarkdownCacheKey(
     val markdown: String,
     val baseColor: Int,
     val codeColor: Int,
-    val linkColor: Int
+    val linkColor: Int,
+    val isStreaming: Boolean
 )
 
 /**
@@ -297,13 +299,15 @@ private fun cachedParseMarkdown(
     markdown: String,
     baseColor: Color,
     codeColor: Color,
-    linkColor: Color
+    linkColor: Color,
+    isStreaming: Boolean
 ): List<MarkdownElement> {
     val key = MarkdownCacheKey(
         markdown = markdown,
         baseColor = baseColor.toArgb(),
         codeColor = codeColor.toArgb(),
-        linkColor = linkColor.toArgb()
+        linkColor = linkColor.toArgb(),
+        isStreaming = isStreaming
     )
 
     synchronized(markdownParseCache) {
@@ -314,7 +318,8 @@ private fun cachedParseMarkdown(
         markdown = markdown,
         baseColor = baseColor,
         codeColor = codeColor,
-        linkColor = linkColor
+        linkColor = linkColor,
+        isStreaming = isStreaming
     )
 
     synchronized(markdownParseCache) {
@@ -886,8 +891,15 @@ private fun MathBlockView(
     val settledMinHeightPx = remember(expression, density) {
         estimateBlockMathSettledMinHeightPx(expression, density)
     }
-    var webViewHeight by remember(expression, isStreaming) { mutableIntStateOf(fallbackHeightPx) }
-    var hasMeasuredHeight by remember(expression, isStreaming) { androidx.compose.runtime.mutableStateOf(false) }
+    // Unkeyed state + updated-state reads: the AndroidView factory (and the measurement
+    // callback it installs) runs ONCE, so keyed state here left the callback writing into the
+    // first composition's dead state objects while the block grew during streaming — the
+    // equation stayed at its first estimated height and was clipped.
+    var webViewHeight by remember { mutableIntStateOf(fallbackHeightPx) }
+    var hasMeasuredHeight by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val currentIsStreaming by androidx.compose.runtime.rememberUpdatedState(isStreaming)
+    val currentFallbackHeightPx by androidx.compose.runtime.rememberUpdatedState(fallbackHeightPx)
+    val currentSettledMinHeightPx by androidx.compose.runtime.rememberUpdatedState(settledMinHeightPx)
 
     Box(
         modifier = Modifier
@@ -905,10 +917,10 @@ private fun MathBlockView(
                     measureMathHeight(view) { measuredHeight ->
                         if (measuredHeight > 0) {
                             hasMeasuredHeight = true
-                            webViewHeight = if (isStreaming) {
-                                maxOf(measuredHeight + heightBufferPx, fallbackHeightPx)
+                            webViewHeight = if (currentIsStreaming) {
+                                maxOf(measuredHeight + heightBufferPx, currentFallbackHeightPx)
                             } else {
-                                maxOf(measuredHeight + heightBufferPx, settledMinHeightPx)
+                                maxOf(measuredHeight + heightBufferPx, currentSettledMinHeightPx)
                             }
                         }
                     }
@@ -1897,7 +1909,8 @@ private fun parseMarkdown(
     markdown: String,
     baseColor: Color,
     codeColor: Color,
-    linkColor: Color
+    linkColor: Color,
+    isStreaming: Boolean = false
 ): List<MarkdownElement> {
     val elements = mutableListOf<MarkdownElement>()
 
@@ -1948,8 +1961,15 @@ private fun parseMarkdown(
         if (remainingText.isNotBlank()) {
             // Check for unclosed code block (streaming — opening ``` without closing)
             val unclosedCodeMatch = unclosedCodeFencePattern.find(remainingText)
-            // Check for unclosed display math (streaming — opening $$ without closing)
-            val unclosedMathMatch = unclosedMathDelimiterPattern.find(remainingText)
+            // Check for unclosed display math (streaming — opening $$ without closing). Only
+            // while streaming: in a finished reply an unpaired line-start "$$" is literal text,
+            // and treating it as math swallowed everything after it into one unwrapped,
+            // horizontally scrolling equation line, so the rest of the reply looked cut off.
+            val unclosedMathMatch = if (isStreaming) {
+                unclosedMathDelimiterPattern.find(remainingText)
+            } else {
+                null
+            }
 
             when {
                 unclosedCodeMatch != null -> {

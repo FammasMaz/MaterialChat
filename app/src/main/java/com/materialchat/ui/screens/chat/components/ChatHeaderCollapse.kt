@@ -1,11 +1,15 @@
 package com.materialchat.ui.screens.chat.components
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -126,5 +130,32 @@ fun rememberChatHeaderScrollState(): ChatHeaderScrollState {
                 expandThresholdPx = with(density) { ChatHeaderCollapseMachine.DEFAULT_EXPAND_DP.dp.toPx() }
             )
         )
+    }
+}
+
+/**
+ * Keeps the messages still on screen while the inset above the list (the folding masthead)
+ * animates. A LazyColumn anchors its items to the viewport TOP, so as the masthead folded or
+ * unfolded on its spring, every message slid by the full masthead height under the finger —
+ * a ~100dp lurch on each fold. This counter-scrolls the list by each change of [topInsetPx]
+ * so only the header moves. At the list's ends the list clamps the delta itself, which is
+ * right there: at the top the content follows the header, at the bottom it stays pinned.
+ */
+@Composable
+fun HoldListPositionAcrossTopInset(
+    listState: LazyListState,
+    topInsetPx: () -> Float
+) {
+    val latestTopInsetPx by rememberUpdatedState(topInsetPx)
+    LaunchedEffect(listState) {
+        var previousTopPx = Float.NaN
+        snapshotFlow { latestTopInsetPx() }
+            .collect { top ->
+                val delta = top - previousTopPx
+                previousTopPx = top
+                if (!delta.isNaN() && delta != 0f) {
+                    listState.dispatchRawDelta(delta)
+                }
+            }
     }
 }

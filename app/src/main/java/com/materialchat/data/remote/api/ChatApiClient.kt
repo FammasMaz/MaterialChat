@@ -23,8 +23,10 @@ import com.materialchat.domain.model.Provider
 import com.materialchat.domain.model.ProviderType
 import com.materialchat.domain.model.ReasoningEffort
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
@@ -300,7 +302,11 @@ class ChatApiClient(
             unregisterCall(ownerId, call)
             call.cancel()
         }
-    }
+    // trySend from the OkHttp thread never suspends: with callbackFlow's default 64-slot buffer
+    // a burst of SSE lines (buffering proxies, fast models, a consumer busy with a Room write)
+    // overflowed it and trySend silently DROPPED content chunks and even the terminal Done,
+    // so replies came out with missing words or cut off mid-sentence. Unbounded: never drop.
+    }.buffer(Channel.UNLIMITED)
 
     /**
      * Streams a chat completion from an Ollama server.
@@ -406,7 +412,11 @@ class ChatApiClient(
             unregisterCall(ownerId, call)
             call.cancel()
         }
-    }
+    // trySend from the OkHttp thread never suspends: with callbackFlow's default 64-slot buffer
+    // a burst of SSE lines (buffering proxies, fast models, a consumer busy with a Room write)
+    // overflowed it and trySend silently DROPPED content chunks and even the terminal Done,
+    // so replies came out with missing words or cut off mid-sentence. Unbounded: never drop.
+    }.buffer(Channel.UNLIMITED)
 
     private fun streamGitHubCopilotChat(
         baseUrl: String,
@@ -478,7 +488,11 @@ class ChatApiClient(
             unregisterCall(ownerId, call)
             call.cancel()
         }
-    }
+    // trySend from the OkHttp thread never suspends: with callbackFlow's default 64-slot buffer
+    // a burst of SSE lines (buffering proxies, fast models, a consumer busy with a Room write)
+    // overflowed it and trySend silently DROPPED content chunks and even the terminal Done,
+    // so replies came out with missing words or cut off mid-sentence. Unbounded: never drop.
+    }.buffer(Channel.UNLIMITED)
 
     private fun streamCodexChat(
         baseUrl: String,
@@ -523,7 +537,11 @@ class ChatApiClient(
             unregisterCall(ownerId, call)
             call.cancel()
         }
-    }
+    // trySend from the OkHttp thread never suspends: with callbackFlow's default 64-slot buffer
+    // a burst of SSE lines (buffering proxies, fast models, a consumer busy with a Room write)
+    // overflowed it and trySend silently DROPPED content chunks and even the terminal Done,
+    // so replies came out with missing words or cut off mid-sentence. Unbounded: never drop.
+    }.buffer(Channel.UNLIMITED)
 
     private fun streamAntigravityChat(
         baseUrl: String,
@@ -565,7 +583,11 @@ class ChatApiClient(
             unregisterCall(ownerId, call)
             call.cancel()
         }
-    }
+    // trySend from the OkHttp thread never suspends: with callbackFlow's default 64-slot buffer
+    // a burst of SSE lines (buffering proxies, fast models, a consumer busy with a Room write)
+    // overflowed it and trySend silently DROPPED content chunks and even the terminal Done,
+    // so replies came out with missing words or cut off mid-sentence. Unbounded: never drop.
+    }.buffer(Channel.UNLIMITED)
 
     private fun kotlinx.coroutines.channels.ProducerScope<StreamingEvent>.enqueueStreamingCall(
         request: Request,
@@ -1841,7 +1863,8 @@ class ChatApiClient(
             parts.forEach { partElement ->
                 val part = partElement.jsonObject
                 val text = part.string("text").orEmpty()
-                if (text.isBlank()) return@forEach
+                // Whitespace-only parts are real text (spaces, paragraph breaks); only skip empty.
+                if (text.isEmpty()) return@forEach
                 val isThought = part["thought"]?.jsonPrimitive?.contentOrNull == "true"
                 if (isThought) thinking.append(text) else content.append(text)
             }
@@ -1942,7 +1965,7 @@ class ChatApiClient(
         /**
          * Default timeout for streaming requests.
          */
-        private const val STREAMING_TIMEOUT_SECONDS = 120L
+        private const val STREAMING_TIMEOUT_SECONDS = 300L
 
         /**
          * Regex matching a version path segment like /v1, /v2, /v3, etc.

@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -95,6 +96,7 @@ import com.materialchat.ui.screens.chat.components.MessageInput
 import com.materialchat.ui.screens.chat.components.RedoModelPickerSheet
 import com.materialchat.ui.screens.chat.components.DateSeparator
 import com.materialchat.ui.screens.chat.components.ScrollToBottomFab
+import com.materialchat.ui.screens.chat.components.HoldListPositionAcrossTopInset
 import com.materialchat.ui.screens.chat.components.StreamingArrivalBar
 import com.materialchat.ui.screens.chat.components.StreamingArrivalPhase
 import com.materialchat.ui.screens.chat.components.shouldShowDateSeparator
@@ -113,6 +115,7 @@ private const val TAG = "ChatScreen"
 
 /** How long after a stream delta the arrival bar keeps its full wave. */
 private const val ARRIVAL_WINDOW_MS = 650L
+private const val REVEAL_FOLLOW_TAIL_MS = 5_000L
 
 /**
  * Maximum number of image attachments per message.
@@ -742,8 +745,22 @@ private fun ChatContent(
     // rather than waiting for content hash changes in a LaunchedEffect.
     // snapshotFlow fires immediately after layout measurement, so scroll
     // happens in the same frame as content growth — no "cut off then fix" flicker.
-    LaunchedEffect(autoScrollEnabled, isLastMessageStreaming) {
-        if (!autoScrollEnabled || !isLastMessageStreaming) return@LaunchedEffect
+    // The on-screen reveal trails the stream: when the DB flag drops, the bubble can still be
+    // revealing (a big final chunk, or a regenerate that clears the flag right after the final
+    // write). Stopping the follow at the flag left the last lines below the viewport, so keep
+    // following the layout for a short tail after the stream ends.
+    var followRevealTail by remember { mutableStateOf(false) }
+    LaunchedEffect(isLastMessageStreaming) {
+        if (isLastMessageStreaming) {
+            followRevealTail = true
+        } else if (followRevealTail) {
+            delay(REVEAL_FOLLOW_TAIL_MS)
+            followRevealTail = false
+        }
+    }
+    val followLayout = isLastMessageStreaming || followRevealTail
+    LaunchedEffect(autoScrollEnabled, followLayout) {
+        if (!autoScrollEnabled || !followLayout) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo }
             .collect { layoutInfo ->
                 if (!autoScrollEnabled) return@collect
@@ -800,6 +817,11 @@ private fun ChatContent(
                 }
             }
         }
+    }
+
+    // Messages hold still while the masthead folds/unfolds (see HoldListPositionAcrossTopInset).
+    HoldListPositionAcrossTopInset(listState) {
+        with(density) { paddingValues.calculateTopPadding().toPx() }
     }
 
     // M3 Expressive: Rounded container wrapping main content

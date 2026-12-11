@@ -93,6 +93,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -1020,6 +1021,7 @@ private fun formatSpeedMs(ms: Long): String {
  * - Spatial (expand/shrink): spring with overshoot for expressive feel
  * - Effects (fade): spring with no bounce per M3 guidelines
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ThinkingSection(
     thinkingContent: String,
@@ -1137,6 +1139,16 @@ private fun ThinkingSection(
                     )
                 }
             }
+            // While the model is reasoning, the header carries the stock M3 Expressive
+            // LoadingIndicator (morphing polygons) instead of a skeleton shimmer.
+            if (isThinkingPhase) {
+                LoadingIndicator(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .testTag(THINKING_INDICATOR_TAG),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
 
         // Collapsible thinking content: shared disclosure physics (ExpressiveMotion.Disclosure)
@@ -1157,14 +1169,6 @@ private fun ThinkingSection(
                     modifier = Modifier.padding(start = 20.dp, top = 4.dp)
                 )
 
-                if (isStreaming) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    ShimmerSkeletonLines(
-                        color = textColor,
-                        lines = 1,
-                        modifier = Modifier.padding(start = 20.dp)
-                    )
-                }
             }
         }
     }
@@ -1838,3 +1842,6 @@ private fun EditingContent(
         }
     }
 }
+
+/** Test tag on the thinking header's M3 Expressive loading indicator. */
+internal const val THINKING_INDICATOR_TAG = "thinking-indicator"

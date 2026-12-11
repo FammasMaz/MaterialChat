@@ -7,8 +7,10 @@ import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -78,7 +80,8 @@ class MediaPipeLlmEngineManager @Inject constructor(
             if (activeInference === inference) activeInference = null
             runCatching { inference.close() }
         }
-    }
+    // Never drop a token delta when the collector is briefly busy (trySend on a full buffer drops).
+    }.buffer(Channel.UNLIMITED)
 
     suspend fun generate(
         descriptor: LocalModelDescriptor,

@@ -4,16 +4,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateIntAsState
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +40,9 @@ import androidx.compose.material.icons.outlined.HistoryToggleOff
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -57,9 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
@@ -80,14 +76,10 @@ import androidx.compose.material3.Surface
 import com.materialchat.ui.screens.chat.ContextWindowUsage
 import com.materialchat.ui.theme.CustomShapes
 import com.materialchat.ui.theme.ExpressiveMotion
-import com.materialchat.ui.theme.MaterialChatMotion
 import com.materialchat.ui.theme.MaterialChatExpressiveTitleFontFamily
 import com.materialchat.ui.theme.readableMutedOn
-import com.materialchat.ui.theme.particles.rememberParticleMotionGate
 import com.materialchat.ui.util.ModelNameParser
-import kotlin.math.PI
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * The chat masthead.
@@ -432,50 +424,21 @@ fun ChatTopBar(
 }
 
 /**
- * Five bars breathing on a shared phase: the assistant's waveform vocabulary reduced to a header
- * glyph. Only composed while a reply streams, so the infinite transition never runs idle.
+ * The header's "a reply is streaming" glyph. Only composed while a reply streams.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ChatHeaderPulse(
     color: Color,
     modifier: Modifier = Modifier,
-    barCount: Int = 5,
-    barWidth: Dp = 3.dp,
-    barSpacing: Dp = 2.dp,
-    height: Dp = 14.dp
+    size: Dp = 22.dp
 ) {
-    // Continuous motion honours the decoration motion gate: with motion denied the bars hold
-    // one mid-amplitude pose so the streaming presence still shows, without a frame loop.
-    val motionGate = rememberParticleMotionGate()
-    val phase = if (motionGate.motionAllowed) {
-        val transition = rememberInfiniteTransition(label = "chatHeaderPulse")
-        val animated by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 2f * PI.toFloat(),
-            animationSpec = ExpressiveMotion.Spatial.decorativeSpin(MaterialChatMotion.Durations.HeaderPulse),
-            label = "chatHeaderPulsePhase"
-        )
-        animated
-    } else {
-        0f
-    }
-    val totalWidth = barWidth * barCount + barSpacing * (barCount - 1)
-    Canvas(modifier = modifier.width(totalWidth).height(height)) {
-        val w = barWidth.toPx()
-        val s = barSpacing.toPx()
-        val maxH = size.height
-        val minH = maxH * 0.3f
-        for (i in 0 until barCount) {
-            val amplitude = 0.5f + 0.5f * sin(phase + i * 0.9f)
-            val h = minH + (maxH - minH) * amplitude
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(i * (w + s), (maxH - h) / 2f),
-                size = Size(w, h),
-                cornerRadius = CornerRadius(w / 2f, w / 2f)
-            )
-        }
-    }
+    // The stock M3 Expressive LoadingIndicator (morphing polygons) — the spec's "working"
+    // motion — instead of the bespoke equaliser bars.
+    LoadingIndicator(
+        modifier = modifier.size(size),
+        color = color
+    )
 }
 
 @Composable
