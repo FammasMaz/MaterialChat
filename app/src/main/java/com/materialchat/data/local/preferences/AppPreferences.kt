@@ -189,9 +189,10 @@ class AppPreferences(private val context: Context) {
         const val DEFAULT_PREFER_ON_DEVICE_TITLE_MODEL = DEFAULT_PREFER_ON_DEVICE_BACKGROUND_TASKS
         val DEFAULT_REASONING_EFFORT = ReasoningEffort.HIGH
         const val DEFAULT_REMEMBER_LAST_MODEL = true
-        const val DEFAULT_IMAGE_GENERATION_MODEL = "codex/gpt-image-2-medium"
+        const val DEFAULT_IMAGE_GENERATION_MODEL = "gpt-image-2.6-sunburst"
         const val DEFAULT_IMAGE_OUTPUT_FORMAT = "png"
         val SUPPORTED_IMAGE_GENERATION_MODELS = listOf(
+            DEFAULT_IMAGE_GENERATION_MODEL,
             "codex/gpt-image-2-low",
             "codex/gpt-image-2-medium",
             "codex/gpt-image-2-high"
@@ -571,7 +572,7 @@ class AppPreferences(private val context: Context) {
      * Get the default image generation model used when any chat asks to create an image.
      */
     val defaultImageGenerationModel: Flow<String> = dataStore.data.map { preferences ->
-        preferences[Keys.DEFAULT_IMAGE_GENERATION_MODEL] ?: DEFAULT_IMAGE_GENERATION_MODEL
+        preferences[Keys.DEFAULT_IMAGE_GENERATION_MODEL].orEmpty().ifBlank { DEFAULT_IMAGE_GENERATION_MODEL }
     }.distinctUntilChanged()
 
     /**

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Base64
 import com.materialchat.data.auth.NativeAuthCredential
+import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.data.remote.dto.OllamaChatRequest
 import com.materialchat.data.remote.dto.OllamaChatResponse
 import com.materialchat.data.remote.dto.OllamaMessage
@@ -715,10 +716,11 @@ class ChatApiClient(
         ownerId: String? = IMAGE_GENERATION_OWNER
     ): Result<GeneratedImageData> = withContext(Dispatchers.IO) {
         try {
+            val imageModel = model.ifBlank { AppPreferences.DEFAULT_IMAGE_GENERATION_MODEL }
             when (provider.type) {
                 ProviderType.OPENAI_COMPATIBLE -> generateOpenAiImage(
                     baseUrl = provider.baseUrl,
-                    model = model,
+                    model = imageModel,
                     prompt = prompt,
                     apiKey = apiKey ?: "",
                     size = size,
@@ -732,7 +734,7 @@ class ChatApiClient(
                 ProviderType.CODEX_NATIVE -> generateCodexNativeImage(
                     baseUrl = provider.baseUrl,
                     prompt = prompt,
-                    model = model,
+                    model = imageModel,
                     credentialJson = apiKey,
                     size = size,
                     qualityOverride = quality,
@@ -881,9 +883,12 @@ class ChatApiClient(
 
         var lastError: IOException? = null
         val urls = buildImagesGenerationsUrlsWithFallback(baseUrl)
+        // GPT Image always returns base64 and does not accept response_format.
+        val payload = json.encodeToJsonElement(OpenAiImageGenerationRequest.serializer(), request).jsonObject
+        val requestBody = JsonObject(payload.filterNot { (key, value) ->
+            value is JsonNull || (key == "response_format" && model.startsWith("gpt-image-"))
+        }).toString().toRequestBody(JSON_MEDIA_TYPE)
         for ((index, url) in urls.withIndex()) {
-            val requestBody = json.encodeToString(request)
-                .toRequestBody(JSON_MEDIA_TYPE)
             val httpRequestBuilder = Request.Builder()
                 .url(url)
                 .addHeader("Content-Type", "application/json")
@@ -948,12 +953,7 @@ class ChatApiClient(
         val token = credential?.bearerToken
             ?: return Result.failure(IOException("Codex is not authenticated. Sign in from provider settings."))
         val options = resolveCodexImageOptions(model, size, qualityOverride, outputFormat)
-        val payload = buildCodexImagePayload(
-            prompt = prompt,
-            size = options.size,
-            quality = options.quality,
-            outputFormat = options.outputFormat
-        )
+        val payload = buildCodexImagePayload(prompt, options)
 
         val imageClient = okHttpClient.newBuilder()
             .connectTimeout(30, TimeUnit.SECONDS)
@@ -1006,12 +1006,7 @@ class ChatApiClient(
         }
     }
 
-    private fun buildCodexImagePayload(
-        prompt: String,
-        size: String,
-        quality: String,
-        outputFormat: String
-    ): JsonObject = buildJsonObject {
+    private fun buildCodexImagePayload(prompt: String, options: CodexImageOptions): JsonObject = buildJsonObject {
         put("model", CODEX_IMAGE_HOST_MODEL)
         put("store", false)
         put("stream", true)
@@ -1031,10 +1026,10 @@ class ChatApiClient(
         put("tools", buildJsonArray {
             add(buildJsonObject {
                 put("type", "image_generation")
-                put("model", "gpt-image-2")
-                put("size", size)
-                put("quality", quality)
-                put("output_format", outputFormat)
+                put("model", options.toolModel)
+                put("size", options.size)
+                put("quality", options.quality)
+                put("output_format", options.outputFormat)
                 put("background", "opaque")
                 put("partial_images", 1)
             })
@@ -1103,19 +1098,15 @@ class ChatApiClient(
         qualityOverride: String?,
         outputFormat: String
     ): CodexImageOptions {
-        val requested = model.ifBlank { DEFAULT_CODEX_IMAGE_MODEL }
-        val normalized = requested.substringAfterLast('/').lowercase()
-        val tierQuality = when (normalized) {
-            "gpt-image-2-low" -> "low"
-            "gpt-image-2-high" -> "high"
-            "gpt-image-2", "gpt-image-2-medium" -> "medium"
-            else -> "medium"
-        }
-        val quality = qualityOverride?.lowercase()?.takeIf { it in CODEX_IMAGE_QUALITIES } ?: tierQuality
+        val normalized = model.substringAfterLast('/')
+        // Only the legacy Image 2 presets encode quality in the model ID.
+        val tier = CODEX_IMAGE_QUALITIES.firstOrNull { normalized.equals("gpt-image-2-$it", ignoreCase = true) }
+        val quality = qualityOverride?.lowercase()?.takeIf { it in CODEX_IMAGE_QUALITIES } ?: tier ?: "medium"
         val safeSize = size.takeIf { it in CODEX_IMAGE_SIZES } ?: "1024x1024"
         val safeFormat = outputFormat.lowercase().takeIf { it in CODEX_IMAGE_OUTPUT_FORMATS } ?: "png"
         return CodexImageOptions(
-            requestedModel = requested,
+            requestedModel = model,
+            toolModel = if (tier != null) "gpt-image-2" else normalized,
             quality = quality,
             size = safeSize,
             outputFormat = safeFormat
@@ -2082,7 +2073,6 @@ class ChatApiClient(
 
         private const val COPILOT_USER_AGENT = "opencode/1.1.36"
         private const val CODEX_USER_AGENT = "pi (android)"
-        private const val DEFAULT_CODEX_IMAGE_MODEL = "codex/gpt-image-2-medium"
         private const val CODEX_IMAGE_HOST_MODEL = "gpt-5.4"
         private const val CODEX_IMAGE_INSTRUCTIONS =
             "You are an assistant that must fulfill image generation requests by using the image_generation tool when provided."
@@ -2148,6 +2138,7 @@ data class GeneratedImageData(
 
 private data class CodexImageOptions(
     val requestedModel: String,
+    val toolModel: String,
     val quality: String,
     val size: String,
     val outputFormat: String

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,7 +75,12 @@ import com.materialchat.ui.components.ExpressiveFilterChip
  */
 private val IMAGE_MODEL_TIERS: List<Pair<String, String>> =
     AppPreferences.SUPPORTED_IMAGE_GENERATION_MODELS.map { model ->
-        model to model.substringAfterLast('-').replaceFirstChar { it.uppercase() }
+        val label = if (model == AppPreferences.DEFAULT_IMAGE_GENERATION_MODEL) {
+            "2.6 Sunburst"
+        } else {
+            "2 · " + model.substringAfterLast('-').replaceFirstChar { it.uppercase() }
+        }
+        model to label
     }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -635,6 +641,7 @@ private fun TaskAssignmentCard(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ImageGenerationAssignmentCard(
     currentModel: String,
@@ -666,8 +673,9 @@ private fun ImageGenerationAssignmentCard(
             singleLine = true
         )
         Spacer(modifier = Modifier.height(8.dp))
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
+            maxItemsInEachRow = 2,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             IMAGE_MODEL_TIERS.forEach { (model, tier) ->
