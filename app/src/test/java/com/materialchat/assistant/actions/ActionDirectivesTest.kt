@@ -73,6 +73,21 @@ class ActionDirectivesTest {
         }
     }
 
+    /** A present but malformed optional number must reject the directive, not silently default. */
+    @Test fun malformedOptionalNumbersRejectInsteadOfDefaulting() {
+        val cases = listOf(
+            "{\"type\":\"set_alarm\",\"hour\":7,\"minute\":\"soon\"}",
+            "{\"type\":\"set_alarm\",\"hour\":7,\"minute\":30.5}",
+            "{\"type\":\"set_timer\",\"minutes\":\"five\"}",
+            "{\"type\":\"set_timer\",\"hours\":1,\"seconds\":1.5}",
+            "{\"type\":\"create_event\",\"title\":\"x\",\"duration_minutes\":\"long\"}"
+        )
+        for (json in cases) assertNull(json, ActionDirectives.parse(json, now))
+        // Absent or JSON-null optional fields still take their defaults.
+        assertEquals(AssistantAction.Clock(ClockCommand.Alarm(7, 0, null)), ActionDirectives.parse("{\"type\":\"set_alarm\",\"hour\":7,\"minute\":null}", now))
+        assertEquals(AssistantAction.Clock(ClockCommand.Timer(300)), ActionDirectives.parse("{\"type\":\"set_timer\",\"minutes\":5,\"seconds\":null}", now))
+    }
+
     @Test fun validDirectivesMapToActions() {
         assertEquals(
             AssistantAction.Clock(ClockCommand.Timer(5400, "Laundry")),

@@ -1,6 +1,7 @@
 package com.materialchat.assistant.actions
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -78,13 +79,13 @@ object ActionDirectives {
         return when (type) {
             "set_alarm" -> {
                 val hour = obj.int("hour")?.takeIf { it in 0..23 } ?: return null
-                val minute = (obj.int("minute") ?: 0).takeIf { it in 0..59 } ?: return null
+                val minute = obj.intOr("minute", 0)?.takeIf { it in 0..59 } ?: return null
                 AssistantAction.Clock(ClockCommand.Alarm(hour, minute, CommandText.label(obj.string("label"))))
             }
             "set_timer" -> {
-                val hours = obj.int("hours") ?: 0
-                val minutes = obj.int("minutes") ?: 0
-                val seconds = obj.int("seconds") ?: 0
+                val hours = obj.intOr("hours", 0) ?: return null
+                val minutes = obj.intOr("minutes", 0) ?: return null
+                val seconds = obj.intOr("seconds", 0) ?: return null
                 if (hours < 0 || minutes < 0 || seconds < 0) return null
                 val total = hours * 3600L + minutes * 60L + seconds
                 if (total !in 1..Int.MAX_VALUE.toLong()) return null
@@ -130,7 +131,7 @@ object ActionDirectives {
         val time = timeText?.takeIf { it.isNotEmpty() }?.let {
             try { LocalTime.parse(it, DateTimeFormatter.ofPattern("H:mm")) } catch (_: Exception) { return null }
         }
-        val duration = (obj.int("duration_minutes") ?: 30).takeIf { it in 1..(24 * 60) } ?: return null
+        val duration = obj.intOr("duration_minutes", 30)?.takeIf { it in 1..(24 * 60) } ?: return null
         if (date == null && time == null) return AssistantAction.Device(DeviceAction.CreateCalendarEvent(title))
         val day = date ?: now.toLocalDate()
         return AssistantAction.Device(CalendarEvents.build(title, day, time?.hour, time?.minute ?: 0, duration))
@@ -197,6 +198,16 @@ object ActionDirectives {
 
     private fun JsonObject.string(key: String): String? =
         (this[key] as? JsonPrimitive)?.takeIf { it.isString || it.content != "null" }?.content
+
+    /**
+     * An absent or JSON-null optional field takes [default]; a present field that is not a whole
+     * number returns null so the whole directive is rejected instead of silently becoming the default.
+     */
+    private fun JsonObject.intOr(key: String, default: Int): Int? {
+        val element = this[key] ?: return default
+        if (element is JsonNull) return default
+        return int(key)
+    }
 
     private fun JsonObject.int(key: String): Int? {
         val primitive = this[key] as? JsonPrimitive ?: return null
