@@ -1,7 +1,9 @@
 package com.materialchat.ui.components
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -109,13 +111,19 @@ class HapticFeedbackManager(
         vibrator?.hasVibrator() == true
     }
 
-    /** Whether the device supports amplitude control for richer haptics */
-    private val hasAmplitudeControl: Boolean by lazy {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator?.hasAmplitudeControl() == true
-        } else {
-            false
-        }
+    // Classify compositions as touch feedback, not media or notifications.
+    private val touchAudio by lazy {
+        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+    }
+
+    @get:RequiresApi(33)
+    private val touchAttributes by lazy { VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH) }
+
+    @Suppress("DEPRECATION")
+    private fun vibrate(effect: VibrationEffect) {
+        if (Build.VERSION.SDK_INT >= 33) vibrator?.vibrate(effect, touchAttributes)
+        else vibrator?.vibrate(effect, touchAudio)
     }
 
     /** Cache for checking primitive support (API 30+) */
@@ -129,19 +137,16 @@ class HapticFeedbackManager(
 
     @RequiresApi(Build.VERSION_CODES.R)
     private fun checkSupportedPrimitives(): Set<Int> {
-        val primitives = listOf(
-            VibrationEffect.Composition.PRIMITIVE_CLICK,
-            VibrationEffect.Composition.PRIMITIVE_TICK,
-            VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
-            VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
-            VibrationEffect.Composition.PRIMITIVE_QUICK_FALL,
-            VibrationEffect.Composition.PRIMITIVE_SLOW_RISE,
-            VibrationEffect.Composition.PRIMITIVE_SPIN,
-            VibrationEffect.Composition.PRIMITIVE_THUD
-        )
-        return primitives.filter { primitive ->
-            vibrator?.arePrimitivesSupported(primitive)?.get(0) == true
-        }.toSet()
+        val primitives = buildList {
+            add(VibrationEffect.Composition.PRIMITIVE_CLICK)
+            add(VibrationEffect.Composition.PRIMITIVE_TICK)
+            add(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE)
+            add(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL)
+            add(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE)
+            if (Build.VERSION.SDK_INT >= 31) add(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
+        }
+        val supported = vibrator?.arePrimitivesSupported(*primitives.toIntArray()) ?: return emptySet()
+        return primitives.filterIndexed { index, _ -> supported[index] }.toSet()
     }
 
     // ---- Cached VibrationEffect instances ----
@@ -225,12 +230,6 @@ class HapticFeedbackManager(
             .compose()
     }
     @get:RequiresApi(Build.VERSION_CODES.R)
-    private val keyboardTapComposition: VibrationEffect by lazy {
-        VibrationEffect.startComposition()
-            .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.65f)
-            .compose()
-    }
-    @get:RequiresApi(Build.VERSION_CODES.R)
     private val toggleComposition: VibrationEffect by lazy {
         VibrationEffect.startComposition()
             .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.85f)
@@ -266,14 +265,6 @@ class HapticFeedbackManager(
         VibrationEffect.startComposition()
             .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.4f)
             .compose()
-    }
-
-    /**
-     * Check if a specific predefined effect is supported (API 29+).
-     */
-    @RequiresApi(Build.VERSION_CODES.Q)
-    private fun isEffectSupported(effectId: Int): Boolean {
-        return vibrator?.areEffectsSupported(effectId)?.get(0) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES
     }
 
     /**
@@ -313,11 +304,11 @@ class HapticFeedbackManager(
             // API 30+: Use composition with PRIMITIVE_CLICK for premium feel
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_CLICK) -> {
-                vibrator?.vibrate(clickComposition)
+                vibrate(clickComposition)
             }
             // API 29+: Use predefined EFFECT_CLICK
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                vibrator?.vibrate(effectClick)
+                vibrate(effectClick)
             }
             // Fallback to Compose haptics
             else -> {
@@ -330,24 +321,7 @@ class HapticFeedbackManager(
      * Medium feedback for long press actions.
      */
     private fun performLongPress() {
-        // API 34+: Use native LONG_PRESS constant via View with flags to bypass settings
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && view != null) {
-            @Suppress("DEPRECATION")
-            val success = view.performHapticFeedback(
-                HapticFeedbackConstants.LONG_PRESS,
-                HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
-            )
-            // Fallback to Vibrator API if View haptic fails (common on Android 15+)
-            if (!success) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    vibrator?.vibrate(effectHeavyClick)
-                } else {
-                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                }
-            }
-        } else {
-            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-        }
+        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
     /**
@@ -360,11 +334,11 @@ class HapticFeedbackManager(
             // API 30+: Use CLICK at full intensity for strong but crisp feedback
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_CLICK) -> {
-                vibrator?.vibrate(swipeThresholdComposition)
+                vibrate(swipeThresholdComposition)
             }
             // API 29+: Use EFFECT_HEAVY_CLICK (still crisp on Pixel)
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                vibrator?.vibrate(effectHeavyClick)
+                vibrate(effectHeavyClick)
             }
             // Fallback to Compose long press (crisp, not buzzy)
             else -> {
@@ -378,17 +352,20 @@ class HapticFeedbackManager(
      * Uses native CONFIRM constant on Android 14+ for system-consistent feedback.
      */
     private fun performConfirm() {
-        if (Build.VERSION.SDK_INT >= 34 && view?.performHapticFeedback(HapticFeedbackConstants.CONFIRM) == true) return
+        if (Build.VERSION.SDK_INT >= 34 && view != null) {
+            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            return
+        }
         when {
             // API 30+: Use composition with rising effect for "success" feel
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 VibrationEffect.Composition.PRIMITIVE_QUICK_RISE in supportedPrimitives &&
                 VibrationEffect.Composition.PRIMITIVE_TICK in supportedPrimitives -> {
-                vibrator?.vibrate(confirmComposition)
+                vibrate(confirmComposition)
             }
             // API 29+: Use EFFECT_TICK
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                vibrator?.vibrate(effectTick)
+                vibrate(effectTick)
             }
             // Fallback
             else -> {
@@ -403,16 +380,19 @@ class HapticFeedbackManager(
      * All patterns are crisp - NO rumble or buzzy vibrations.
      */
     private fun performReject() {
-        if (Build.VERSION.SDK_INT >= 34 && view?.performHapticFeedback(HapticFeedbackConstants.REJECT) == true) return
+        if (Build.VERSION.SDK_INT >= 34 && view != null) {
+            view.performHapticFeedback(HapticFeedbackConstants.REJECT)
+            return
+        }
         when {
             // API 30+: Use double CLICK for crisp "error" feel
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_CLICK) -> {
-                vibrator?.vibrate(rejectComposition)
+                vibrate(rejectComposition)
             }
             // API 29+: Double click for emphasis
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                vibrator?.vibrate(effectDoubleClick)
+                vibrate(effectDoubleClick)
             }
             // Fallback to Compose haptics (no waveforms!)
             else -> {
@@ -431,11 +411,11 @@ class HapticFeedbackManager(
             // API 30+: Use composition for precise double-tap
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_CLICK) -> {
-                vibrator?.vibrate(emphasisComposition)
+                vibrate(emphasisComposition)
             }
             // API 29+: Use predefined EFFECT_DOUBLE_CLICK
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                vibrator?.vibrate(effectDoubleClick)
+                vibrate(effectDoubleClick)
             }
             // Fallback to Compose haptics (no waveforms!)
             else -> {
@@ -449,16 +429,19 @@ class HapticFeedbackManager(
      * Uses native GESTURE_START on Android 14+.
      */
     private fun performGestureStart() {
-        if (Build.VERSION.SDK_INT >= 34 && view?.performHapticFeedback(HapticFeedbackConstants.GESTURE_START) == true) return
+        if (Build.VERSION.SDK_INT >= 34 && view != null) {
+            view.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
+            return
+        }
         when {
             // API 30+: Use SLOW_RISE for anticipation feel
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE) -> {
-                vibrator?.vibrate(gestureStartComposition)
+                vibrate(gestureStartComposition)
             }
             // Fallback: Light tick
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                vibrator?.vibrate(effectTick)
+                vibrate(effectTick)
             }
             else -> {
                 hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -471,16 +454,19 @@ class HapticFeedbackManager(
      * Uses native GESTURE_END on Android 14+.
      */
     private fun performGestureEnd() {
-        if (Build.VERSION.SDK_INT >= 34 && view?.performHapticFeedback(HapticFeedbackConstants.GESTURE_END) == true) return
+        if (Build.VERSION.SDK_INT >= 34 && view != null) {
+            view.performHapticFeedback(HapticFeedbackConstants.GESTURE_END)
+            return
+        }
         when {
             // API 30+: Use QUICK_FALL for completion feel
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL) -> {
-                vibrator?.vibrate(gestureEndComposition)
+                vibrate(gestureEndComposition)
             }
             // Fallback: Click effect
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                vibrator?.vibrate(effectClick)
+                vibrate(effectClick)
             }
             else -> {
                 hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -499,11 +485,11 @@ class HapticFeedbackManager(
             // API 30+: Use TICK at firm intensity for crisp scroll detents
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_TICK) -> {
-                vibrator?.vibrate(segmentTickComposition)
+                vibrate(segmentTickComposition)
             }
             // API 29+: Use EFFECT_TICK
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                vibrator?.vibrate(effectTick)
+                vibrate(effectTick)
             }
             // Fallback
             else -> {
@@ -517,37 +503,8 @@ class HapticFeedbackManager(
      * Uses native keyboard constants for system-consistent typing feel.
      */
     private fun performKeyboardTap() {
-        when {
-            // API 34+: Use KEYBOARD_PRESS via View with fallback
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && view != null -> {
-                @Suppress("DEPRECATION")
-                val success = view.performHapticFeedback(
-                    HapticFeedbackConstants.KEYBOARD_PRESS,
-                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
-                )
-                // Fallback to Vibrator API if View haptic fails
-                if (!success && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                    supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_TICK)) {
-                    vibrator?.vibrate(keyboardTapComposition)
-                }
-            }
-            // API 27+: Use KEYBOARD_TAP via View
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && view != null -> {
-                @Suppress("DEPRECATION")
-                view.performHapticFeedback(
-                    HapticFeedbackConstants.KEYBOARD_TAP,
-                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
-                )
-            }
-            // Fallback to light tick
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_TICK) -> {
-                vibrator?.vibrate(keyboardTapComposition)
-            }
-            else -> {
-                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
-        }
+        if (view != null) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        else performSegmentTick()
     }
 
     /**
@@ -557,13 +514,14 @@ class HapticFeedbackManager(
     private fun performToggle(checked: Boolean) {
         if (Build.VERSION.SDK_INT >= 34 && view != null) {
             val effect = if (checked) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF
-            if (view.performHapticFeedback(effect)) return
+            view.performHapticFeedback(effect)
+            return
         }
         when {
             !checked -> performSegmentTick()
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 VibrationEffect.Composition.PRIMITIVE_CLICK in supportedPrimitives &&
-                VibrationEffect.Composition.PRIMITIVE_TICK in supportedPrimitives -> vibrator?.vibrate(toggleComposition)
+                VibrationEffect.Composition.PRIMITIVE_TICK in supportedPrimitives -> vibrate(toggleComposition)
             else -> performClick()
         }
     }
@@ -578,16 +536,16 @@ class HapticFeedbackManager(
             // API 31+: Use LOW_TICK at very low intensity - barely perceptible
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_LOW_TICK) -> {
-                vibrator?.vibrate(thinkingTickLowComposition)
+                vibrate(thinkingTickLowComposition)
             }
             // API 30+: Use TICK at very low intensity
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_TICK) -> {
-                vibrator?.vibrate(thinkingTickComposition)
+                vibrate(thinkingTickComposition)
             }
             // API 29+: Use EFFECT_TICK (lightest predefined)
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                vibrator?.vibrate(effectTick)
+                vibrate(effectTick)
             }
             // Fallback: Use Compose haptics (TextHandleMove is very light)
             else -> {
@@ -606,11 +564,11 @@ class HapticFeedbackManager(
             // API 30+: Use TICK at moderate intensity - crisp and noticeable
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_TICK) -> {
-                vibrator?.vibrate(contentTickComposition)
+                vibrate(contentTickComposition)
             }
             // API 29+: Use EFFECT_TICK
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                vibrator?.vibrate(effectTick)
+                vibrate(effectTick)
             }
             // Fallback
             else -> {
@@ -629,16 +587,16 @@ class HapticFeedbackManager(
             // API 30+: Use QUICK_RISE for a subtle "building up" feel
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE) -> {
-                vibrator?.vibrate(morphTransitionComposition)
+                vibrate(morphTransitionComposition)
             }
             // API 30+ fallback: Use TICK at low intensity
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_TICK) -> {
-                vibrator?.vibrate(morphTransitionTickComposition)
+                vibrate(morphTransitionTickComposition)
             }
             // API 29+: Use EFFECT_TICK
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                vibrator?.vibrate(effectTick)
+                vibrate(effectTick)
             }
             // Fallback
             else -> {

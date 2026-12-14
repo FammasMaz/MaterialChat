@@ -144,7 +144,7 @@ fun SwipeToDeleteBox(
             haptics.perform(HapticPattern.SWIPE_THRESHOLD, gestureHapticsEnabled)
             hasTriggeredDeleteHaptic = true
         } else if (leftProgress > 0.55f && !hasTriggeredRevealHaptic) {
-            haptics.perform(HapticPattern.SEGMENT_TICK, hapticsEnabled)
+            haptics.perform(HapticPattern.SEGMENT_TICK, gestureHapticsEnabled)
             hasTriggeredRevealHaptic = true
         } else if (rightProgress >= 1f && !hasTriggeredEditHaptic) {
             // Edit threshold crossed: same tick as the reveal so the gesture family feels consistent.

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.materialchat.data.local.preferences.AppPreferences
+import com.materialchat.domain.model.AiModel
 import com.materialchat.domain.model.Conversation
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
@@ -84,6 +85,21 @@ class ChatViewModelStreamingCoherenceTest {
     fun tearDown() {
         store.clear()
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `a picker left open when streaming starts cannot change the active model`() = runTest {
+        every { regenerate(any(), any(), any(), any(), any()) } returns openStream
+        val (viewModel, events) = createViewModel()
+        viewModel.regenerateResponse()
+        runCurrent()
+        assertTrue(state(viewModel).isStreaming)
+        viewModel.changeModel(AiModel("other", providerId = "provider"))
+        runCurrent()
+        assertEquals(conversation.modelName, state(viewModel).modelName)
+        assertTrue(events.none { it is ChatEvent.ModelChanged })
+        viewModel.cancelStreaming()
+        runCurrent()
     }
 
     @Test

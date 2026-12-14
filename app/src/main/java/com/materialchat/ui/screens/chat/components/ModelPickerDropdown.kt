@@ -81,7 +81,7 @@ fun ModelPickerDropdown(
     modifier: Modifier = Modifier
 ) {
     val haptics = rememberHapticFeedback()
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember(isStreaming) { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 

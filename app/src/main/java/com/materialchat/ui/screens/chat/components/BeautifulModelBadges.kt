@@ -93,9 +93,9 @@ fun BeautifulModelBadges(
     modifier: Modifier = Modifier
 ) {
     val haptics = rememberHapticFeedback()
-    var providerExpanded by remember { mutableStateOf(false) }
+    var providerExpanded by remember(isStreaming) { mutableStateOf(false) }
     var providerTextExpanded by remember { mutableStateOf(true) } // Show full text by default
-    var modelPickerExpanded by remember { mutableStateOf(false) }
+    var modelPickerExpanded by remember(isStreaming) { mutableStateOf(false) }
     var modelTextExpanded by remember { mutableStateOf(true) }
 
     // Track selected provider filter - null means show all

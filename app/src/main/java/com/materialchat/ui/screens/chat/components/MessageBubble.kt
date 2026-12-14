@@ -103,6 +103,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.rememberUpdatedState
+import com.materialchat.ui.theme.LocalGestureHapticsEnabled
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.layout.ContentScale
@@ -210,6 +212,7 @@ fun MessageBubble(
     var showUserContextMenu by remember { mutableStateOf(false) }
 
     val haptics = rememberHapticFeedback()
+    val swipeHaptics by rememberUpdatedState(hapticsEnabled && LocalGestureHapticsEnabled.current)
     val palette = rememberChatSurfacePalette()
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
@@ -357,7 +360,7 @@ fun MessageBubble(
 
                                             if (newOffset >= swipeThreshold && !hasTriggeredSwipeHaptic) {
                                                 hasTriggeredSwipeHaptic = true
-                                                haptics.perform(HapticPattern.SWIPE_THRESHOLD, hapticsEnabled)
+                                                haptics.perform(HapticPattern.SWIPE_THRESHOLD, swipeHaptics)
                                             } else if (newOffset < swipeThreshold) {
                                                 hasTriggeredSwipeHaptic = false
                                             }

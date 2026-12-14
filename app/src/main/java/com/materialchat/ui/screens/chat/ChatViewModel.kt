@@ -1125,6 +1125,7 @@ class ChatViewModel @Inject constructor(
      * Changes the model for this conversation.
      */
     fun changeModel(model: AiModel) {
+        if ((_uiState.value as? ChatUiState.Success)?.isStreaming != false) return
         viewModelScope.launch {
             try {
                 getConversationsUseCase.updateConversationProviderAndModel(
