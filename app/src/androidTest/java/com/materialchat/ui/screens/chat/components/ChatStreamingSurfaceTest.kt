@@ -12,24 +12,48 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.materialchat.R
+import com.materialchat.data.local.preferences.AppPreferences
+import com.materialchat.domain.model.AiModel
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
+import com.materialchat.ui.components.ExpressiveSwitch
 import com.materialchat.ui.screens.chat.MessageUiItem
+import com.materialchat.ui.theme.LocalControlShapeStyle
+import com.materialchat.ui.theme.MaterialChatTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -182,8 +206,130 @@ class ChatStreamingSurfaceTest {
         compose.mainClock.autoAdvance = true
     }
 
-    private fun saveEvidence(name: String) {
-        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+    @Test
+    fun composerOnlySendsReadyTextAndStopsOnce() {
+        var draft by mutableStateOf("")
+        var streaming by mutableStateOf(false)
+        val actions = mutableListOf<String>()
+        compose.setContent {
+            MaterialChatTheme(hapticsEnabled = false) {
+                assertEquals(AppPreferences.ControlShapeStyle.EXPRESSIVE, LocalControlShapeStyle.current)
+                Surface(Modifier.fillMaxSize()) {
+                    Box(contentAlignment = Alignment.Center) {
+                        MessageInput(
+                            inputText = draft,
+                            isStreaming = streaming,
+                            canSend = draft.isNotBlank() && !streaming,
+                            onInputChange = { draft = it },
+                            onSend = {
+                                actions += "send:$draft"
+                                draft = ""
+                                streaming = true
+                            },
+                            onCancel = {
+                                actions += "stop"
+                                streaming = false
+                            },
+                            hapticsEnabled = false
+                        )
+                    }
+                }
+            }
+        }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        fun button(id: Int) = compose.onNodeWithContentDescription(context.getString(id))
+        val idle = button(R.string.chat_send_message_disabled)
+        val send = button(R.string.chat_send_message)
+        val stop = button(R.string.chat_stop_generating)
+        idle.assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
+        compose.runOnIdle { assertTrue(actions.isEmpty()) }
+        saveEvidence("composer-idle")
+
+        compose.onNode(hasSetTextAction()).performTextInput("Test message")
+        send.assertIsDisplayed().assertIsEnabled()
+        stop.assertDoesNotExist()
+        saveEvidence("composer-ready")
+        send.performTouchInput { click() }
+
+        stop.assertIsDisplayed().assertIsEnabled()
+        send.assertDoesNotExist()
+        compose.onNodeWithContentDescription("Image actions").assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(listOf("send:Test message"), actions) }
+        saveEvidence("composer-streaming")
+        stop.performTouchInput { click() }
+
+        idle.assertIsDisplayed().assertIsNotEnabled()
+        stop.assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).assertIsEnabled()
+        compose.runOnIdle { assertEquals(listOf("send:Test message", "stop"), actions) }
+        saveEvidence("composer-stopped")
+    }
+
+    @Test
+    fun interactionSwitchTogglesOnAndOff() {
+        var checked by mutableStateOf(false)
+        compose.setContent {
+            MaterialChatTheme(hapticsEnabled = false) {
+                Surface(Modifier.fillMaxSize()) {
+                    Box(contentAlignment = Alignment.Center) {
+                        ExpressiveSwitch(
+                            checked = checked,
+                            onCheckedChange = { checked = it },
+                            modifier = Modifier.testTag("interaction-switch")
+                        )
+                    }
+                }
+            }
+        }
+        val toggle = compose.onNodeWithTag("interaction-switch")
+        toggle.assertIsDisplayed().assertIsOff().performTouchInput { click() }
+        toggle.assertIsOn()
+        saveEvidence("interaction-switch-on")
+        toggle.performTouchInput { click() }
+        toggle.assertIsOff()
+        saveEvidence("interaction-switch-off")
+    }
+
+    @Test
+    fun fusionPickerScrollsPastLongModelListToJudgeAndStart() {
+        val models = (1..30).map { AiModel(id = "Model $it", providerId = "test") }
+        var judge by mutableStateOf<String?>(null)
+        var starts = 0
+        compose.setContent {
+            MaterialChatTheme(hapticsEnabled = false) {
+                FusionModelSelector(
+                    isVisible = true,
+                    models = models,
+                    isLoading = false,
+                    selectedModelIds = setOf(models[0].id, models[1].id),
+                    judgeModelId = judge,
+                    onModelToggle = {},
+                    onJudgeModelSelect = { judge = it.id },
+                    onStartFusion = { starts++ },
+                    onDismiss = {}
+                )
+            }
+        }
+        // Expand the modal first: scrolling the list alone can leave its bottom off screen.
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performTouchInput { swipeUp() }
+        list.performScrollToKey("start")
+        val start = compose.onNodeWithText("Start fusion")
+        start.assertIsDisplayed().assertIsNotEnabled()
+        val lastJudge = compose.onNodeWithText(models.last().name)
+        lastJudge.assertIsDisplayed().performTouchInput { click() }
+        lastJudge.assertIsSelected()
+        start.assertIsEnabled()
+        saveEvidence("fusion-judge-and-start", list)
+        start.performTouchInput { click() }
+        compose.runOnIdle {
+            assertEquals(models.last().id, judge)
+            assertEquals(1, starts)
+        }
+    }
+
+    private fun saveEvidence(name: String, node: SemanticsNodeInteraction = compose.onRoot()) {
+        val bitmap = node.captureToImage().asAndroidBitmap()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         val directory = if (output != null) File(output, "chat-streaming-surface")
