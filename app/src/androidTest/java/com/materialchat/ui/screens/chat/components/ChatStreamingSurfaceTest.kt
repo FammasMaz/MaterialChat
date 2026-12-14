@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,8 +32,11 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -263,6 +267,56 @@ class ChatStreamingSurfaceTest {
         compose.onNode(hasSetTextAction()).assertIsEnabled()
         compose.runOnIdle { assertEquals(listOf("send:Test message", "stop"), actions) }
         saveEvidence("composer-stopped")
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun beautifulTopBarSwitchesModelsByTouchUnlessStreaming() {
+        val models = listOf("openai/gpt-4.1", "openai/gpt-5").map { AiModel(id = it, providerId = "test") }
+        var current by mutableStateOf(models.first())
+        var streaming by mutableStateOf(false)
+        val selections = mutableListOf<String>()
+        compose.setContent {
+            MaterialChatTheme(hapticsEnabled = false) {
+                ChatTopBar(
+                    title = "Weekend plans",
+                    modelName = current.id,
+                    providerName = "Test",
+                    isStreaming = streaming,
+                    availableModels = models,
+                    isLoadingModels = false,
+                    beautifulModelNamesEnabled = true,
+                    onNavigateBack = {},
+                    onExportClick = {},
+                    onModelSelected = {
+                        selections += it.id
+                        current = it
+                    },
+                    onLoadModels = {}
+                )
+            }
+        }
+        compose.onNodeWithText("OpenAI").assertIsDisplayed().assertIsEnabled()
+        val initial = compose.onNodeWithText("GPT 4.1").assertIsDisplayed().assertIsEnabled()
+        saveEvidence("top-bar-beautiful-models")
+        initial.performTouchInput { click() }
+        compose.onNode(hasText("GPT 5") and hasAnyAncestor(isPopup()))
+            .assertIsDisplayed().performTouchInput { click() }
+
+        // The closing menu briefly contains the same label as the updated badge.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(isPopup()).fetchSemanticsNodes().isEmpty()
+        }
+        val selected = compose.onNodeWithText("GPT 5").assertIsDisplayed().assertIsEnabled()
+        compose.runOnIdle {
+            assertEquals(listOf(models.last().id), selections)
+            streaming = true
+        }
+        compose.onNodeWithText("OpenAI").assertIsNotEnabled()
+        selected.assertIsNotEnabled().performTouchInput { click() }
+        compose.onNode(isPopup()).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf(models.last().id), selections) }
+        saveEvidence("top-bar-streaming")
     }
 
     @Test
