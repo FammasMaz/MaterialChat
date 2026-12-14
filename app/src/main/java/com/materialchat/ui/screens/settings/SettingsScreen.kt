@@ -37,7 +37,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Add
@@ -160,6 +159,8 @@ import androidx.compose.ui.graphics.Shape
 import com.materialchat.ui.theme.CustomShapes
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.MessageBubbleShapes
+import com.materialchat.ui.theme.ExpressiveShapeToken
+import com.materialchat.ui.theme.expressiveControlShape
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.theme.ExpressiveSizes
 import com.materialchat.ui.theme.MaterialChatThemePalettes
@@ -1965,8 +1966,8 @@ private fun ControlShapeStyleSelector(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                ShapePreviewDot(style = style, selected = selected)
-                                ShapePreviewDot(style = style, selected = false)
+                                ShapePreviewDot(style, ExpressiveShapeToken.Cookie, selected)
+                                ShapePreviewDot(style, ExpressiveShapeToken.Flower, false)
                             }
                             Text(
                                 text = style.prettyName(),
@@ -1985,17 +1986,13 @@ private fun ControlShapeStyleSelector(
 @Composable
 private fun ShapePreviewDot(
     style: AppPreferences.ControlShapeStyle,
+    token: ExpressiveShapeToken,
     selected: Boolean
 ) {
-    val radius = when (style) {
-        AppPreferences.ControlShapeStyle.CLASSIC -> 24.dp
-        AppPreferences.ControlShapeStyle.BALANCED -> if (selected) 16.dp else 20.dp
-        AppPreferences.ControlShapeStyle.EXPRESSIVE -> if (selected) 8.dp else 14.dp
-    }
     Box(
         modifier = Modifier
-            .size(28.dp)
-            .clip(RoundedCornerShape(radius))
+            .size(40.dp)
+            .clip(expressiveControlShape(token, pressed = false, style = style))
             .background(
                 if (selected) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.secondaryContainer

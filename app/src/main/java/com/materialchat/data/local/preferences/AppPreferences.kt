@@ -177,7 +177,7 @@ class AppPreferences(private val context: Context) {
         val DEFAULT_THEME_MODE = ThemeMode.SYSTEM
         val DEFAULT_THEME_PALETTE = ThemePalette.VIOLET
         val DEFAULT_CHAT_BUBBLE_STYLE = ChatBubbleStyle.EXPRESSIVE
-        val DEFAULT_CONTROL_SHAPE_STYLE = ControlShapeStyle.BALANCED
+        val DEFAULT_CONTROL_SHAPE_STYLE = ControlShapeStyle.EXPRESSIVE
         val DEFAULT_COMPONENT_BUTTON_SHAPE = ComponentButtonShape.SYSTEM
         const val DEFAULT_DYNAMIC_COLOR_ENABLED = true
         const val DEFAULT_PITCH_BLACK_DARK = false
