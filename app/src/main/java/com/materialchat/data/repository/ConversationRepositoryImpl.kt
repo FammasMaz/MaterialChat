@@ -472,10 +472,8 @@ class ConversationRepositoryImpl @Inject constructor(
         conversationId: String,
         query: String
     ): List<MessageMatch> {
-        return messageDao.getNonSystemMessagesForConversation(conversationId)
+        return messageDao.searchNonSystemMessagesForConversation(conversationId, query, limit = 3)
             .toMessageDomainList()
-            .filter { it.content.contains(query, ignoreCase = true) }
-            .take(3)
             .map { message ->
                 MessageMatch(
                     message = message,

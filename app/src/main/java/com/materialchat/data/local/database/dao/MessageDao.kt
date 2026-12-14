@@ -285,10 +285,12 @@ interface MessageDao {
      * @param limit Maximum number of results to return
      */
     @Query("""
-        SELECT * FROM messages 
-        WHERE content LIKE '%' || :query || '%' COLLATE NOCASE
-        AND role != 'SYSTEM'
-        ORDER BY created_at DESC
+        SELECT m.* FROM messages m
+        INNER JOIN conversations c ON c.id = m.conversation_id
+        WHERE m.content LIKE '%' || :query || '%' COLLATE NOCASE
+        AND m.role != 'SYSTEM'
+        AND c.is_ephemeral = 0
+        ORDER BY m.created_at DESC
         LIMIT :limit
     """)
     suspend fun searchMessageContent(query: String, limit: Int = 50): List<MessageEntity>
@@ -308,6 +310,24 @@ interface MessageDao {
         LIMIT :limit
     """)
     suspend fun getNonSystemMessagesForConversation(conversationId: String, limit: Int = 20): List<MessageEntity>
+
+    /**
+     * Non-system messages in [conversationId] whose content contains [query], oldest first.
+     * The match runs in SQL before the limit so a hit past the first N messages is not missed.
+     */
+    @Query("""
+        SELECT * FROM messages
+        WHERE conversation_id = :conversationId
+        AND role != 'SYSTEM'
+        AND content LIKE '%' || :query || '%' COLLATE NOCASE
+        ORDER BY created_at ASC
+        LIMIT :limit
+    """)
+    suspend fun searchNonSystemMessagesForConversation(
+        conversationId: String,
+        query: String,
+        limit: Int = 3
+    ): List<MessageEntity>
 
     // ========== Insights Aggregate Queries ==========
 
