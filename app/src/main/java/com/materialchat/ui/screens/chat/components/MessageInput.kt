@@ -366,7 +366,8 @@ fun MessageInput(
                     ),
                     keyboardActions = KeyboardActions(
                         onSend = {
-                            if (canSend) {
+                            if (canSend && !isStreaming) {
+                                haptics.perform(HapticPattern.CONFIRM, hapticsEnabled)
                                 onSend()
                             }
                         }
@@ -404,11 +405,11 @@ fun MessageInput(
                 isStreaming = isStreaming,
                 canSend = canSend,
                 onSend = {
-                    haptics.perform(HapticPattern.CLICK, hapticsEnabled)
+                    haptics.perform(HapticPattern.CONFIRM, hapticsEnabled)
                     onSend()
                 },
                 onCancel = {
-                    haptics.perform(HapticPattern.CONFIRM, hapticsEnabled)
+                    haptics.perform(HapticPattern.GESTURE_END, hapticsEnabled)
                     onCancel()
                 }
             )

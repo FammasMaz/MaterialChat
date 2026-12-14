@@ -21,7 +21,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -92,13 +93,13 @@ fun FusionModelSelector(
     onStartFusion: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    // Called unconditionally (before the visibility gate) so its state survives hide/show.
-    val haptics = rememberHapticFeedback()
-
     if (isVisible) {
+        val haptics = rememberHapticFeedback()
         val sheetState = rememberModalBottomSheetState()
+        val choices = androidx.compose.runtime.remember(models) { models.distinctBy { it.id } }
         val selectedCount = selectedModelIds.size
-        val canStart = selectedCount >= 2 && judgeModelId != null
+        val canStart = selectedCount in 2..MaxFusionModels && choices.any { it.id == judgeModelId } &&
+            selectedModelIds.all { id -> choices.any { it.id == id } }
 
         ModalBottomSheet(
             onDismissRequest = onDismiss,
@@ -156,7 +157,7 @@ fun FusionModelSelector(
                         )
                     }
 
-                    else -> items(models, key = { "model-${it.id}" }) { model ->
+                    else -> items(choices, key = { "model-${it.id}" }) { model ->
                         val isSelected = selectedModelIds.contains(model.id)
                         val canSelect = isSelected || selectedCount < MaxFusionModels
 
@@ -195,7 +196,7 @@ fun FusionModelSelector(
                         )
                     }
 
-                    items(models, key = { "judge-${it.id}" }) { model ->
+                    items(choices, key = { "judge-${it.id}" }) { model ->
                         val isJudge = model.id == judgeModelId
 
                         JudgeRow(
@@ -229,6 +230,7 @@ fun FusionModelSelector(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LoadingRow(text: String) {
     Row(
@@ -239,9 +241,8 @@ private fun LoadingRow(text: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(20.dp),
-            strokeWidth = 2.dp,
+        LoadingIndicator(
+            modifier = Modifier.size(32.dp),
             color = MaterialTheme.colorScheme.primary
         )
         Text(
@@ -284,6 +285,7 @@ private fun ModelToggleRow(
                 checkmarkColor = MaterialTheme.colorScheme.onTertiary
             )
         )
+        Spacer(modifier = Modifier.width(12.dp))
 
         Text(
             text = name,

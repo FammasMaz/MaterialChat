@@ -1,5 +1,7 @@
 package com.materialchat.ui.navigation
 
+import com.materialchat.ui.theme.LocalChatHapticsEnabled
+import com.materialchat.ui.theme.LocalHapticsEnabled
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -177,7 +179,8 @@ fun MaterialChatNavHost(
                 ?: return@composable
 
             CompositionLocalProvider(
-                LocalAnimatedVisibilityScope provides this@composable
+                LocalAnimatedVisibilityScope provides this@composable,
+                LocalHapticsEnabled provides LocalChatHapticsEnabled.current
             ) {
                 ChatScreen(
                     onNavigateBack = { navController.popBackStack() },

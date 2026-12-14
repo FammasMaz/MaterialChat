@@ -34,7 +34,10 @@ import androidx.compose.material3.DropdownMenuItem
 
 import com.materialchat.ui.theme.CustomShapes
 import com.materialchat.ui.theme.ExpressiveMotion
-import com.materialchat.ui.theme.ExpressiveSizes
+import com.materialchat.ui.components.HapticPattern
+import com.materialchat.ui.components.rememberHapticFeedback
+import com.materialchat.ui.theme.ExpressiveShapes
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.materialchat.ui.theme.readableMutedOn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -89,6 +92,7 @@ fun BeautifulModelBadges(
     onLoadModels: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = rememberHapticFeedback()
     var providerExpanded by remember { mutableStateOf(false) }
     var providerTextExpanded by remember { mutableStateOf(true) } // Show full text by default
     var modelPickerExpanded by remember { mutableStateOf(false) }
@@ -162,10 +166,12 @@ fun BeautifulModelBadges(
             isLoadingModels = isLoadingModels,
             enabled = !isStreaming,
             onDropdownToggle = { expanded ->
+                if (expanded) haptics.perform(HapticPattern.CLICK)
                 providerExpanded = expanded
             },
             onTextToggle = { providerTextExpanded = !providerTextExpanded },
             onProviderSelected = { provider ->
+                haptics.perform(HapticPattern.SEGMENT_TICK)
                 selectedProviderFilter = provider
                 providerExpanded = false
 
@@ -181,6 +187,7 @@ fun BeautifulModelBadges(
                 }
             },
             onClearFilter = {
+                haptics.perform(HapticPattern.SEGMENT_TICK)
                 selectedProviderFilter = null
                 providerExpanded = false
             },
@@ -201,10 +208,14 @@ fun BeautifulModelBadges(
             isStreaming = isStreaming,
             hasFilter = selectedProviderFilter != null,
             onPickerToggle = { expanded ->
+                if (expanded) haptics.perform(HapticPattern.CLICK)
                 modelPickerExpanded = expanded
             },
             onTextToggle = { modelTextExpanded = !modelTextExpanded },
-            onModelSelected = onModelSelected,
+            onModelSelected = { model ->
+                haptics.perform(HapticPattern.CONFIRM)
+                onModelSelected(model)
+            },
             onLoadModels = onLoadModels
         )
     }
@@ -374,9 +385,9 @@ private fun ProviderFilterBadge(
         // M3 Expressive: 48dp minimum touch target
         Box(
             modifier = Modifier
+                .minimumInteractiveComponentSize()
                 .scale(scale)
-                // Compact control class (ExpressiveSizes.Compact, 32dp) in a 40dp-wide capsule.
-                .defaultMinSize(minWidth = ExpressiveSizes.Control, minHeight = ExpressiveSizes.Compact)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
                 .clip(CustomShapes.Pill)
                 .background(containerColor)
                 .alpha(if (enabled) 1f else 0.6f)
@@ -526,7 +537,7 @@ private fun ProviderFilterBadge(
 
                         val textColor by animateColorAsState(
                             targetValue = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
+                                MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             },
@@ -557,7 +568,7 @@ private fun ProviderFilterBadge(
                                             imageVector = Icons.Filled.Check,
                                             contentDescription = "Selected",
                                             modifier = Modifier.size(18.dp),
-                                            tint = MaterialTheme.colorScheme.primary
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                     }
                                 }
@@ -567,8 +578,8 @@ private fun ProviderFilterBadge(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .then(
                                     if (isSelected) {
-                                        Modifier.background(
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                                        Modifier.clip(ExpressiveShapes.MenuSelection).background(
+                                            MaterialTheme.colorScheme.primaryContainer
                                         )
                                     } else {
                                         Modifier
@@ -673,9 +684,9 @@ private fun ModelPickerBadge(
         // M3 Expressive: 48dp minimum touch target
         Box(
             modifier = Modifier
+                .minimumInteractiveComponentSize()
                 .scale(scale)
-                // Compact control class (ExpressiveSizes.Compact, 32dp) in a 40dp-wide capsule.
-                .defaultMinSize(minWidth = ExpressiveSizes.Control, minHeight = ExpressiveSizes.Compact)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
                 .clip(CustomShapes.Pill)
                 .background(containerColor)
                 .alpha(if (!isStreaming) 1f else 0.6f)
@@ -817,7 +828,7 @@ private fun ModelPickerBadge(
 
                         val textColor by animateColorAsState(
                             targetValue = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
+                                MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             },
@@ -846,7 +857,7 @@ private fun ModelPickerBadge(
                                             Text(
                                                 text = parsedModel.provider,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = if (isSelected) textColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -859,7 +870,7 @@ private fun ModelPickerBadge(
                                             imageVector = Icons.Filled.Check,
                                             contentDescription = "Selected",
                                             modifier = Modifier.size(18.dp),
-                                            tint = MaterialTheme.colorScheme.primary
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                     }
                                 }
@@ -872,8 +883,8 @@ private fun ModelPickerBadge(
                                 .defaultMinSize(minHeight = 48.dp) // M3: 48dp touch target
                                 .then(
                                     if (isSelected) {
-                                        Modifier.background(
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                                        Modifier.clip(ExpressiveShapes.MenuSelection).background(
+                                            MaterialTheme.colorScheme.primaryContainer
                                         )
                                     } else {
                                         Modifier

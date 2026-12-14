@@ -25,6 +25,8 @@ val LocalChatBubbleStyle = staticCompositionLocalOf { AppPreferences.ChatBubbleS
 val LocalControlShapeStyle = staticCompositionLocalOf { AppPreferences.DEFAULT_CONTROL_SHAPE_STYLE }
 val LocalMainButtonShape = staticCompositionLocalOf { AppPreferences.DEFAULT_COMPONENT_BUTTON_SHAPE }
 val LocalChatButtonShape = staticCompositionLocalOf { AppPreferences.DEFAULT_COMPONENT_BUTTON_SHAPE }
+val LocalHapticsEnabled = staticCompositionLocalOf { true }
+val LocalChatHapticsEnabled = staticCompositionLocalOf { true }
 val LocalNavigationHapticsEnabled = staticCompositionLocalOf { true }
 val LocalGestureHapticsEnabled = staticCompositionLocalOf { true }
 
@@ -145,6 +147,8 @@ fun MaterialChatTheme(
     controlShapeStyle: AppPreferences.ControlShapeStyle = AppPreferences.DEFAULT_CONTROL_SHAPE_STYLE,
     mainButtonShape: AppPreferences.ComponentButtonShape = AppPreferences.DEFAULT_COMPONENT_BUTTON_SHAPE,
     chatButtonShape: AppPreferences.ComponentButtonShape = AppPreferences.DEFAULT_COMPONENT_BUTTON_SHAPE,
+    hapticsEnabled: Boolean = true,
+    chatHapticsEnabled: Boolean = true,
     navigationHapticsEnabled: Boolean = true,
     gestureHapticsEnabled: Boolean = true,
     pitchBlack: Boolean = false,
@@ -195,6 +199,8 @@ fun MaterialChatTheme(
         LocalControlShapeStyle provides controlShapeStyle,
         LocalMainButtonShape provides mainButtonShape,
         LocalChatButtonShape provides chatButtonShape,
+        LocalHapticsEnabled provides hapticsEnabled,
+        LocalChatHapticsEnabled provides (hapticsEnabled && chatHapticsEnabled),
         LocalNavigationHapticsEnabled provides navigationHapticsEnabled,
         LocalGestureHapticsEnabled provides gestureHapticsEnabled,
         LocalNeuralExpressiveEnabled provides neuralExpressive

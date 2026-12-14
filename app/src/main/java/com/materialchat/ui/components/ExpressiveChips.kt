@@ -91,12 +91,13 @@ fun ExpressiveFilterChip(
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
     colors: SelectableChipColors = FilterChipDefaults.filterChipColors(),
-    border: BorderStroke? = FilterChipDefaults.filterChipBorder(enabled, selected)
+    border: BorderStroke? = FilterChipDefaults.filterChipBorder(enabled, selected),
+    hapticPattern: HapticPattern = HapticPattern.CLICK
 ) {
     val haptics = rememberHapticFeedback()
     val interactionSource = remember { MutableInteractionSource() }
-    val clickWithHaptics = remember(haptics, onClick) {
-        { haptics.perform(HapticPattern.CLICK); onClick() }
+    val clickWithHaptics = remember(haptics, onClick, hapticPattern) {
+        { haptics.perform(hapticPattern); onClick() }
     }
     val (scale, shape) = rememberChipPress(interactionSource)
     FilterChip(

@@ -10,6 +10,8 @@ import android.view.View
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import com.materialchat.ui.theme.LocalHapticsEnabled
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -57,6 +59,7 @@ enum class HapticPattern {
 
     /** Toggle switch feedback */
     TOGGLE,
+    TOGGLE_OFF,
 
     /** Ultra-light tick for AI thinking/reasoning chunks - barely perceptible */
     THINKING_TICK,
@@ -88,7 +91,8 @@ enum class HapticPattern {
 class HapticFeedbackManager(
     private val context: Context,
     private val hapticFeedback: HapticFeedback,
-    private val view: View? = null
+    private val view: View? = null,
+    private val feedbackEnabled: () -> Boolean = { true }
 ) {
     private val vibrator: Vibrator? by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -279,7 +283,7 @@ class HapticFeedbackManager(
      * @param enabled Whether haptic feedback is enabled (from user preferences)
      */
     fun perform(pattern: HapticPattern, enabled: Boolean = true) {
-        if (!enabled || !hasVibrator) return
+        if (!enabled || !feedbackEnabled() || view?.isHapticFeedbackEnabled == false || !hasVibrator) return
 
         when (pattern) {
             HapticPattern.CLICK -> performClick()
@@ -292,7 +296,8 @@ class HapticFeedbackManager(
             HapticPattern.GESTURE_END -> performGestureEnd()
             HapticPattern.SEGMENT_TICK -> performSegmentTick()
             HapticPattern.KEYBOARD_TAP -> performKeyboardTap()
-            HapticPattern.TOGGLE -> performToggle()
+            HapticPattern.TOGGLE -> performToggle(true)
+            HapticPattern.TOGGLE_OFF -> performToggle(false)
             HapticPattern.THINKING_TICK -> performThinkingTick()
             HapticPattern.CONTENT_TICK -> performContentTick()
             HapticPattern.MORPH_TRANSITION -> performMorphTransition()
@@ -373,23 +378,12 @@ class HapticFeedbackManager(
      * Uses native CONFIRM constant on Android 14+ for system-consistent feedback.
      */
     private fun performConfirm() {
+        if (Build.VERSION.SDK_INT >= 34 && view?.performHapticFeedback(HapticFeedbackConstants.CONFIRM) == true) return
         when {
-            // API 34+: Native CONFIRM haptic with fallback
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && view != null -> {
-                @Suppress("DEPRECATION")
-                val success = view.performHapticFeedback(
-                    HapticFeedbackConstants.CONFIRM,
-                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
-                )
-                // Fallback to Vibrator API if View haptic fails
-                if (!success && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                    supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE)) {
-                    vibrator?.vibrate(confirmComposition)
-                }
-            }
             // API 30+: Use composition with rising effect for "success" feel
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE) -> {
+                VibrationEffect.Composition.PRIMITIVE_QUICK_RISE in supportedPrimitives &&
+                VibrationEffect.Composition.PRIMITIVE_TICK in supportedPrimitives -> {
                 vibrator?.vibrate(confirmComposition)
             }
             // API 29+: Use EFFECT_TICK
@@ -409,20 +403,8 @@ class HapticFeedbackManager(
      * All patterns are crisp - NO rumble or buzzy vibrations.
      */
     private fun performReject() {
+        if (Build.VERSION.SDK_INT >= 34 && view?.performHapticFeedback(HapticFeedbackConstants.REJECT) == true) return
         when {
-            // API 34+: Native REJECT haptic with fallback
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && view != null -> {
-                @Suppress("DEPRECATION")
-                val success = view.performHapticFeedback(
-                    HapticFeedbackConstants.REJECT,
-                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
-                )
-                // Fallback to Vibrator API if View haptic fails
-                if (!success && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                    supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
-                    vibrator?.vibrate(rejectComposition)
-                }
-            }
             // API 30+: Use double CLICK for crisp "error" feel
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_CLICK) -> {
@@ -467,20 +449,8 @@ class HapticFeedbackManager(
      * Uses native GESTURE_START on Android 14+.
      */
     private fun performGestureStart() {
+        if (Build.VERSION.SDK_INT >= 34 && view?.performHapticFeedback(HapticFeedbackConstants.GESTURE_START) == true) return
         when {
-            // API 34+: Native GESTURE_START with fallback
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && view != null -> {
-                @Suppress("DEPRECATION")
-                val success = view.performHapticFeedback(
-                    HapticFeedbackConstants.GESTURE_START,
-                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
-                )
-                // Fallback to Vibrator API if View haptic fails
-                if (!success && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                    supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE)) {
-                    vibrator?.vibrate(gestureStartComposition)
-                }
-            }
             // API 30+: Use SLOW_RISE for anticipation feel
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE) -> {
@@ -501,20 +471,8 @@ class HapticFeedbackManager(
      * Uses native GESTURE_END on Android 14+.
      */
     private fun performGestureEnd() {
+        if (Build.VERSION.SDK_INT >= 34 && view?.performHapticFeedback(HapticFeedbackConstants.GESTURE_END) == true) return
         when {
-            // API 34+: Native GESTURE_END with fallback
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && view != null -> {
-                @Suppress("DEPRECATION")
-                val success = view.performHapticFeedback(
-                    HapticFeedbackConstants.GESTURE_END,
-                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
-                )
-                // Fallback to Vibrator API if View haptic fails
-                if (!success && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                    supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL)) {
-                    vibrator?.vibrate(gestureEndComposition)
-                }
-            }
             // API 30+: Use QUICK_FALL for completion feel
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL) -> {
@@ -596,34 +554,17 @@ class HapticFeedbackManager(
      * Toggle switch feedback.
      * Provides distinct on/off feel using composition.
      */
-    private fun performToggle() {
+    private fun performToggle(checked: Boolean) {
+        if (Build.VERSION.SDK_INT >= 34 && view != null) {
+            val effect = if (checked) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF
+            if (view.performHapticFeedback(effect)) return
+        }
         when {
-            // API 34+: Use CONFIRM via View (simulates toggle state change) with fallback
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && view != null -> {
-                @Suppress("DEPRECATION")
-                val success = view.performHapticFeedback(
-                    HapticFeedbackConstants.CONFIRM,
-                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
-                )
-                // Fallback to Vibrator API if View haptic fails
-                if (!success && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                    supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
-                    vibrator?.vibrate(toggleComposition)
-                }
-            }
-            // API 30+: Use composition for snappy toggle feel
+            !checked -> performSegmentTick()
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                supportedPrimitives.contains(VibrationEffect.Composition.PRIMITIVE_CLICK) -> {
-                vibrator?.vibrate(toggleComposition)
-            }
-            // API 29+: Simple click
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                vibrator?.vibrate(effectClick)
-            }
-            // Fallback
-            else -> {
-                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
+                VibrationEffect.Composition.PRIMITIVE_CLICK in supportedPrimitives &&
+                VibrationEffect.Composition.PRIMITIVE_TICK in supportedPrimitives -> vibrator?.vibrate(toggleComposition)
+            else -> performClick()
         }
     }
 
@@ -735,7 +676,8 @@ fun rememberHapticFeedback(): HapticFeedbackManager {
     val hapticFeedback = LocalHapticFeedback.current
     val view = LocalView.current
 
+    val enabled = rememberUpdatedState(LocalHapticsEnabled.current)
     return remember(context, hapticFeedback, view) {
-        HapticFeedbackManager(context, hapticFeedback, view)
+        HapticFeedbackManager(context, hapticFeedback, view) { enabled.value }
     }
 }

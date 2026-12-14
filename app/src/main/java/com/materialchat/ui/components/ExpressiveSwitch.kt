@@ -57,7 +57,7 @@ fun ExpressiveSwitch(
     Switch(
         checked = checked,
         onCheckedChange = { newValue ->
-            haptics.perform(HapticPattern.TOGGLE)
+            haptics.perform(if (newValue) HapticPattern.TOGGLE else HapticPattern.TOGGLE_OFF)
             onCheckedChange(newValue)
         },
         modifier = modifier,
@@ -92,8 +92,8 @@ fun ExpressiveSwitch(
             checkedTrackColor = MaterialTheme.colorScheme.primary,
             checkedIconColor = MaterialTheme.colorScheme.primary,
             uncheckedThumbColor = MaterialTheme.colorScheme.onSurface,
-            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-            uncheckedIconColor = MaterialTheme.colorScheme.surfaceVariant
+            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            uncheckedIconColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
     )
 }

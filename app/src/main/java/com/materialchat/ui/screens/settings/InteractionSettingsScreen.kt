@@ -39,7 +39,7 @@ import com.materialchat.ui.components.ExpressiveFilledIconButton
 import com.materialchat.ui.components.ExpressiveSwitch
 import com.materialchat.ui.components.ExpressiveTopBarTitle
 import com.materialchat.ui.components.HapticPattern
-import com.materialchat.ui.components.rememberHapticFeedback
+import com.materialchat.ui.theme.LocalHapticsEnabled
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.components.ExpressiveFilterChip
 
@@ -192,13 +192,17 @@ private fun HapticToggleRow(
  */
 @Composable
 private fun HapticPatternDemoRow() {
-    val haptics = rememberHapticFeedback()
     val demos = listOf(
         "Click" to HapticPattern.CLICK,
         "Confirm" to HapticPattern.CONFIRM,
         "Reject" to HapticPattern.REJECT,
         "Emphasis" to HapticPattern.EMPHASIS,
-        "Toggle" to HapticPattern.TOGGLE
+        "Switch on" to HapticPattern.TOGGLE,
+        "Switch off" to HapticPattern.TOGGLE_OFF,
+        "Shape change" to HapticPattern.MORPH_TRANSITION,
+        "Scroll" to HapticPattern.SEGMENT_TICK,
+        "Thinking" to HapticPattern.THINKING_TICK,
+        "Word" to HapticPattern.CONTENT_TICK
     )
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -207,7 +211,9 @@ private fun HapticPatternDemoRow() {
         demos.forEach { (label, pattern) ->
             ExpressiveFilterChip(
                 selected = false,
-                onClick = { haptics.perform(pattern) },
+                onClick = {},
+                enabled = LocalHapticsEnabled.current,
+                hapticPattern = pattern,
                 label = { Text(label) },
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -226,7 +232,6 @@ private fun ShapeSelector(
     onShapeSelected: (AppPreferences.ComponentButtonShape) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val haptics = rememberHapticFeedback()
         Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -235,10 +240,8 @@ private fun ShapeSelector(
             AppPreferences.ComponentButtonShape.entries.forEach { shape ->
                 ExpressiveFilterChip(
                     selected = selectedShape == shape,
-                    onClick = {
-                        haptics.perform(HapticPattern.SEGMENT_TICK)
-                        onShapeSelected(shape)
-                    },
+                    onClick = { onShapeSelected(shape) },
+                    hapticPattern = HapticPattern.SEGMENT_TICK,
                     label = { Text(shape.prettyName()) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,

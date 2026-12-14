@@ -270,6 +270,7 @@ fun AssistantOverlay(
         else legacyObstructionPx
 
     // The session has its own composition; propagate the same saved appearance as the activity.
+    val hapticsEnabled by viewModel.appPreferences.hapticsEnabled.collectAsStateWithLifecycle(initialValue = false)
     val themeMode by viewModel.appPreferences.themeMode.collectAsStateWithLifecycle(
         initialValue = AppPreferences.ThemeMode.SYSTEM
     )
@@ -354,6 +355,7 @@ fun AssistantOverlay(
     }
 
     MaterialChatTheme(
+        hapticsEnabled = hapticsEnabled,
         themeMode = themeMode,
         dynamicColor = dynamicColorEnabled && isDynamicColorSupported(),
         themePalette = themePalette,
@@ -617,8 +619,10 @@ internal fun AssistantOverlayContent(
         onInterrupt()
         keyboardMode = true
     }
+    val actionHaptics = rememberHapticFeedback()
     val submitTyped: () -> Unit = {
         if (hasText) {
+            actionHaptics.perform(HapticPattern.CONFIRM)
             onInterrupt()
             attachReveal = attachReveal.questionSent()
             onSendClick()
@@ -1070,7 +1074,10 @@ internal fun AssistantOverlayContent(
                             label = "attachAffordanceContent"
                         )
                         IconButton(
-                            onClick = { attachReveal = attachReveal.toggled() },
+                            onClick = {
+                                actionHaptics.perform(HapticPattern.MORPH_TRANSITION)
+                                attachReveal = attachReveal.toggled()
+                            },
                             shapes = IconButtonShapes(
                                 shape = RoundedCornerShape(affordanceCorner),
                                 pressedShape = AssistantShapes.ConnectedPressed
@@ -1172,7 +1179,7 @@ internal fun AssistantOverlayContent(
                             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
                         }
                         capturing -> FilledIconButton(
-                            onClick = onStopVoice,
+                            onClick = { actionHaptics.perform(HapticPattern.GESTURE_END); onStopVoice() },
                             modifier = primaryModifier,
                             shape = primaryShape,
                             colors = primaryColors
@@ -1180,7 +1187,7 @@ internal fun AssistantOverlayContent(
                             Icon(Icons.Default.Stop, contentDescription = "Stop listening")
                         }
                         busy -> FilledIconButton(
-                            onClick = onInterrupt,
+                            onClick = { actionHaptics.perform(HapticPattern.GESTURE_END); onInterrupt() },
                             modifier = primaryModifier,
                             shape = primaryShape,
                             colors = primaryColors
@@ -1189,6 +1196,7 @@ internal fun AssistantOverlayContent(
                         }
                         else -> FilledIconButton(
                             onClick = {
+                                actionHaptics.perform(HapticPattern.GESTURE_START)
                                 hideKeyboard()
                                 onInterrupt()
                                 onVoiceClick()

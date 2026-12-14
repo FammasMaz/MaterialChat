@@ -153,6 +153,7 @@ class MainActivity : ComponentActivity() {
             val hapticsEnabled by appPreferences.hapticsEnabled.collectAsState(
                 initial = AppPreferences.DEFAULT_HAPTICS_ENABLED
             )
+            val chatHapticsEnabled by appPreferences.chatHapticsEnabled.collectAsState(initial = false)
             val navigationHapticsEnabled by appPreferences.navigationHapticsEnabled.collectAsState(
                 initial = AppPreferences.DEFAULT_HAPTICS_ENABLED
             )
@@ -177,6 +178,8 @@ class MainActivity : ComponentActivity() {
                 controlShapeStyle = controlShapeStyle,
                 mainButtonShape = mainButtonShape,
                 chatButtonShape = chatButtonShape,
+                hapticsEnabled = hapticsEnabled,
+                chatHapticsEnabled = chatHapticsEnabled,
                 navigationHapticsEnabled = hapticsEnabled && navigationHapticsEnabled,
                 gestureHapticsEnabled = hapticsEnabled && gestureHapticsEnabled,
                 pitchBlack = pitchBlackDark,
