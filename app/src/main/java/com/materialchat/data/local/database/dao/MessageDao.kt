@@ -287,7 +287,7 @@ interface MessageDao {
     @Query("""
         SELECT m.* FROM messages m
         INNER JOIN conversations c ON c.id = m.conversation_id
-        WHERE m.content LIKE '%' || :query || '%' COLLATE NOCASE
+        WHERE instr(lower(m.content), lower(:query)) > 0
         AND m.role != 'SYSTEM'
         AND c.is_ephemeral = 0
         ORDER BY m.created_at DESC
@@ -306,28 +306,35 @@ interface MessageDao {
         SELECT * FROM messages 
         WHERE conversation_id = :conversationId 
         AND role != 'SYSTEM'
-        ORDER BY created_at ASC
-        LIMIT :limit
+        ORDER BY created_at ASC, id ASC
+        LIMIT :limit OFFSET :offset
     """)
-    suspend fun getNonSystemMessagesForConversation(conversationId: String, limit: Int = 20): List<MessageEntity>
+    suspend fun getNonSystemMessagesForConversation(
+        conversationId: String,
+        limit: Int = 20,
+        offset: Int = 0
+    ): List<MessageEntity>
 
-    /**
-     * Non-system messages in [conversationId] whose content contains [query], oldest first.
-     * The match runs in SQL before the limit so a hit past the first N messages is not missed.
-     */
-    @Query("""
-        SELECT * FROM messages
-        WHERE conversation_id = :conversationId
-        AND role != 'SYSTEM'
-        AND content LIKE '%' || :query || '%' COLLATE NOCASE
-        ORDER BY created_at ASC
-        LIMIT :limit
-    """)
+    /** SQLite only folds ASCII; keep Kotlin's Unicode matching for title-hit context. */
     suspend fun searchNonSystemMessagesForConversation(
         conversationId: String,
         query: String,
         limit: Int = 3
-    ): List<MessageEntity>
+    ): List<MessageEntity> {
+        val matches = mutableListOf<MessageEntity>()
+        val pageSize = 32
+        var offset = 0
+        while (matches.size < limit) {
+            val page = getNonSystemMessagesForConversation(conversationId, pageSize, offset)
+            for (message in page) {
+                if (message.content.contains(query, ignoreCase = true)) matches.add(message)
+                if (matches.size == limit) return matches
+            }
+            if (page.size < pageSize) break
+            offset += pageSize
+        }
+        return matches
+    }
 
     // ========== Insights Aggregate Queries ==========
 

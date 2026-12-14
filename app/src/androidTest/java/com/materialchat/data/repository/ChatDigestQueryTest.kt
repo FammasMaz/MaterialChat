@@ -6,8 +6,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.materialchat.data.local.database.MaterialChatDatabase
 import com.materialchat.data.local.database.entity.ConversationEntity
 import com.materialchat.data.mapper.toEntity
+import com.materialchat.domain.model.MatchType
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
+import com.materialchat.domain.model.SearchQuery
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -85,6 +87,59 @@ class ChatDigestQueryTest {
         conversation("big", updatedAt = 100)
         message("big", MessageRole.USER, "x".repeat(200_000), 10)
         assertEquals(400, repository.getRecentChatDigests(excludeConversationId = null, limit = 10).single().userMessages.single().length)
+    }
+
+    @Test
+    fun titleSearchFindsTheFirstThreeMatchingMessagesEvenAfterTwentyMisses() = runBlocking {
+        conversation("Lisbon", updatedAt = 100)
+        message("Lisbon", MessageRole.SYSTEM, "Lisbon system", 0)
+        for (i in 1L..40L) message("Lisbon", MessageRole.USER, "unrelated", i)
+        for (i in 41L..44L) message("Lisbon", MessageRole.ASSISTANT, "Lisbon $i", i)
+
+        val result = repository.searchConversations(SearchQuery("lisbon")).single()
+        assertEquals(MatchType.BOTH, result.matchType)
+        assertEquals(listOf("Lisbon 41", "Lisbon 42", "Lisbon 43"), result.matchingMessages.map { it.message.content })
+    }
+
+    @Test
+    fun temporaryChatsCannotConsumeTheTitleOrContentLimit() = runBlocking {
+        conversation("saved", updatedAt = 100)
+        message("saved", MessageRole.USER, "needle", 1)
+        conversation("temporary needle", updatedAt = 200, ephemeral = true)
+        for (i in 2L..6L) message("temporary needle", MessageRole.USER, "needle", i)
+
+        val result = repository.searchConversations(SearchQuery("needle", limit = 1)).single()
+        assertEquals("saved", result.conversation.id)
+        assertEquals(MatchType.CONTENT, result.matchType)
+    }
+
+    @Test
+    fun titleAndMessageSearchTreatLikeWildcardsAndEscapeCharactersLiterally() = runBlocking {
+        val symbols = "%_\\"
+        conversation("plain", updatedAt = 300)
+        message("plain", MessageRole.USER, "no symbols", 100)
+        conversation(symbols, updatedAt = 200)
+        for (i in 1L..4L) message(symbols, MessageRole.USER, "unrelated", i)
+        message(symbols, MessageRole.USER, "actual $symbols", 5)
+        conversation("content", updatedAt = 100)
+        message("content", MessageRole.USER, "actual $symbols", 6)
+
+        for (text in listOf("%", "_", "\\", symbols)) {
+            val results = repository.searchConversations(SearchQuery(text))
+            assertEquals(listOf(symbols, "content"), results.map { it.conversation.id })
+            assertEquals(listOf(MatchType.BOTH, MatchType.CONTENT), results.map { it.matchType })
+            for (hit in results) assertEquals("actual $symbols", hit.matchingMessages.single().message.content)
+        }
+    }
+
+    @Test
+    fun titleHitContextPreservesUnicodeIgnoreCase() = runBlocking {
+        conversation("école", updatedAt = 200)
+        message("école", MessageRole.USER, "École du soir", 1)
+
+        val result = repository.searchConversations(SearchQuery("école")).single()
+        assertEquals(MatchType.BOTH, result.matchType)
+        assertEquals("École du soir", result.matchingMessages.single().contextSnippet)
     }
 
     /** "Reference chat history" searches every past chat through the real FTS index. */

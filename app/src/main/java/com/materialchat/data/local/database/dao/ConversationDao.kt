@@ -210,7 +210,7 @@ interface ConversationDao {
     /**
      * Search conversations by title.
      */
-    @Query("SELECT * FROM conversations WHERE is_ephemeral = 0 AND title LIKE '%' || :query || '%' ORDER BY updated_at DESC")
+    @Query("SELECT * FROM conversations WHERE is_ephemeral = 0 AND instr(lower(title), lower(:query)) > 0 ORDER BY updated_at DESC")
     fun searchConversations(query: String): Flow<List<ConversationEntity>>
 
     /**
@@ -220,7 +220,7 @@ interface ConversationDao {
      * @param query The search query string
      * @param limit Maximum number of results to return
      */
-    @Query("SELECT * FROM conversations WHERE is_ephemeral = 0 AND title LIKE '%' || :query || '%' COLLATE NOCASE ORDER BY updated_at DESC LIMIT :limit")
+    @Query("SELECT * FROM conversations WHERE is_ephemeral = 0 AND instr(lower(title), lower(:query)) > 0 ORDER BY updated_at DESC LIMIT :limit")
     suspend fun searchConversationsByTitle(query: String, limit: Int): List<ConversationEntity>
 
     // ========== Branch Operations ==========
