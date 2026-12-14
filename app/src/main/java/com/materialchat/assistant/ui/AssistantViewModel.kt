@@ -133,6 +133,8 @@ class AssistantViewModel(
     private var ttsJob: Job? = null
     private var turn = 0L
     private var recognition = 0L
+    // Non-null while a partial transcript temporarily occupies the draft field.
+    private var draftBeforePartial: String? = null
     private var overlayVisible = false
     private var autoListenConsumed = -1
     private var speechQueue: AssistantSpeechQueue? = null
@@ -317,6 +319,7 @@ class AssistantViewModel(
      * Update the text input.
      */
     fun updateTextInput(text: String) {
+        draftBeforePartial = null
         _uiState.update { it.copy(textInput = text) }
         lastActivityTimestamp = System.currentTimeMillis()
         reconsiderScreenStaging()
@@ -341,10 +344,6 @@ class AssistantViewModel(
             return
         }
 
-        // A failure from the last attempt is not the state of this one. Clear it now so its Retry
-        // action does not stay on screen while the new recognizer starts; other states are untouched.
-        if (_voiceState.value is VoiceState.Error) _voiceState.value = VoiceState.Idle
-
         voiceInputJob?.cancel()
         voiceInputJob = viewModelScope.launch {
             previousTurn?.join()
@@ -368,12 +367,14 @@ class AssistantViewModel(
                         _voiceState.value = VoiceState.Processing()
                     }
                     is SpeechRecognitionResult.PartialResult -> {
+                        if (draftBeforePartial == null) draftBeforePartial = _uiState.value.textInput
                         _voiceState.value = VoiceState.Processing(result.text)
                         _uiState.update { it.copy(textInput = result.text) }
                         // The chip appears while the user is still speaking about the screen.
                         reconsiderScreenStaging()
                     }
                     is SpeechRecognitionResult.FinalResult -> {
+                        draftBeforePartial = null
                         _uiState.update { it.copy(textInput = result.text) }
                         sendQuery(result.text)
                     }
@@ -399,6 +400,11 @@ class AssistantViewModel(
         recognition++
         voiceInputJob?.cancel()
         speechRecognitionManager.cancel()
+        draftBeforePartial?.let { draft ->
+            draftBeforePartial = null
+            _uiState.update { it.copy(textInput = draft) }
+            reconsiderScreenStaging()
+        }
         _voiceState.value = VoiceState.Idle
     }
 
@@ -1066,6 +1072,9 @@ class AssistantViewModel(
         return ScreenContextPolicy.decide(screenSettings.mode, asks, usable, declined)
     }
 
+    private fun shouldStageScreen(): Boolean = screenSettings.includeScreenshot &&
+        screenDecision(ScreenContextTrigger.matches(_uiState.value.textInput)) == ScreenContextDecision.ATTACH
+
     /**
      * Stages the screenshot as the "Screen" chip as soon as the question being typed or spoken
      * refers to the screen (or at once in the always mode), so the user sees what is about to
@@ -1074,14 +1083,16 @@ class AssistantViewModel(
     private fun reconsiderScreenStaging() {
         val context = _screenContext.value ?: return
         val screenshot = context.screenshot ?: return
-        if (_screenAttachment.value != null || screenStaging || !screenSettings.includeScreenshot) return
-        val asks = ScreenContextTrigger.matches(_uiState.value.textInput)
-        if (screenDecision(asks) != ScreenContextDecision.ATTACH) return
+        if (!shouldStageScreen()) {
+            unstageScreen()
+            return
+        }
+        if (_screenAttachment.value != null || screenStaging) return
         screenStaging = true
         viewModelScope.launch {
             val written = try { writeScreenshot(screenshot) } finally { screenStaging = false }
             if (written == null) return@launch
-            if (_screenContext.value === context && _screenAttachment.value == null && !screenDeclined) {
+            if (_screenContext.value === context && _screenAttachment.value == null && shouldStageScreen()) {
                 _screenAttachment.value = written
             } else {
                 discardAttachment(written)

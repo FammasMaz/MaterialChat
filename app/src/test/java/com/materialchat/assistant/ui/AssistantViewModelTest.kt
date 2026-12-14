@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModelStore
 import com.materialchat.assistant.actions.DeviceAction
 import com.materialchat.assistant.actions.DeviceActionHandler
 import com.materialchat.assistant.actions.DeviceActionOutcome
+import com.materialchat.assistant.screen.ScreenContext
 import com.materialchat.assistant.voice.*
 import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.data.local.preferences.AssistantScreenContextSettings
@@ -45,7 +46,10 @@ class AssistantViewModelTest {
     private var cancelled = false
     private var speechReleased = false
 
-    private fun TestScope.createViewModel(): AssistantViewModel {
+    private fun TestScope.createViewModel(
+        discardAttachment: (Attachment) -> Unit = {},
+        writeScreenshot: suspend (android.graphics.Bitmap) -> Attachment? = { null }
+    ): AssistantViewModel {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         every { recognition.amplitudeData } returns MutableStateFlow(AudioAmplitudeData.Empty)
         every { recognition.isAvailable() } returns true
@@ -72,7 +76,8 @@ class AssistantViewModelTest {
             try { awaitCancellation() } finally { speechReleased = true }
         }
         return AssistantViewModel(recognition, android, chat, providers, preferences, create,
-            conversations, title, backgroundScope, runtime, deviceActions).also {
+            conversations, title, backgroundScope, runtime, deviceActions,
+            discardAttachment = discardAttachment, writeScreenshot = writeScreenshot).also {
             store.put("assistant", it)
             runCurrent()
         }
@@ -480,26 +485,65 @@ class AssistantViewModelTest {
         assertNull(vm.uiState.value.notice)
     }
 
-    @Test fun `a new listening attempt drops the previous recognizer error until it reports ready`() = runTest {
-        val vm = createViewModel()
-        val first = Channel<SpeechRecognitionResult>(Channel.UNLIMITED)
-        every { recognition.startListening() } returns first.receiveAsFlow()
+    @Test fun `retry starts listening without the failed partial or its screen chip`() = runTest {
+        val screenshot = mockk<Attachment>()
+        val discarded = mutableListOf<Attachment>()
+        val vm = createViewModel(discardAttachment = { discarded += it }, writeScreenshot = { screenshot })
+        vm.onScreenContext(ScreenContext(capturedAt = 1L, screenshot = mockk()))
+        every { recognition.startListening() } returns flowOf(
+            SpeechRecognitionResult.Ready,
+            SpeechRecognitionResult.PartialResult("what is this page about"),
+            SpeechRecognitionResult.Error("No speech", SpeechRecognitionErrors.ERROR_SPEECH_TIMEOUT)
+        )
         vm.startVoiceInput()
-        runCurrent()
-        first.send(SpeechRecognitionResult.Ready)
-        first.send(SpeechRecognitionResult.Error("No speech", SpeechRecognitionErrors.ERROR_SPEECH_TIMEOUT))
         runCurrent()
         assertTrue(vm.voiceState.value is VoiceState.Error)
+        assertEquals("what is this page about", vm.uiState.value.textInput)
+        assertSame(screenshot, vm.screenAttachment.value)
 
-        val second = Channel<SpeechRecognitionResult>(Channel.UNLIMITED)
-        every { recognition.startListening() } returns second.receiveAsFlow()
+        every { recognition.startListening() } returns flowOf(SpeechRecognitionResult.Ready)
         vm.startVoiceInput()
         runCurrent()
-        assertEquals(VoiceState.Idle, vm.voiceState.value)
-
-        second.send(SpeechRecognitionResult.Ready)
-        runCurrent()
         assertEquals(VoiceState.Listening, vm.voiceState.value)
+        assertEquals("", vm.uiState.value.textInput)
+        assertNull(vm.screenAttachment.value)
+        assertEquals(listOf(screenshot), discarded)
+    }
+
+    @Test fun `cancel restores the typed draft and rejects a late screen chip from a partial`() = runTest {
+        val written = CompletableDeferred<Attachment>()
+        val discarded = mutableListOf<Attachment>()
+        val vm = createViewModel(discardAttachment = { discarded += it }, writeScreenshot = { written.await() })
+        vm.onScreenContext(ScreenContext(capturedAt = 1L, screenshot = mockk()))
+        vm.updateTextInput("typed draft")
+        every { recognition.startListening() } returns flowOf(
+            SpeechRecognitionResult.PartialResult("what"),
+            SpeechRecognitionResult.PartialResult("what is this page about")
+        )
+        vm.startVoiceInput()
+        runCurrent()
+        vm.stopVoiceInput()
+        val screenshot = mockk<Attachment>()
+        written.complete(screenshot)
+        runCurrent()
+        assertEquals("typed draft", vm.uiState.value.textInput)
+        assertNull(vm.screenAttachment.value)
+        assertEquals(listOf(screenshot), discarded)
+    }
+
+    @Test fun `retry preserves a user edit to a failed partial`() = runTest {
+        val vm = createViewModel()
+        every { recognition.startListening() } returns flowOf(
+            SpeechRecognitionResult.PartialResult("partial"),
+            SpeechRecognitionResult.Error("No speech", SpeechRecognitionErrors.ERROR_SPEECH_TIMEOUT)
+        )
+        vm.startVoiceInput()
+        runCurrent()
+        vm.updateTextInput("edited draft")
+        every { recognition.startListening() } returns flowOf(SpeechRecognitionResult.Ready)
+        vm.startVoiceInput()
+        runCurrent()
+        assertEquals("edited draft", vm.uiState.value.textInput)
     }
 
     @Test fun `a rate limit names the wait and the retry resends the question once`() = runTest {
