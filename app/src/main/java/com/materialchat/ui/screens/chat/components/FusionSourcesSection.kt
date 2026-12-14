@@ -68,8 +68,8 @@ fun FusionSourcesSection(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(
-                imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp
-                else Icons.Default.KeyboardArrowDown,
+                imageVector = if (isExpanded) Icons.Filled.KeyboardArrowUp
+                else Icons.Filled.KeyboardArrowDown,
                 contentDescription = if (isExpanded) "Collapse sources" else "Expand sources",
                 // Solid secondary role: a 0.6-alpha icon on the bubble fell under 3:1 on light palettes.
                 modifier = Modifier.size(16.dp),

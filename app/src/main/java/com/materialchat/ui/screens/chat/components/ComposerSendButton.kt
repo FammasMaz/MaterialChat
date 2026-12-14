@@ -233,7 +233,7 @@ internal fun ComposerSendButton(
             ) { streaming ->
                 if (streaming) {
                     Icon(
-                        imageVector = Icons.Default.Stop,
+                        imageVector = Icons.Filled.Stop,
                         contentDescription = null,
                         modifier = Modifier.size(ExpressiveSizes.IconLarge)
                     )

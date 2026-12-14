@@ -176,7 +176,7 @@ fun RedoModelPickerSheet(
 
                                 if (isCurrentModel) {
                                     Icon(
-                                        imageVector = Icons.Default.Check,
+                                        imageVector = Icons.Filled.Check,
                                         contentDescription = "Current model",
                                         modifier = Modifier.size(20.dp),
                                         tint = MaterialTheme.colorScheme.primary

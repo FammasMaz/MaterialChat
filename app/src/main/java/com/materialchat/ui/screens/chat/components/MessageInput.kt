@@ -241,7 +241,7 @@ fun MessageInput(
             )
             Box {
                 InputShapeButton(
-                    icon = Icons.Default.Add,
+                    icon = Icons.Filled.Add,
                     contentDescription = "Image actions",
                     iconRotation = plusRotation,
                     enabled = !isStreaming,
@@ -559,7 +559,7 @@ private fun ImageActionMenu(
                 }
         ) {
             ImageActionPill(
-                icon = Icons.Default.PhotoCamera,
+                icon = Icons.Filled.PhotoCamera,
                 label = "Take photo",
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -570,7 +570,7 @@ private fun ImageActionMenu(
                 onClick = onTakePhoto
             )
             ImageActionPill(
-                icon = Icons.Default.AddPhotoAlternate,
+                icon = Icons.Filled.AddPhotoAlternate,
                 label = "Attach photo",
                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -926,7 +926,7 @@ private fun ReasoningOptionPill(
                 )
             ) {
                 Icon(
-                    imageVector = Icons.Default.Check,
+                    imageVector = Icons.Filled.Check,
                     contentDescription = null
                 )
             }
@@ -1013,7 +1013,7 @@ private fun AttachmentPreviewItem(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Close,
+                    imageVector = Icons.Filled.Close,
                     contentDescription = "Remove attachment",
                     tint = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.size(16.dp)

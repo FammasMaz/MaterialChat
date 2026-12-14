@@ -560,7 +560,7 @@ fun MessageBubble(
                         ) {
                             ExpressiveFilledIconButton(
                                 onClick = { haptics.perform(HapticPattern.CLICK, hapticsEnabled); onCopy(); showUserContextMenu = false },
-                                icon = Icons.Default.ContentCopy,
+                                icon = Icons.Filled.ContentCopy,
                                 contentDescription = "Copy",
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1105,7 +1105,7 @@ private fun ThinkingSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Default.KeyboardArrowDown,
+                imageVector = Icons.Filled.KeyboardArrowDown,
                 contentDescription = if (isExpanded) "Collapse thinking" else "Expand thinking",
                 modifier = Modifier
                     .size(18.dp)
@@ -1767,7 +1767,7 @@ private fun RetryButton(onRetry: () -> Unit) {
     ExpressiveButton(
         onClick = { onRetry() },
         text = ChatErrorCopy.TRY_AGAIN,
-        leadingIcon = Icons.Default.Refresh,
+        leadingIcon = Icons.Filled.Refresh,
         style = ExpressiveButtonStyle.FilledTonal
     )
 }

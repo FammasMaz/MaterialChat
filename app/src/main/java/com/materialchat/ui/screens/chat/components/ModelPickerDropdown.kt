@@ -194,9 +194,9 @@ private fun ModelButton(
 
             Icon(
                 imageVector = if (isExpanded) {
-                    Icons.Default.KeyboardArrowUp
+                    Icons.Filled.KeyboardArrowUp
                 } else {
-                    Icons.Default.KeyboardArrowDown
+                    Icons.Filled.KeyboardArrowDown
                 },
                 contentDescription = if (isExpanded) "Collapse" else "Expand",
                 modifier = Modifier.size(16.dp),
@@ -344,7 +344,7 @@ private fun ModelMenuItem(
                 if (isSelected) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Icon(
-                        imageVector = Icons.Default.Check,
+                        imageVector = Icons.Filled.Check,
                         contentDescription = "Selected",
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSecondaryContainer

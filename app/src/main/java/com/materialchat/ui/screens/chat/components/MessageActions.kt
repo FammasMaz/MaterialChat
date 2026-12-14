@@ -311,10 +311,10 @@ private enum class ActionTone { Standard, Primary, Selected }
 
 private val MessageActionKind.icon: ImageVector
     get() = when (this) {
-        MessageActionKind.Copy -> Icons.Default.ContentCopy
+        MessageActionKind.Copy -> Icons.Filled.ContentCopy
         MessageActionKind.Branch -> Icons.AutoMirrored.Outlined.CallSplit
         MessageActionKind.RedoWithModel -> Icons.Outlined.SwapHoriz
-        MessageActionKind.Regenerate -> Icons.Default.Refresh
+        MessageActionKind.Regenerate -> Icons.Filled.Refresh
     }
 
 private val MessageActionKind.label: String

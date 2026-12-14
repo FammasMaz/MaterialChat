@@ -245,7 +245,7 @@ private fun SearchField(
         },
         leadingIcon = {
             Icon(
-                imageVector = Icons.Default.Search,
+                imageVector = Icons.Filled.Search,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
@@ -258,7 +258,7 @@ private fun SearchField(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = Icons.Filled.Close,
                         contentDescription = "Clear search",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
@@ -408,9 +408,9 @@ private fun ProviderFilterBadge(
 
                 Icon(
                     imageVector = if (isDropdownExpanded) {
-                        Icons.Default.KeyboardArrowUp
+                        Icons.Filled.KeyboardArrowUp
                     } else {
-                        Icons.Default.KeyboardArrowDown
+                        Icons.Filled.KeyboardArrowDown
                     },
                     contentDescription = if (isDropdownExpanded) "Collapse" else "Expand",
                     modifier = Modifier.size(18.dp),
@@ -446,7 +446,7 @@ private fun ProviderFilterBadge(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
+                                imageVector = Icons.Filled.Close,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.error
@@ -554,7 +554,7 @@ private fun ProviderFilterBadge(
                                     if (isSelected) {
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Icon(
-                                            imageVector = Icons.Default.Check,
+                                            imageVector = Icons.Filled.Check,
                                             contentDescription = "Selected",
                                             modifier = Modifier.size(18.dp),
                                             tint = MaterialTheme.colorScheme.primary
@@ -707,9 +707,9 @@ private fun ModelPickerBadge(
 
                 Icon(
                     imageVector = if (isPickerExpanded) {
-                        Icons.Default.KeyboardArrowUp
+                        Icons.Filled.KeyboardArrowUp
                     } else {
-                        Icons.Default.KeyboardArrowDown
+                        Icons.Filled.KeyboardArrowDown
                     },
                     contentDescription = if (isPickerExpanded) "Collapse" else "Expand",
                     modifier = Modifier.size(18.dp),
@@ -856,7 +856,7 @@ private fun ModelPickerBadge(
                                     if (isSelected) {
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Icon(
-                                            imageVector = Icons.Default.Check,
+                                            imageVector = Icons.Filled.Check,
                                             contentDescription = "Selected",
                                             modifier = Modifier.size(18.dp),
                                             tint = MaterialTheme.colorScheme.primary

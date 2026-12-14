@@ -269,7 +269,7 @@ fun ChatTopBar(
                 Box {
                     ExpressiveFilledIconButton(
                         onClick = { haptics.perform(HapticPattern.CLICK); showMenu = true },
-                        icon = Icons.Default.MoreVert,
+                        icon = Icons.Filled.MoreVert,
                         contentDescription = "More options",
                         containerColor = scheme.surfaceContainerLow,
                         contentColor = if (isEphemeral) scheme.onTertiaryContainer else scheme.onSurfaceVariant

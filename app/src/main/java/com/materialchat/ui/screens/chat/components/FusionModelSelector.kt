@@ -202,7 +202,7 @@ fun FusionModelSelector(
                             ) {
                                 if (isJudge) {
                                     Icon(
-                                        imageVector = Icons.Default.Star,
+                                        imageVector = Icons.Filled.Star,
                                         contentDescription = null,
                                         modifier = Modifier.size(20.dp),
                                         tint = MaterialTheme.colorScheme.tertiary
@@ -224,7 +224,7 @@ fun FusionModelSelector(
 
                                 if (isJudge) {
                                     Icon(
-                                        imageVector = Icons.Default.Check,
+                                        imageVector = Icons.Filled.Check,
                                         contentDescription = "Selected judge",
                                         modifier = Modifier.size(20.dp),
                                         tint = MaterialTheme.colorScheme.tertiary
