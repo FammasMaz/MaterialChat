@@ -341,6 +341,10 @@ class AssistantViewModel(
             return
         }
 
+        // A failure from the last attempt is not the state of this one. Clear it now so its Retry
+        // action does not stay on screen while the new recognizer starts; other states are untouched.
+        if (_voiceState.value is VoiceState.Error) _voiceState.value = VoiceState.Idle
+
         voiceInputJob?.cancel()
         voiceInputJob = viewModelScope.launch {
             previousTurn?.join()

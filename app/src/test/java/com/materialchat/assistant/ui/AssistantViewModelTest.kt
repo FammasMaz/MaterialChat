@@ -480,6 +480,28 @@ class AssistantViewModelTest {
         assertNull(vm.uiState.value.notice)
     }
 
+    @Test fun `a new listening attempt drops the previous recognizer error until it reports ready`() = runTest {
+        val vm = createViewModel()
+        val first = Channel<SpeechRecognitionResult>(Channel.UNLIMITED)
+        every { recognition.startListening() } returns first.receiveAsFlow()
+        vm.startVoiceInput()
+        runCurrent()
+        first.send(SpeechRecognitionResult.Ready)
+        first.send(SpeechRecognitionResult.Error("No speech", SpeechRecognitionErrors.ERROR_SPEECH_TIMEOUT))
+        runCurrent()
+        assertTrue(vm.voiceState.value is VoiceState.Error)
+
+        val second = Channel<SpeechRecognitionResult>(Channel.UNLIMITED)
+        every { recognition.startListening() } returns second.receiveAsFlow()
+        vm.startVoiceInput()
+        runCurrent()
+        assertEquals(VoiceState.Idle, vm.voiceState.value)
+
+        second.send(SpeechRecognitionResult.Ready)
+        runCurrent()
+        assertEquals(VoiceState.Listening, vm.voiceState.value)
+    }
+
     @Test fun `a rate limit names the wait and the retry resends the question once`() = runTest {
         val vm = createViewModel()
         vm.sendQuery("question")
