@@ -843,14 +843,20 @@ internal fun AssistantOverlayContent(
                     )
                 }
 
-                // The pill's row: unchanged 76dp geometry.
+                // At 320dp the normal gaps leave only 36dp for the voice label. Reclaim
+                // space from the insets and gaps, not the 48dp and 56dp action targets.
+                val compactVoice = !keyboardMode && !attachAffordanceVisible &&
+                    LocalConfiguration.current.screenWidthDp < 376
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(76.dp)
-                        .padding(start = AssistantSpacing.PillInset, end = AssistantSpacing.Row),
+                        .padding(
+                            start = if (compactVoice) 10.dp else AssistantSpacing.PillInset,
+                            end = if (compactVoice) 4.dp else AssistantSpacing.Row
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(AssistantSpacing.Row)
+                    horizontalArrangement = Arrangement.spacedBy(if (compactVoice) 2.dp else AssistantSpacing.Row)
                 ) {
                     // Leading state glyph inside its own 40dp container. The container is the
                     // state signal beyond colour alone: transparent at rest, it fills with the
@@ -1025,8 +1031,11 @@ internal fun AssistantOverlayContent(
                                     // phase lines and the prompt still elide at the end.
                                     overflow = if (current.emphasised) TextOverflow.StartEllipsis
                                     else TextOverflow.Ellipsis,
-                                    style = if (current.emphasised) AssistantTypography.transcript(MaterialTheme.typography)
-                                    else AssistantTypography.prompt(MaterialTheme.typography),
+                                    style = when {
+                                        current.emphasised -> AssistantTypography.transcript(MaterialTheme.typography)
+                                        compactVoice -> MaterialTheme.typography.bodyMedium
+                                        else -> AssistantTypography.prompt(MaterialTheme.typography)
+                                    },
                                     color = if (current.emphasised) palette.pill.body
                                     else palette.pill.muted,
                                     modifier = Modifier
