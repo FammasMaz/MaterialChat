@@ -374,7 +374,10 @@ class ChatStreamingSurfaceTest {
         lastJudge.assertIsDisplayed().performTouchInput { click() }
         lastJudge.assertIsSelected()
         start.assertIsEnabled()
-        saveEvidence("fusion-judge-and-start", list)
+        // Compose can't capture dialog windows below API 28.
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            saveEvidence("fusion-judge-and-start", list)
+        }
         start.performTouchInput { click() }
         compose.runOnIdle {
             assertEquals(models.last().id, judge)
