@@ -43,10 +43,7 @@ internal enum class HomeSettingsSlot(
     RowActiveLabel(ThemeContrast.BODY_TEXT, { streamingRow(it) }, { it.primary }, { listOf(it.onPrimaryContainer, it.onSurface) }),
     RowTileIcon(ThemeContrast.ICON, { it.primaryContainer }, { it.onPrimaryContainer }),
     ProviderChip(ThemeContrast.BODY_TEXT, { it.primaryContainer }, { it.onPrimaryContainer }),
-    GroupTileIcon(ThemeContrast.ICON, { over(it.primaryContainer, 0.7f, it.surfaceContainer) }, { it.onPrimaryContainer }, { listOf(it.onSurface) }),
-    GroupProviderChip(ThemeContrast.BODY_TEXT, { over(it.primaryContainer, 0.7f, it.surfaceContainer) }, { it.onPrimaryContainer }, { listOf(it.onSurface) }),
-    ArchivedChip(ThemeContrast.BODY_TEXT, { it.secondaryContainer }, { it.onSecondaryContainer }),
-    BranchChip(ThemeContrast.BODY_TEXT, { over(it.secondaryContainer, 0.7f, it.surfaceContainer) }, { it.onSecondaryContainer }, { listOf(it.onSurface) }),
+    BranchChip(ThemeContrast.BODY_TEXT, { it.secondaryContainer }, { it.onSecondaryContainer }),
     BranchRowTitle(ThemeContrast.BODY_TEXT, { it.surfaceContainerHigh }, { it.onSurface }),
     BranchRowIcon(ThemeContrast.ICON, { it.surfaceContainerHigh }, { it.secondary }, { listOf(it.onSurfaceVariant, it.onSurface) }),
 

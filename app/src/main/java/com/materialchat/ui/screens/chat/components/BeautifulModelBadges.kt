@@ -56,7 +56,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
@@ -352,15 +351,8 @@ private fun ProviderFilterBadge(
         label = "providerBadgeScale"
     )
 
-    // Keep a solid primary container so the badge never flashes empty/transparent.
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            isFiltering || isDropdownExpanded -> MaterialTheme.colorScheme.primaryContainer
-            else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
-        },
-        animationSpec = ExpressiveMotion.Effects.color(),
-        label = "providerContainerColor"
-    )
+    // Solid, never see-through: the label colour is only readable on the full container colour.
+    val containerColor = MaterialTheme.colorScheme.primaryContainer
 
     val contentColor by animateColorAsState(
         targetValue = if (enabled) {
@@ -390,7 +382,6 @@ private fun ProviderFilterBadge(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
                 .clip(CustomShapes.Pill)
                 .background(containerColor)
-                .alpha(if (enabled) 1f else 0.6f)
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = ripple(bounded = true),
@@ -651,15 +642,7 @@ private fun ModelPickerBadge(
     )
 
     // Always use secondaryContainer so the model pill never loses its filled bubble.
-    val containerColor by animateColorAsState(
-        targetValue = if (isPickerExpanded) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f)
-        },
-        animationSpec = ExpressiveMotion.Effects.color(),
-        label = "modelContainerColor"
-    )
+    val containerColor = MaterialTheme.colorScheme.secondaryContainer
 
     val contentColor by animateColorAsState(
         targetValue = if (!isStreaming) {
@@ -689,7 +672,6 @@ private fun ModelPickerBadge(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
                 .clip(CustomShapes.Pill)
                 .background(containerColor)
-                .alpha(if (!isStreaming) 1f else 0.6f)
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = ripple(bounded = true),

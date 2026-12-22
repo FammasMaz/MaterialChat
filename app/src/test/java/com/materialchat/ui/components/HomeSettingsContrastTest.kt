@@ -91,7 +91,7 @@ class HomeSettingsContrastTest {
     @Test fun resolvedSlotsCoverEverySurfaceHomeAndSettingsDraw() {
         val names = HomeSettingsPalette.resolve(themes.first().scheme).pairs().map { it.name }.toSet()
         for (expected in listOf(
-            "RowTitle", "RowMeta", "RowMetaStreaming", "RowActiveLabel", "ProviderChip", "ArchivedChip", "BranchChip",
+            "RowTitle", "RowMeta", "RowMetaStreaming", "RowActiveLabel", "ProviderChip", "BranchChip",
             "SwipeDeleteText", "SwipeDeleteArmedText", "SwipeArchiveText", "SwipeRestoreText", "SwipeEditText",
             "Wordmark", "StatusChipText", "FilterChatsChecked", "FilterArchiveChecked", "EmptyBody",
             "FastScrollThumb", "FastScrollThumbIcon", "FastScrollLabel",

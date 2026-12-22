@@ -182,53 +182,12 @@ fun ConversationItem(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // Provider and model info
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // Archived chats say so in the date ("Archived 8:50 PM"), so they get no chip.
+                RowMetaLine(
+                    providerName = conversationItem.providerName,
+                    modelName = conversationItem.conversation.modelName
                 ) {
-                    // Provider name badge - M3: primaryContainer with pill shape
-                    Text(
-                        text = conversationItem.providerName,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier
-                            .clip(ExpressiveShapes.Chip) // M3: full (pill)
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-
-                    // Model name absorbs the squeeze: weighted so a long id
-                    // ("upstage_studio/claude-fable-5.1") ellipsises instead of
-                    // crushing the date into one glyph per line.
-                    Text(
-                        text = conversationItem.conversation.modelName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        // fill = true: this is the only weighted child, so the date (measured
-                        // first, unweighted) always keeps its intrinsic width.
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    if (conversationItem.conversation.isArchived) {
-                        Text(
-                            text = "Archived",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier
-                                .clip(ExpressiveShapes.Chip)
-                                .background(MaterialTheme.colorScheme.secondaryContainer)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-
                     if (conversationItem.conversation.isPinned) RowPinnedIcon()
-
-                    // Time rides the metadata line so the title gets the full row width; as a
-                    // sibling of the title it clipped names that had room to spare. No weighted
-                    // spacer here: it would halve the model name's share of the slack.
                     if (conversationItem.isStreaming) {
                         ActiveConversationIndicator()
                     } else {

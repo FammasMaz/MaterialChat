@@ -251,7 +251,7 @@ private fun PersonaPickerItem(
                         text = persona.description,
                         style = MaterialTheme.typography.bodySmall,
                         color = rememberHomeSettingsPalette()[HomeSettingsSlot.PickerRowSupporting],
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

@@ -551,8 +551,8 @@ private fun MathDocumentWebView(
     val linkColor = MaterialTheme.colorScheme.primary
     val fontSize = style.fontSize.takeIf { it != TextUnit.Unspecified } ?: 16.sp
     val lineHeight = style.lineHeight.takeIf { it != TextUnit.Unspecified } ?: (fontSize * 1.45f)
-    val fontSizePx = fontSize.value
-    val lineHeightPx = lineHeight.value
+    val fontSizePx = fontSize.toCssPx(density)
+    val lineHeightPx = lineHeight.toCssPx(density)
 
     val html = remember(
         content,
@@ -937,11 +937,12 @@ private fun InlineMathView(
     textColor: Color,
     style: TextStyle
 ) {
-    val html = remember(expression, textColor, style.fontSize, style.lineHeight) {
+    val fontSizePx = style.fontSize.toCssPx(LocalDensity.current)
+    val html = remember(expression, textColor, fontSizePx) {
         buildInlineMathHtml(
             expression = expression,
             fgColor = textColor.toCssColor(),
-            fontScale = 1.0f
+            fontSizePx = fontSizePx
         )
     }
 
@@ -973,30 +974,33 @@ private fun MathBlockView(
     val foreground = MaterialTheme.colorScheme.onSurface
     val fgHex = String.format(java.util.Locale.ROOT, "#%06X", foreground.toArgb() and 0xFFFFFF)
 
-    val html = remember(expression, fgHex) {
+    val density = LocalDensity.current
+    val fontSizePx = MaterialTheme.typography.bodyLarge.fontSize.toCssPx(density)
+    val html = remember(expression, fgHex, fontSizePx) {
         buildMathHtml(
             expression = expression,
             fgColor = fgHex,
             isDisplay = true,
+            fontSizePx = fontSizePx,
             fontScale = 1.2f,
             horizontalPaddingPx = 12,
-            verticalPaddingPx = 4
+            verticalPaddingPx = 8
         )
     }
 
-    val density = LocalDensity.current
-    val fallbackHeightPx = remember(expression, density, isStreaming) {
-        estimateBlockMathFallbackHeightPx(expression, density, isStreaming)
+    // The estimates are for 16px text.
+    val fallbackHeightPx = remember(expression, density, fontSizePx) {
+        (estimateBlockMathFallbackHeightPx(expression, density) * fontSizePx / 16f).toInt()
     }
-    val settledMinHeightPx = remember(expression, density) {
-        estimateBlockMathSettledMinHeightPx(expression, density)
+    val settledMinHeightPx = remember(expression, density, fontSizePx) {
+        (estimateBlockMathSettledMinHeightPx(expression, density) * fontSizePx / 16f).toInt()
     }
     // Unkeyed on purpose: the AndroidView factory (and the measurement callback it installs) runs
     // once. Saveable, so an equation scrolled back into view keeps its height.
     var measuredHeightPx by rememberSaveable { mutableIntStateOf(0) }
     // The same rule before and after the stream ends, so finishing never changes the height.
     val webViewHeight = if (measuredHeightPx > 0) {
-        maxOf(measuredHeightPx + with(density) { 8.dp.roundToPx() }, settledMinHeightPx)
+        maxOf(measuredHeightPx, settledMinHeightPx)
     } else {
         fallbackHeightPx
     }
@@ -1078,8 +1082,7 @@ private const val EQUATION_SETTLE_MS = 200L
 
 private fun estimateBlockMathFallbackHeightPx(
     expression: String,
-    density: androidx.compose.ui.unit.Density,
-    isStreaming: Boolean
+    density: androidx.compose.ui.unit.Density
 ): Int {
     val baseHeight = when {
         expression.contains("\\begin{align") || expression.contains("\\begin{gather") -> 76.dp
@@ -1090,9 +1093,7 @@ private fun estimateBlockMathFallbackHeightPx(
         else -> 40.dp
     }
 
-    val adjustedHeight = if (isStreaming) baseHeight + 12.dp else baseHeight
-
-    return with(density) { adjustedHeight.roundToPx() }
+    return with(density) { baseHeight.roundToPx() }
 }
 
 private fun estimateBlockMathSettledMinHeightPx(
@@ -1137,6 +1138,9 @@ internal fun createMathWebView(
         settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
+            // Pages are given the final text size. Android's own zoom enlarges the letters but not
+            // the room KaTeX leaves around them, so large text overlapped and was cut off.
+            textZoom = 100
             loadWithOverviewMode = true
             useWideViewPort = true
             allowFileAccess = false
@@ -1215,6 +1219,10 @@ private fun WebView.loadMathHtmlIfNeeded(html: String) {
         loadDataWithBaseURL("https://cdn.jsdelivr.net", html, "text/html", "UTF-8", null)
     }
 }
+
+/** This text size in CSS pixels, with the system's text-size setting applied. */
+private fun TextUnit.toCssPx(density: androidx.compose.ui.unit.Density): Float =
+    with(density) { (if (isSp) this@toCssPx else 16.sp).toDp().value }
 
 private fun Color.toCssColor(): String {
     return String.format("#%06X", 0xFFFFFF and toArgb())
@@ -1710,6 +1718,7 @@ internal fun buildMathHtml(
     expression: String,
     fgColor: String,
     isDisplay: Boolean,
+    fontSizePx: Float,
     fontScale: Float,
     horizontalPaddingPx: Int,
     verticalPaddingPx: Int
@@ -1727,11 +1736,13 @@ internal fun buildMathHtml(
             body {
                 background: transparent;
                 color: $fgColor;
+                font-size: ${fontSizePx}px;
                 padding: ${verticalPaddingPx}px ${horizontalPaddingPx}px;
                 overflow-x: ${if (isDisplay) "auto" else "hidden"};
                 overflow-y: hidden;
                 -webkit-overflow-scrolling: touch;
-                ${if (isDisplay) "text-align: center;" else "display: flex; align-items: flex-end;"}
+                display: flex;
+                ${if (isDisplay) "text-align: center; min-height: 100vh; flex-direction: column; justify-content: center;" else "align-items: flex-end;"}
             }
             body, .katex {
                 color: $fgColor;
@@ -1782,7 +1793,7 @@ private fun escapeForScript(value: String): String = value
 private fun buildInlineMathHtml(
     expression: String,
     fgColor: String,
-    fontScale: Float
+    fontSizePx: Float
 ): String {
     val escaped = escapeForScript(expression)
 
@@ -1801,6 +1812,7 @@ private fun buildInlineMathHtml(
             }
             body {
                 color: $fgColor;
+                font-size: ${fontSizePx}px;
                 display: inline-block;
             }
             body, .katex {
@@ -1808,7 +1820,7 @@ private fun buildInlineMathHtml(
                 font-family: -apple-system, BlinkMacSystemFont, 'Roboto', 'Noto Sans', sans-serif;
             }
             .katex {
-                font-size: ${fontScale}em;
+                font-size: 1em;
                 line-height: 1;
             }
             #math {
@@ -2118,7 +2130,7 @@ internal fun parseMarkdown(
                     elements.add(MarkdownElement.MathBlock(afterDelimiter.trimEnd(), isDisplay = true))
                 }
                 else -> {
-                    elements.addAll(parseTextWithTables(remainingText, baseColor, codeColor, linkColor))
+                    elements.addAll(parseTextWithTables(remainingText, baseColor, codeColor, linkColor, isStreaming))
                 }
             }
         }
@@ -2126,7 +2138,7 @@ internal fun parseMarkdown(
 
     // If no blocks found, parse entire text (with table detection)
     if (elements.isEmpty() && markdown.isNotBlank()) {
-        elements.addAll(parseTextWithTables(markdown, baseColor, codeColor, linkColor))
+        elements.addAll(parseTextWithTables(markdown, baseColor, codeColor, linkColor, isStreaming))
     }
 
     return elements
@@ -2143,7 +2155,8 @@ private fun parseTextWithTables(
     text: String,
     baseColor: Color,
     codeColor: Color,
-    linkColor: Color
+    linkColor: Color,
+    isStreaming: Boolean = false
 ): List<MarkdownElement> {
     val elements = mutableListOf<MarkdownElement>()
     val lines = text.lines()
@@ -2217,12 +2230,17 @@ private fun parseTextWithTables(
             val rows = mutableListOf<List<String>>()
 
             i += 2 // Skip header and separator
-            while (i < lines.size && isTableRow(lines[i])) {
-                rows.add(parseTableRow(lines[i]))
+            while (i < lines.size) {
+                // The row being written has no second cell yet; it still belongs to the table.
+                val unfinishedRow = isStreaming && i == lines.lastIndex && lines[i].trimStart().startsWith("|")
+                if (!unfinishedRow && !isTableRow(lines[i])) break
+                parseTableRow(lines[i]).takeIf { it.isNotEmpty() }?.let(rows::add)
                 i++
             }
 
             elements.add(MarkdownElement.Table(headers, rows, alignments))
+        } else if (isStreaming && isUnfinishedTableStart(lines, i)) {
+            break
         } else {
             val currentTrimmed = lines[i].trimStart()
             // Split merged numbered list items (e.g., "1. a,2. b" → separate lines)
@@ -2244,6 +2262,23 @@ private fun parseTextWithTables(
     flushTextBuffer()
     return elements
 }
+
+/**
+ * True when the lines from [index] on can still become a table: a header row whose separator has
+ * not arrived. Shown right away it flashed as "| Name | Price |" before turning into the table.
+ */
+private fun isUnfinishedTableStart(lines: List<String>, index: Int): Boolean {
+    val header = lines[index].trim()
+    if (!header.startsWith("|") || header.length > MAX_HELD_TABLE_HEADER) return false
+    return when (lines.lastIndex - index) {
+        0 -> true
+        1 -> lines[index + 1].all { it in "|:- \t" }
+        else -> false
+    }
+}
+
+/** A longer line that starts with "|" is more likely text, and must not stay hidden. */
+private const val MAX_HELD_TABLE_HEADER = 200
 
 internal fun isTableRow(line: String): Boolean {
     val trimmed = line.trim()

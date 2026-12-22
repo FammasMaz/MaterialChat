@@ -2,6 +2,7 @@ package com.materialchat.ui.screens.chat
 
 import android.os.Build
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,11 +10,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -21,6 +24,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.Density
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -29,6 +33,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.ReasoningEffort
+import com.materialchat.ui.components.MarkdownText
 import com.materialchat.ui.components.buildMathHtml
 import com.materialchat.ui.components.createMathWebView
 import com.materialchat.ui.screens.chat.components.SmoothStreamingText
@@ -216,6 +221,7 @@ class ChatOpenAndFinishTest {
                         expression = "\\frac{a}{b}",
                         fgColor = "#000000",
                         isDisplay = true,
+                        fontSizePx = 16f,
                         fontScale = 1.2f,
                         horizontalPaddingPx = 12,
                         verticalPaddingPx = 4
@@ -226,5 +232,48 @@ class ChatOpenAndFinishTest {
         }
         assertTrue("the page never finished", rendered.await(30, TimeUnit.SECONDS))
         assertEquals("1", count)
+    }
+
+    /** Large text used to push the top of a fraction out of its box. */
+    @Test
+    fun equationGrowsWithTheTextSizeAndSitsInTheMiddle() {
+        lateinit var root: View
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.5f)) {
+                    root = LocalView.current
+                    MarkdownText(markdown = "So:\n\n\$\$c = \\frac{699}{26} \\approx 26.9\$\$\n\nDone.")
+                }
+            }
+        }
+        fun page(view: View): WebView? = when (view) {
+            is WebView -> view
+            is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { page(view.getChildAt(it)) }
+            else -> null
+        }
+        var found = ""
+        compose.waitUntil(30_000) {
+            val answered = CountDownLatch(1)
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                val web = page(root) ?: return@runOnMainSync answered.countDown()
+                web.evaluateJavascript(
+                    """(function() {
+                        var math = document.getElementById('math');
+                        if (!math || !math.querySelector('.katex')) return '';
+                        var box = math.getBoundingClientRect();
+                        return [getComputedStyle(document.body).fontSize, box.top, innerHeight - box.bottom].join(' ');
+                    })()"""
+                ) {
+                    found = it.orEmpty().trim('"')
+                    answered.countDown()
+                }
+            }
+            answered.await(5, TimeUnit.SECONDS)
+            // Wait for the height that follows the first measurement, too.
+            found.isNotEmpty() && found.split(' ').drop(1).map(String::toFloat).let { (top, bottom) -> top >= 7f && bottom >= 7f }
+        }
+        val (size, top, bottom) = found.split(' ')
+        assertEquals("24px", size)
+        assertEquals("the equation is not centred: $found", top.toFloat(), bottom.toFloat(), 2f)
     }
 }

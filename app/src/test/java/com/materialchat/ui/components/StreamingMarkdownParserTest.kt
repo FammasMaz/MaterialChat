@@ -64,6 +64,28 @@ class StreamingMarkdownParserTest {
     }
 
     @Test
+    fun `a table never shows as raw text while it is written`() {
+        val text = "Compare:\n\n| Name | Price |\n| :--- | ---: |\n| Small | 499 |\n| Middle | 699 |\n\nDone."
+        for (length in 1..text.length) {
+            val blocks = full(text.take(length))
+            val shown = blocks.filterIsInstance<MarkdownElement.TextBlock>().joinToString { it.source }
+            assertTrue("after $length characters: $shown", '|' !in shown)
+        }
+        val halfRow = full(text.substringBefore("dle |")).filterIsInstance<MarkdownElement.Table>().single()
+        assertEquals(listOf(listOf("Small", "499"), listOf("Mid")), halfRow.rows)
+    }
+
+    @Test
+    fun `text that only looks like a table start is shown`() {
+        fun shown(text: String, streaming: Boolean) =
+            parseMarkdown(text, Color.Black, Color.Black, Color.Blue, streaming).filterIsInstance<MarkdownElement.TextBlock>().map { it.source }
+        assertEquals(listOf("|x| is positive"), shown("|x| is positive", streaming = false))
+        assertEquals(listOf("|x| is positive\nand so"), shown("|x| is positive\nand so", streaming = true))
+        val long = "|x| " + "words ".repeat(50).trim()
+        assertEquals(listOf(long), shown(long, streaming = true))
+    }
+
+    @Test
     fun `an opener that is still waiting keeps later blocks open`() {
         val text = "Price is ${'$'}${'$'} here\n```\ncode\n```\nand ${'$'}${'$'} there"
         val parser = StreamingMarkdownParser()

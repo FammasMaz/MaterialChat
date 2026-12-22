@@ -2,7 +2,6 @@ package com.materialchat.ui.screens.chat.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
@@ -206,6 +205,11 @@ fun MessageActionRow(
         animationSpec = ExpressiveMotion.Spatial.contentSize(),
         label = "messageActionSegmentWidth"
     )
+    val statsPadding by animateDpAsState(
+        targetValue = if (statsExpanded) 10.dp else 0.dp,
+        animationSpec = ExpressiveMotion.Effects.reveal(),
+        label = "messageActionStatsPadding"
+    )
 
     Row(
         modifier = modifier
@@ -240,12 +244,9 @@ fun MessageActionRow(
                     hapticPattern = HapticPattern.CLICK,
                     hapticsEnabled = hapticsEnabled,
                     onClick = onToggleStats,
-                    modifier = if (statsExpanded) {
-                        Modifier.weight(1f, fill = false).widthIn(min = MessageActionRowItemSize)
-                    } else {
-                        Modifier.width(MessageActionRowItemSize)
-                    },
-                    contentPadding = if (statsExpanded) 10.dp else 0.dp
+                    modifier = Modifier.weight(1f, fill = false),
+                    fitContent = true,
+                    contentPadding = statsPadding
                 ) {
                     ActionGlyph(
                         icon = Icons.Outlined.Bolt,
@@ -253,8 +254,12 @@ fun MessageActionRow(
                     )
                     AnimatedVisibility(
                         visible = statsExpanded,
-                        enter = fadeIn(animationSpec = ExpressiveMotion.Effects.alpha()),
-                        exit = fadeOut(animationSpec = ExpressiveMotion.Effects.alpha())
+                        // The width moves with the text. Snapping back to an icon squeezed the fading
+                        // figures into "…".
+                        enter = expandHorizontally(animationSpec = ExpressiveMotion.Spatial.expand<IntSize>()) +
+                            fadeIn(animationSpec = ExpressiveMotion.Effects.alpha()),
+                        exit = shrinkHorizontally(animationSpec = ExpressiveMotion.Spatial.collapse<IntSize>()) +
+                            fadeOut(animationSpec = ExpressiveMotion.Effects.alpha())
                     ) {
                         Text(
                             text = stats.segments().joinToString(" · "),
@@ -263,7 +268,7 @@ fun MessageActionRow(
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(end = 2.dp)
+                            modifier = Modifier.padding(start = 6.dp, end = 2.dp)
                         )
                     }
                 }
@@ -351,6 +356,7 @@ private fun ActionSegment(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     contentPadding: Dp = 0.dp,
+    fitContent: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
     val haptics = rememberHapticFeedback()
@@ -418,7 +424,7 @@ private fun ActionSegment(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
+                .then(if (fitContent) Modifier.widthIn(min = MessageActionRowItemSize) else Modifier.fillMaxWidth())
                 .height(MessageActionRowItemSize)
                 .graphicsLayer {
                     scaleX = scale
@@ -439,10 +445,9 @@ private fun ActionSegment(
             Row(
                 modifier = Modifier
                     .height(MessageActionRowItemSize)
-                    .animateContentSize(animationSpec = ExpressiveMotion.Spatial.contentSize())
                     .padding(horizontal = contentPadding),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.Center,
                 content = content
             )
         }

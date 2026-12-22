@@ -412,7 +412,8 @@ fun MessageBubble(
                         }
                         .widthIn(min = 40.dp, max = bubbleStyle.maxWidth)
                         // Keep a little air around the bubble so tonal edges never kiss the list clip.
-                        .padding(horizontal = 2.dp, vertical = 1.dp)
+                        .padding(horizontal = 2.dp, vertical = 1.dp),
+                    contentModifier = Modifier
                         .animateContentSize(
                             // Streaming responses retarget this animation many times per second.
                             // Use a critically-damped spring and top alignment so the bubble can

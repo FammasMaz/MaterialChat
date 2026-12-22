@@ -28,6 +28,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
@@ -98,7 +99,7 @@ class HomeListRegressionTest {
             }
         }
 
-    private fun showList(direction: LayoutDirection = LayoutDirection.Ltr) = show(direction = direction) {
+    private fun showList(direction: LayoutDirection = LayoutDirection.Ltr, fontScale: Float = 1f) = show(fontScale, direction) {
         GroupedConversationList(
             groups = groups,
             listState = listState,
@@ -258,6 +259,28 @@ class HomeListRegressionTest {
             image.getPixel((24 * dp).toInt(), (7 * dp).toInt()),
             image.getPixel((49 * dp).toInt(), (24 * dp).toInt())
         )
+    }
+
+    @Test
+    fun largeTextKeepsEveryDateInsideItsRow() {
+        fun chat(id: String, title: String, time: String, parentId: String? = null) = item(id, title, parentId)
+            .let { it.copy(conversation = it.conversation.copy(modelName = "llama3.2"), providerName = "Local Ollama", relativeTime = time) }
+        groups = listOf(
+            group(chat("a", "Trip to Lisbon", "7:50 PM"), listOf(chat("b", "Hotels", "6:50 PM", "a"))),
+            group(chat("c", "Old plans", "Archived 8:50 PM").let { it.copy(conversation = it.conversation.copy(isArchived = true)) })
+        )
+        showList(fontScale = 1.5f)
+        compose.waitForIdle()
+        save("home-large-font")
+        fun bounds(text: String) = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val arrow = compose.onNodeWithContentDescription("Collapse branches", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val branches = bounds("1 branch")
+        val date = bounds("7:50 PM")
+        assertTrue("date $date runs under the arrow $arrow", date.right <= arrow.left)
+        assertTrue("date $date touches the label $branches", branches.right < date.left)
+        val archived = bounds("Archived 8:50 PM")
+        val row = row("Old plans").fetchSemanticsNode().boundsInRoot
+        assertTrue("date $archived leaves its row $row", archived.right <= row.right && archived.left >= row.left)
     }
 
     @Test

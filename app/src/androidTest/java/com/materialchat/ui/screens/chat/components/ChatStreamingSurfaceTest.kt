@@ -15,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -41,6 +43,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -187,6 +190,70 @@ class ChatStreamingSurfaceTest {
         compose.mainClock.advanceTimeBy(2_000)
         compose.onNodeWithTag(STREAMING_TAIL_INDICATOR_TAG, useUnmergedTree = true).assertDoesNotExist()
         saveEvidence("settled-reply")
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun aGrowingReplyKeepsItsRoundCorners() {
+        var message by mutableStateOf(
+            Message(id = "m", conversationId = "c", role = MessageRole.ASSISTANT, content = "Short.")
+        )
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MaterialTheme(colorScheme = lightColorScheme(background = Color.White)) {
+                Surface(Modifier.fillMaxSize(), color = Color.White) {
+                    MessageBubble(messageItem = MessageUiItem(message = message), onCopy = {}, hapticsEnabled = false)
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        message = message.copy(content = "A longer reply.\n".repeat(12).trim())
+        val white = android.graphics.Color.WHITE
+        val heights = mutableSetOf<Int>()
+        repeat(12) {
+            compose.mainClock.advanceTimeByFrame()
+            val image = compose.onRoot().captureToImage().asAndroidBitmap()
+            val dp = compose.density.density
+            // Down the middle of the text column: the last bubble pixel is its bottom edge.
+            val middle = (60 * dp).toInt()
+            val bottom = (image.height - 1 downTo 0).first { y -> image.getPixel(middle, y) != white }
+            val edge = (0 until image.width).first { x -> image.getPixel(x, bottom - (40 * dp).toInt()) != white }
+            heights += bottom
+            assertEquals("square corner at height $bottom", white, image.getPixel(edge + 1, bottom - 1))
+            if (it == 5) saveEvidence("growing-reply")
+        }
+        assertTrue("the bubble was not caught while growing: $heights", heights.size > 3)
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun speedFiguresCloseWithoutSnapping() {
+        var open by mutableStateOf(true)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MaterialTheme {
+                MessageActionRow(
+                    specs = emptyList(),
+                    onAction = {},
+                    stats = MessageSpeedStats(tps = "42 tok/s", total = "11s"),
+                    statsExpanded = open,
+                    onToggleStats = {},
+                    bookmark = null,
+                    elapsedLabel = null,
+                    hapticsEnabled = false
+                )
+            }
+        }
+        fun width() = compose.onNode(hasClickAction()).fetchSemanticsNode().size.width
+        compose.mainClock.advanceTimeBy(1_000)
+        val wide = width()
+        open = false
+        val steps = List(60) { compose.mainClock.advanceTimeByFrame(); width() }
+        val icon = with(compose.density) { 40.dp.roundToPx() }
+        assertTrue("the figures were never shown: $wide", wide > icon * 2)
+        assertEquals("closed width", icon.toFloat(), steps.last().toFloat(), 2f)
+        val biggest = (listOf(wide) + steps).zipWithNext { a, b -> a - b }.max()
+        assertTrue("shrank by $biggest px in one frame, from $wide: $steps", biggest < (wide - icon) / 2)
         compose.mainClock.autoAdvance = true
     }
 

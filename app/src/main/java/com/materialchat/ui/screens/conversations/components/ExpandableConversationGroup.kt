@@ -213,7 +213,7 @@ fun ExpandableConversationGroup(
                             modifier = Modifier
                                 .size(ExpressiveSizes.Tile)
                                 .clip(tileShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                                .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             if (group.parent.conversation.icon != null) {
@@ -247,65 +247,24 @@ fun ExpandableConversationGroup(
                                 overflow = TextOverflow.Ellipsis
                             )
 
-                            // Provider, model, and branch count badges
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            RowMetaLine(
+                                providerName = group.parent.providerName,
+                                modelName = group.parent.conversation.modelName
                             ) {
-                                // Provider name badge - M3: primaryContainer
-                                Text(
-                                    text = group.parent.providerName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier
-                                        .clip(ExpressiveShapes.Chip) // M3: full (pill)
-                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-
-                                // Model name absorbs the squeeze (weighted + ellipsis) so the
-                                // date is never crushed into one glyph per line.
-                                Text(
-                                    text = group.parent.conversation.modelName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    // Only weighted child: the unweighted date is measured
-                                    // first and keeps its intrinsic width.
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                if (group.parent.conversation.isArchived) {
-                                    Text(
-                                        text = "Archived",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier
-                                            .clip(ExpressiveShapes.Chip)
-                                            .background(MaterialTheme.colorScheme.secondaryContainer)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-
                                 // Branch count badge - M3: secondaryContainer
                                 if (group.hasBranches) {
                                     Text(
                                         text = "${group.branchCount} ${if (group.branchCount == 1) "branch" else "branches"}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
                                         modifier = Modifier
                                             .clip(ExpressiveShapes.Chip) // M3: full (pill)
-                                            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
+                                            .background(MaterialTheme.colorScheme.secondaryContainer)
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
-
                                 if (group.parent.conversation.isPinned) RowPinnedIcon()
-
-                                // Time rides the metadata line: as a sibling of the title it
-                                // clipped names that had room to spare. No weighted spacer: it
-                                // would halve the model name's share of the slack.
                                 if (group.parent.isStreaming) {
                                     GroupActiveIndicator()
                                 } else {

@@ -40,6 +40,9 @@ internal fun Modifier.drawClip(shape: Shape): Modifier = drawWithCache {
  * A plain Material container (fill, shape, content colour, traversal group) for content that can
  * grow very tall, using [drawClip] so its lower part keeps receiving touches. Everything else
  * should stay on `Surface`.
+ *
+ * [contentModifier] sits inside the fill and the clip. A size animation belongs there, so the
+ * corners follow the animated edge; in [modifier] it cuts them off square while the size changes.
  */
 @Composable
 internal fun TallSurface(
@@ -48,6 +51,7 @@ internal fun TallSurface(
     modifier: Modifier = Modifier,
     border: BorderStroke? = null,
     contentColor: Color = contentColorFor(color),
+    contentModifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     CompositionLocalProvider(LocalContentColor provides contentColor) {
@@ -56,7 +60,8 @@ internal fun TallSurface(
                 .then(if (border != null) Modifier.border(border, shape) else Modifier)
                 .background(color, shape)
                 .drawClip(shape)
-                .semantics { isTraversalGroup = true },
+                .semantics { isTraversalGroup = true }
+                .then(contentModifier),
             propagateMinConstraints = true
         ) {
             content()
