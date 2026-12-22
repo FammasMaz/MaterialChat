@@ -9,6 +9,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.WindowInsets
 import java.time.ZonedDateTime
 import java.time.Duration
@@ -1517,16 +1519,11 @@ private fun SearchResultsList(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 16.dp,
-            // The keyboard covers the toolbar and the last results while it is open.
-            bottom = maxOf(
-                listBottomClearance(),
-                WindowInsets.ime.asPaddingValues().calculateBottomPadding() + HomeListInsets.RowGap
-            )
-        ),
+        // The keyboard covers the toolbar and the last results while it is open. As insets, its
+        // height is read during layout, so the results are not recomposed while it moves.
+        contentPadding = WindowInsets(16.dp, 16.dp, 16.dp, listBottomClearance())
+            .union(WindowInsets.ime.add(WindowInsets(bottom = HomeListInsets.RowGap)))
+            .asPaddingValues(),
         verticalArrangement = Arrangement.spacedBy(SegmentedRowShapes.Gap)
     ) {
         itemsIndexed(

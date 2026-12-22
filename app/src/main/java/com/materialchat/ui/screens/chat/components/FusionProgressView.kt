@@ -27,10 +27,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -189,15 +189,14 @@ private fun FusionModelCard(
     val motionGate = rememberParticleMotionGate()
     val pulseAlpha = if (response.isStreaming && motionGate.motionAllowed) {
         val transition = rememberInfiniteTransition(label = "fusionCardPulse")
-        val animated by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 1f,
             targetValue = 0.4f,
             animationSpec = ExpressiveMotion.Spatial.bob(MaterialChatMotion.Durations.Pulse),
             label = "fusionCardPulseAlpha"
         )
-        animated
     } else {
-        1f
+        null
     }
 
     Surface(
@@ -214,7 +213,8 @@ private fun FusionModelCard(
                 modifier = Modifier
                     .padding(top = 5.dp)
                     .size(8.dp)
-                    .alpha(pulseAlpha)
+                    // Read while drawing: the whole card used to recompose on every frame.
+                    .graphicsLayer { alpha = pulseAlpha?.value ?: 1f }
                     .background(color = accent, shape = CircleShape)
             )
 
