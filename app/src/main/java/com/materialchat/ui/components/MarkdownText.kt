@@ -1706,7 +1706,7 @@ private fun estimateMathBlockHeightDp(expression: String): androidx.compose.ui.u
     }
 }
 
-private fun buildMathHtml(
+internal fun buildMathHtml(
     expression: String,
     fgColor: String,
     isDisplay: Boolean,

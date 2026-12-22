@@ -21,6 +21,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.ReasoningEffort
+import com.materialchat.ui.components.buildMathHtml
 import com.materialchat.ui.components.createMathWebView
 import com.materialchat.ui.screens.chat.components.SmoothStreamingText
 import org.junit.Assert.assertEquals
@@ -153,11 +154,19 @@ class ChatOpenAndFinishTest {
                     rendered.countDown()
                 }
             }.apply {
+                // Offline: only files the app itself hands over can load.
+                clearCache(true)
+                settings.blockNetworkLoads = true
                 loadDataWithBaseURL(
                     "https://cdn.jsdelivr.net",
-                    """<html><body><div id="m"></div>
-                    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-                    <script>katex.render("\\frac{a}{b}", document.getElementById('m'))</script></body></html>""",
+                    buildMathHtml(
+                        expression = "\\frac{a}{b}",
+                        fgColor = "#000000",
+                        isDisplay = true,
+                        fontScale = 1.2f,
+                        horizontalPaddingPx = 12,
+                        verticalPaddingPx = 4
+                    ),
                     "text/html", "UTF-8", null
                 )
             }
