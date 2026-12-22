@@ -52,9 +52,10 @@ class ConversationRepositoryImpl @Inject constructor(
     // ========== Conversation Operations ==========
 
     override fun observeConversations(): Flow<List<Conversation>> {
+        // Every saved message re-runs this query; the list is nearly always the same as before.
         return conversationDao.getAllConversations().map { entities ->
             entities.toConversationDomainList()
-        }.flowOn(Dispatchers.IO)
+        }.distinctUntilChanged().flowOn(Dispatchers.IO)
     }
 
     override suspend fun getConversation(conversationId: String): Conversation? {
@@ -142,15 +143,15 @@ class ConversationRepositoryImpl @Inject constructor(
     override fun observeArchivedConversations(): Flow<List<Conversation>> {
         return conversationDao.getArchivedConversations().map { entities ->
             entities.toConversationDomainList()
-        }.flowOn(Dispatchers.IO)
+        }.distinctUntilChanged().flowOn(Dispatchers.IO)
     }
 
-    override suspend fun archiveConversation(conversationId: String) {
+    override suspend fun archiveConversation(conversationId: String, archiveTime: Long?) {
         val rootConversationId = resolveThreadRootId(conversationId) ?: return
         conversationDao.updateArchivedStateForTree(
             rootConversationId = rootConversationId,
             archived = true,
-            archiveTime = System.currentTimeMillis()
+            archiveTime = archiveTime ?: System.currentTimeMillis()
         )
     }
 

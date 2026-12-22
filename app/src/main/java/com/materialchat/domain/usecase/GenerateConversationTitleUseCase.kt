@@ -160,12 +160,17 @@ class GenerateConversationTitleUseCase @Inject constructor(
                     } else {
                         Log.d(TAG, "Parsed - icon: ${parsed.icon}, title: ${parsed.title}")
                         val saved = if (replaceExisting) {
-                            conversationRepository.updateConversationTitleAndIcon(
-                                conversationId,
-                                parsed.title,
-                                parsed.icon
-                            )
-                            true
+                            // A name typed while the model was working wins over the generated one.
+                            val untouched =
+                                conversationRepository.getConversation(conversationId)?.title == conversation.title
+                            if (untouched) {
+                                conversationRepository.updateConversationTitleAndIcon(
+                                    conversationId,
+                                    parsed.title,
+                                    parsed.icon
+                                )
+                            }
+                            untouched
                         } else {
                             conversationRepository.nameUntitledConversation(conversationId, parsed.title, parsed.icon)
                         }

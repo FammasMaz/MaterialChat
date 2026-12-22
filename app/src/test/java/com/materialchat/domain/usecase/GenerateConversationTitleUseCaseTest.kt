@@ -70,6 +70,17 @@ class GenerateConversationTitleUseCaseTest {
     }
 
     @Test
+    fun `a name typed while a new title is being written wins`() = runTest {
+        answer = Result.success("Portugal In Spring")
+        coEvery { conversations.getConversation("c") } returnsMany listOf("Trip to Lisbon", "My own name").map {
+            Conversation(id = "c", title = it, providerId = "p", modelName = "m")
+        }
+        assertTrue(generateTitle("c", "question", "answer", replaceExisting = true).isFailure)
+        coVerify(exactly = 0) { conversations.updateConversationTitleAndIcon(any(), any(), any()) }
+        coVerify(exactly = 0) { conversations.updateConversationTitleGenerationMetadata(any(), any(), any(), any()) }
+    }
+
+    @Test
     fun `an automatic title does not replace a name typed in the meantime`() = runTest {
         answer = Result.success("Portugal In Spring")
         assertTrue(generateTitle("c", "question", "answer").isFailure)
