@@ -69,6 +69,8 @@ import com.materialchat.ui.components.HomeSettingsSlot
 import com.materialchat.ui.components.rememberHomeSettingsPalette
 import com.materialchat.ui.components.rememberDeviceTilt
 import com.materialchat.ui.components.rememberHapticFeedback
+import com.materialchat.ui.screens.conversations.listBottomClearance
+import com.materialchat.ui.screens.conversations.sideInsetsPadding
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.MaterialChatMotion
 import com.materialchat.ui.theme.particles.rememberParticleMotionGate
@@ -171,7 +173,8 @@ fun ExploreScreen(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = paddingValues.calculateTopPadding()),
+                .padding(top = paddingValues.calculateTopPadding())
+                .sideInsetsPadding(),
             shape = ExpressiveShapes.ScreenContainer,
             color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
@@ -181,7 +184,7 @@ fun ExploreScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = 16.dp,
-                    bottom = 96.dp
+                    bottom = listBottomClearance()
                 ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

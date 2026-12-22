@@ -2,21 +2,29 @@ package com.materialchat.ui.screens.personas
 
 import android.graphics.Bitmap
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.materialchat.data.local.database.MaterialChatDatabase
 import com.materialchat.data.local.database.entity.ConversationEntity
+import com.materialchat.domain.model.Persona
 import com.materialchat.ui.screens.chat.ContextWindowUsage
 import com.materialchat.ui.screens.chat.components.ChatTopBar
 import com.materialchat.ui.screens.personas.components.PersonaPickerSheet
+import com.materialchat.ui.screens.personas.components.personaColor
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -43,6 +51,7 @@ class NewChatWithoutMemoryTest {
                     isVisible = true,
                     onDismiss = {},
                     onPersonaSelected = {},
+                    onNoPersona = {},
                     onNewChatWithoutMemory = { started++ }
                 )
             }
@@ -57,6 +66,45 @@ class NewChatWithoutMemoryTest {
         compose.onNodeWithText("New chat without memory").performClick()
         compose.waitForIdle()
         assertEquals(1, started)
+    }
+
+    @Test
+    fun noPersonaStartsAPlainChat() {
+        val started = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme {
+                PersonaPickerSheet(
+                    personas = listOf(Persona(name = "Pirate", systemPrompt = "Arr", description = "Talks like one")),
+                    isVisible = true,
+                    onDismiss = { started += "dismissed" },
+                    onPersonaSelected = { started += it.name },
+                    onNoPersona = { started += "plain" },
+                    onNewChatWithoutMemory = {}
+                )
+            }
+        }
+        compose.waitForIdle()
+        if (android.os.Build.VERSION.SDK_INT >= 28) saveScreenshot("new-chat-sheet")
+        // Not a touch: on a small screen the half-open sheet leaves the last row below the edge.
+        compose.onNodeWithText("No persona").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("Pirate").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(listOf("plain", "Pirate"), started)
+    }
+
+    @Test
+    fun personaTilesFollowTheTheme() {
+        var light = Color.Unspecified
+        var dark = Color.Unspecified
+        val persona = Persona(name = "Pirate", systemPrompt = "Arr")
+        compose.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) { light = personaColor(persona) }
+            MaterialTheme(colorScheme = darkColorScheme()) { dark = personaColor(persona) }
+        }
+        compose.runOnIdle {
+            assertTrue("light tile $light", light.luminance() > 0.5f)
+            assertTrue("dark tile $dark", dark.luminance() < 0.2f)
+        }
     }
 
     @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)

@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.materialchat.domain.model.Persona
@@ -46,11 +47,13 @@ import kotlin.math.absoluteValue
 import com.materialchat.ui.components.ExpressiveSuggestionChip
 
 /**
- * Generates a persona colour from the color seed or name hash.
+ * Generates a persona colour from the color seed or name hash: pale, or dark in a dark theme.
  */
-private fun personaColor(persona: Persona): Color {
+@Composable
+internal fun personaColor(persona: Persona): Color {
     val hue = ((persona.colorSeed ?: persona.name.hashCode().absoluteValue) % 360).toFloat()
-    return Color.hsl(hue, 0.35f, 0.85f)
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    return Color.hsl(hue, 0.35f, if (dark) 0.30f else 0.85f)
 }
 
 /**

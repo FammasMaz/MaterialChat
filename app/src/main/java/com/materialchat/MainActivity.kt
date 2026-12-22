@@ -502,6 +502,10 @@ fun MaterialChatApp(
                 onPersonaSelected = { persona ->
                     mainViewModel.createNewConversationWithPersona(persona.id)
                 },
+                onNoPersona = {
+                    mainViewModel.hidePersonaPicker()
+                    mainViewModel.createNewConversation()
+                },
                 onNewChatWithoutMemory = { mainViewModel.createConversationWithoutMemory() }
             )
         }

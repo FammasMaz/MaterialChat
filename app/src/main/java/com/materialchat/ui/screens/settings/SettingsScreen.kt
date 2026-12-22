@@ -150,6 +150,7 @@ import com.materialchat.domain.model.UpdateState
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
+import com.materialchat.ui.screens.conversations.listBottomClearance
 import com.materialchat.ui.screens.settings.components.AddProviderSheet
 import com.materialchat.ui.screens.settings.components.ProviderCard
 import com.materialchat.ui.screens.settings.components.SettingsChoiceGroup
@@ -909,9 +910,8 @@ private fun SuccessContent(
             start = 16.dp,
             end = 16.dp,
             top = 16.dp,
-            // Clear the floating navigation pill: at a flat 16dp the last provider's action row
-            // sat underneath it and could not be tapped.
-            bottom = 112.dp
+            // Clear the floating navigation pill, also above a 3-button navigation bar.
+            bottom = listBottomClearance()
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
