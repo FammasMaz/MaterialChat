@@ -83,4 +83,32 @@ class MessageBubbleThinkingTest {
 
         compose.onNodeWithText(thinking).assertIsDisplayed()
     }
+
+    @Test
+    fun reasoningOpenedDuringTheAnswerStaysOpenWhenItEnds() {
+        var message by mutableStateOf(completedMessage().copy(isStreaming = true))
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MaterialTheme {
+                MessageBubble(
+                    messageItem = MessageUiItem(message = message),
+                    onCopy = {},
+                    alwaysShowThinking = false,
+                    hapticsEnabled = false
+                )
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        // The preview is there from the start of the answer, so its end moves nothing.
+        compose.onNodeWithText("The user wants a sorting algorithm.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Expand thinking").performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithText(thinking).assertIsDisplayed()
+
+        message = message.copy(isStreaming = false)
+        compose.mainClock.advanceTimeBy(2_000)
+
+        compose.onNodeWithText(thinking).assertIsDisplayed()
+        compose.mainClock.autoAdvance = true
+    }
 }

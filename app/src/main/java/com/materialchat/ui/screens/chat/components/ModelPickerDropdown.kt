@@ -301,9 +301,9 @@ private fun ModelMenuItem(
     val haptics = rememberHapticFeedback()
     val selectionTone by animateColorAsState(
         targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.secondaryContainer
+            MaterialTheme.colorScheme.primaryContainer
         } else {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0f)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0f)
         },
         animationSpec = ExpressiveMotion.Effects.color(),
         label = "modelMenuSelectionTone"
@@ -316,7 +316,7 @@ private fun ModelMenuItem(
     // Animate text color on selection
     val textColor by animateColorAsState(
         targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
+            MaterialTheme.colorScheme.onPrimaryContainer
         } else {
             MaterialTheme.colorScheme.onSurface
         },
@@ -347,7 +347,7 @@ private fun ModelMenuItem(
                         imageVector = Icons.Filled.Check,
                         contentDescription = "Selected",
                         modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
             }

@@ -254,27 +254,50 @@ private val htmlNumberedListItemPattern = Regex("^\\d+\\.\\s+(.+)")
 private val brTagPattern = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
 /** Streaming: an unclosed opening code fence. */
 private val unclosedCodeFencePattern = Regex("(^|\\n)[ \\t]*```([^\\n`]*)\\n?")
-/** Streaming: an unclosed opening $$ display-math delimiter. */
-private val unclosedMathDelimiterPattern = Regex("(^|\\n)\\$\\$\\n?")
+/** Streaming: an opening $$, \\[ or \\begin{...} (group 1) whose other half has not arrived. */
+private val unclosedMathPattern = Regex(
+    "(?:^|\\n)[ \\t]*(?:\\$\\$|\\\\\\[|\\\\begin\\{(equation|align|gather|aligned|gathered)\\})\\n?"
+)
+/** Streaming: the first half of an equation's end, such as "\\en" or a single "$". */
+private val halfMathEndPattern = Regex("""(?:\\(?:e(?:n(?:d(?:\{[a-z]*)?)?)?)?|\$)$""")
 /** A LaTeX command, e.g. "\\frac". */
 private val latexCommandPattern = Regex("""\\[a-zA-Z]+""")
 /** LaTeX text/atom wrappers used by inline-math preview. */
 private val latexTextWrapperPreviewPattern = Regex("""\\(text|mathrm|operatorname)\{([^}]*)\}""")
 
 /**
- * Combined inline-formatting pattern (bold, italic, code, links, inline math,
- * citations). Hoisted because [parseInlineFormatting] runs once per source line
- * per text block; previously the pattern was recompiled on every call.
+ * Combined inline-formatting pattern, shared by the text and the web page renderer. Hoisted
+ * because [parseInlineFormatting] runs once per source line; previously it was recompiled on
+ * every call. Groups: 2 bold, 4 emphasis, 5 code, 6 and 7 link text and address, 8 and 9
+ * inline math, 10 citation, 11 struck through, 12 bare address, 13 escaped character.
+ * Underscores inside a word are part of the word (my_file_name).
  */
 private val inlineMarkdownPattern = Regex(
-    """(\*\*|__)(.*?)\1""" +
-        """|(\*|_)(?!\s)(.*?)(?!\s)\3""" +
+    """(\*\*|(?<!\w)__)(?=\S)(.+?)(?<=\S)\1(?!\*)(?:(?<=\*)|(?!\w))""" +
+        """|((?<!\*)\*|(?<!\w)_)(?!\s|\3)(.+?)(?<!\s)\3(?:(?<=\*)|(?!\w))""" +
         """|`([^`]+)`""" +
-        """|\[([^\]]+)\]\(([^)]+)\)""" +
+        """|!?(?<!\\)\[(?!\])([^\[\]]*+(?:\[[^\[\]]*\][^\[\]]*+)*+)\]""" +
+        """\((?!\))([^()\s]*+(?:\([^()\s]*\)[^()\s]*+)*+)(?:\s+"[^"]*")?\)""" +
         """|\\\((.+?)\\\)""" +
-        "|(?<!\\\$)\\\$(?!\\\$|\\s)([^\\\$\\n]+?)(?<!\\s)\\\$(?!\\\$|\\d)" +
-        """|(?<!\[)\[(\d{1,2})\](?!\()"""
+        "|(?<![\\\\\\$])\\\$(?![\\$\\s])([^\\$\\n]+?)(?<!\\s)\\\$(?![\\$\\d])" +
+        """|(?<!\[)\[(\d{1,2})\](?!\()""" +
+        """|~~(?=\S)(.+?)(?<=\S)~~""" +
+        """|(?<![\w/])(https?://[^\s<>"'`|*\[\]]*[^\s<>"'`|*\[\].,;:!?)_~])""" +
+        """|\\([*_$#~`>|+\-.!\\])"""
 )
+
+/** A line that holds only the start of its formatting: "##", "-", "2.", "- [ ]", "\\beg". */
+private val loneMarkerPattern = Regex(
+    """^\s*(?:>\s*)*(?:#{1,6}|-{1,2}|[+*]|\d{1,3}\.|[-+*]\s+\[[ xX]?\]?|\\[a-z]{0,5}(?:\{[a-z]*\}?)?)?$"""
+)
+/** A link whose address, or the bracket before it, is still being written. */
+private val openLinkPattern = Regex("""!?(?<!\\)\[([^\[\]]+)(?:\]\(.*|\])?$""")
+private val openDollarMathPattern = Regex("(?<![\\w\\$\\\\])\\$(?=[A-Za-z\\\\(\\{])")
+private val openEmphasisPattern = Regex(
+    """\*{2,3}(?=[^\s*])|(?<![\w*])\*(?=[^\s*])|(?<!\w)_{1,2}(?=[^\s_])|~~(?=[^\s~])"""
+)
+/** Task list item: "[ ] open" or "[x] done". */
+private val taskItemPattern = Regex("""^\[([ xX])\]\s+""")
 
 /**
  * Combined block pattern (code fences, $$...$$, \[...\], LaTeX environments).
@@ -481,7 +504,7 @@ private fun MarkdownContent(
                     MathBlockView(
                         expression = element.expression,
                         backgroundColor = codeBlockBackground,
-                        isStreaming = isStreaming
+                        isGrowing = isStreaming && element === content.last()
                     )
                 }
                 is MarkdownElement.Blockquote -> {
@@ -959,7 +982,7 @@ private fun InlineMathView(
 private fun MathBlockView(
     expression: String,
     backgroundColor: Color,
-    isStreaming: Boolean
+    isGrowing: Boolean
 ) {
     // Keep the same renderer for streaming and settled messages so equations do not
     // jump from monospace/Unicode fallback into KaTeX after the stream ends.
@@ -1006,9 +1029,9 @@ private fun MathBlockView(
     }
     // While it is being written the equation changes many times a second. Loading each step
     // flickered and flashed parse errors, so the page waits until the text holds still.
-    var shownHtml by remember { mutableStateOf(html.takeUnless { isStreaming }) }
-    LaunchedEffect(html) {
-        if (isStreaming) delay(EQUATION_SETTLE_MS)
+    var shownHtml by remember { mutableStateOf(html.takeUnless { isGrowing }) }
+    LaunchedEffect(html, isGrowing) {
+        if (isGrowing) delay(EQUATION_SETTLE_MS)
         shownHtml = html
     }
 
@@ -1542,35 +1565,22 @@ private fun markdownTextBlockToHtml(source: String): String {
                 flushParagraph()
                 closeList()
             }
-            trimmed.startsWith("#### ") -> {
+            headingPattern.matches(trimmed) -> {
                 flushParagraph()
                 closeList()
-                html.append("<h4>").append(markdownInlineToHtml(trimmed.removePrefix("#### "))).append("</h4>")
-            }
-            trimmed.startsWith("### ") -> {
-                flushParagraph()
-                closeList()
-                html.append("<h3>").append(markdownInlineToHtml(trimmed.removePrefix("### "))).append("</h3>")
-            }
-            trimmed.startsWith("## ") -> {
-                flushParagraph()
-                closeList()
-                html.append("<h2>").append(markdownInlineToHtml(trimmed.removePrefix("## "))).append("</h2>")
-            }
-            trimmed.startsWith("# ") -> {
-                flushParagraph()
-                closeList()
-                html.append("<h1>").append(markdownInlineToHtml(trimmed.removePrefix("# "))).append("</h1>")
+                val (marks, title) = headingPattern.matchEntire(trimmed)!!.destructured
+                html.append("<h${marks.length}>").append(markdownInlineToHtml(title)).append("</h${marks.length}>")
             }
             htmlBulletListItemPattern.matches(trimmed) -> {
                 ensureList("ul")
                 val item = htmlBulletListItemPattern.find(trimmed)?.groupValues?.getOrNull(1).orEmpty()
-                html.append("<li>").append(markdownInlineToHtml(item)).append("</li>")
+                    .replace(taskItemPattern) { if (it.groupValues[1] == " ") "☐ " else "☑ " }
+                html.append(listItemTag(line)).append(markdownInlineToHtml(item)).append("</li>")
             }
             htmlNumberedListItemPattern.matches(trimmed) -> {
                 ensureList("ol")
                 val item = htmlNumberedListItemPattern.find(trimmed)?.groupValues?.getOrNull(1).orEmpty()
-                html.append("<li>").append(markdownInlineToHtml(item)).append("</li>")
+                html.append(listItemTag(line)).append(markdownInlineToHtml(item)).append("</li>")
             }
             else -> {
                 closeList()
@@ -1584,17 +1594,22 @@ private fun markdownTextBlockToHtml(source: String): String {
     return html.toString()
 }
 
+private fun listItemTag(line: String): String {
+    val level = nestedListLevel(line)
+    return if (level == 0) "<li>" else "<li style=\"margin-left:${level}em\">"
+}
+
 private fun markdownInlineToHtml(text: String): String {
     val output = StringBuilder()
     var currentIndex = 0
-    htmlInlineMarkdownPattern.findAll(text).forEach { match ->
+    inlineMarkdownPattern.findAll(text).forEach { match ->
         if (match.range.first > currentIndex) {
             output.append(escapeHtml(text.substring(currentIndex, match.range.first)))
         }
 
         val fullMatch = match.value
         when {
-            fullMatch.startsWith("**") || fullMatch.startsWith("__") -> {
+            match.groupValues[2].isNotEmpty() -> {
                 output.append("<strong>")
                 output.append(markdownInlineToHtml(match.groupValues[2]))
                 output.append("</strong>")
@@ -1614,9 +1629,22 @@ private fun markdownInlineToHtml(text: String): String {
                 output.append("<a href=\"")
                 output.append(escapeHtmlAttribute(href))
                 output.append("\">")
-                output.append(escapeHtml(match.groupValues[6]))
+                output.append(markdownInlineToHtml(match.groupValues[6]))
                 output.append("</a>")
             }
+            match.groupValues[11].isNotEmpty() -> {
+                output.append("<s>")
+                output.append(markdownInlineToHtml(match.groupValues[11]))
+                output.append("</s>")
+            }
+            match.groupValues[12].isNotEmpty() -> {
+                output.append("<a href=\"")
+                output.append(escapeHtmlAttribute(sanitizeHtmlHref(match.groupValues[12])))
+                output.append("\">")
+                output.append(escapeHtml(match.groupValues[12]))
+                output.append("</a>")
+            }
+            match.groupValues[13].isNotEmpty() -> output.append(escapeHtml(match.groupValues[13]))
             match.groupValues.getOrNull(8)?.isNotEmpty() == true -> {
                 output.append("<span class=\"math-inline\">")
                 output.append(escapeHtml(match.groupValues[8]))
@@ -1642,16 +1670,6 @@ private fun markdownInlineToHtml(text: String): String {
     }
     return output.toString()
 }
-
-private val htmlInlineMarkdownPattern = Regex(
-    """(\*\*|__)(.*?)\1""" +
-        """|(\*|_)(?!\s)(.*?)(?!\s)\3""" +
-        """|`([^`]+)`""" +
-        """|\[([^\]]+)]\(([^)]+)\)""" +
-        """|\\\((.+?)\\\)""" +
-        "|(?<!\\$)\\$(?!\\$|\\s)([^\\$\\n]+?)(?<!\\s)\\$(?!\\$|\\d)" +
-        """|(?<!\[)\[(\d{1,2})](?!\()"""
-)
 
 private fun tableCssTextAlign(alignment: TableAlignment): String {
     return when (alignment) {
@@ -1757,6 +1775,7 @@ internal fun buildMathHtml(
             }
             #math {
                 opacity: 0;
+                transition: opacity 150ms linear;
                 display: ${if (isDisplay) "block" else "inline-block"};
                 width: ${if (isDisplay) "max-content" else "auto"};
                 min-width: ${if (isDisplay) "100%" else "0"};
@@ -1840,6 +1859,7 @@ private fun buildInlineMathHtml(
             }
             #math {
                 opacity: 0;
+                transition: opacity 150ms linear;
                 display: inline-block;
                 white-space: nowrap;
             }
@@ -2118,18 +2138,16 @@ internal fun parseMarkdown(
         if (remainingText.isNotBlank()) {
             // Check for unclosed code block (streaming — opening ``` without closing)
             val unclosedCodeMatch = unclosedCodeFencePattern.find(remainingText)
-            // Check for unclosed display math (streaming — opening $$ without closing). Only
+            // Check for unclosed display math (streaming — an opener without its end). Only
             // while streaming: in a finished reply an unpaired line-start "$$" is literal text,
             // and treating it as math swallowed everything after it into one unwrapped,
             // horizontally scrolling equation line, so the rest of the reply looked cut off.
-            val unclosedMathMatch = if (isStreaming) {
-                unclosedMathDelimiterPattern.find(remainingText)
-            } else {
-                null
-            }
+            val unclosedMathMatch = if (isStreaming) unclosedMathPattern.find(remainingText) else null
+            val codeOpensFirst = unclosedCodeMatch != null &&
+                (unclosedMathMatch == null || unclosedCodeMatch.range.first < unclosedMathMatch.range.first)
 
             when {
-                unclosedCodeMatch != null -> {
+                unclosedCodeMatch != null && codeOpensFirst -> {
                     val textBefore = remainingText.substring(0, unclosedCodeMatch.range.first)
                     if (textBefore.isNotBlank()) {
                         elements.addAll(parseTextWithTables(textBefore, baseColor, codeColor, linkColor))
@@ -2144,7 +2162,17 @@ internal fun parseMarkdown(
                         elements.addAll(parseTextWithTables(textBefore, baseColor, codeColor, linkColor))
                     }
                     val afterDelimiter = remainingText.substring(unclosedMathMatch.range.last + 1)
-                    elements.add(MarkdownElement.MathBlock(afterDelimiter.trimEnd(), isDisplay = true))
+                    val written = afterDelimiter.trimEnd().replace(halfMathEndPattern, "").trimEnd()
+                    val env = unclosedMathMatch.groupValues[1]
+                    // No box before the equation has its first character.
+                    if (written.isNotBlank()) {
+                        elements.add(
+                            MarkdownElement.MathBlock(
+                                if (env.isEmpty()) written else "\\begin{$env}\n${written.trim()}\n\\end{$env}",
+                                isDisplay = true
+                            )
+                        )
+                    }
                 }
                 else -> {
                     elements.addAll(parseTextWithTables(remainingText, baseColor, codeColor, linkColor, isStreaming))
@@ -2166,6 +2194,56 @@ private fun codeFenceLanguage(info: String): String? =
     info.trim().substringBefore(' ').ifEmpty { null }
 
 /**
+ * [text] of a reply that is still being written, with its last line made whole: formatting whose
+ * second half has not arrived is closed early, and a marker without text yet is left out. The
+ * symbols used to flash on screen ("**Not", "[docs](https://", "$c") and vanish a moment later.
+ */
+internal fun completeOpenMarkup(text: String): String {
+    val start = text.lastIndexOf('\n') + 1
+    var line = text.substring(start)
+    // Finished formatting is blanked out, so whatever marker is left has no end yet.
+    var masked = inlineMarkdownPattern.replace(line) { "\u0000".repeat(it.value.length) }
+        .trimEnd('*', '_', '~', '`', '\\', '[', '$', ' ')
+    line = line.take(masked.length)
+    if (loneMarkerPattern.matches(line)) return text.substring(0, start)
+
+    openLinkPattern.find(masked)?.let { link ->
+        val label = link.groups[1]!!.range
+        if (line[label.first].isLetter() || masked[label.first] == '\u0000') {
+            line = line.take(link.range.first) + line.substring(label)
+            masked = masked.take(link.range.first) + masked.substring(label)
+        }
+    }
+
+    // Code and math come last: nothing inside them is formatting.
+    var end = line.length
+    val code = masked.indexOf('`')
+    val math = masked.indexOf("\\(")
+    val dollar = openDollarMathPattern.find(masked)?.range?.first
+    when {
+        code >= 0 -> {
+            end = code
+            line += "`"
+        }
+        math >= 0 -> {
+            end = math
+            line = if (line.length > math + 2) "$line\\)" else line.take(math).trimEnd()
+        }
+        dollar != null && looksLikeInlineMath(line.substring(dollar + 1)) -> {
+            end = dollar
+            line += "$"
+        }
+    }
+    val closers = openEmphasisPattern.findAll(masked)
+        .filter { it.range.first < end }
+        .map { it.value }
+        .distinct()
+        .toList()
+        .asReversed()
+    return text.substring(0, start) + line + closers.joinToString("")
+}
+
+/**
  * Parses a text segment for tables, splitting into text blocks and table elements.
  */
 private fun parseTextWithTables(
@@ -2176,7 +2254,7 @@ private fun parseTextWithTables(
     isStreaming: Boolean = false
 ): List<MarkdownElement> {
     val elements = mutableListOf<MarkdownElement>()
-    val lines = text.lines()
+    val lines = (if (isStreaming) completeOpenMarkup(text) else text).lines()
     var i = 0
     val textBuffer = mutableListOf<String>()
 
@@ -2184,10 +2262,11 @@ private fun parseTextWithTables(
         if (textBuffer.isNotEmpty()) {
             // Blank lines next to a table, code block or quote only separate the two in Markdown;
             // the block brings its own spacing. Kept, they drew an empty line above every block.
-            val joined = textBuffer
-                .dropWhile(String::isBlank)
-                .dropLastWhile(String::isBlank)
-                .joinToString("\n")
+            // The one after a heading goes too: it pushed the text away from its own heading.
+            val kept = textBuffer.dropWhile(String::isBlank).dropLastWhile(String::isBlank)
+            val joined = kept.filterIndexed { index, line ->
+                line.isNotBlank() || kept[index - 1].let { it.isNotBlank() && !headingPattern.matches(it.trimStart()) }
+            }.joinToString("\n")
             if (joined.isNotBlank()) {
                 val parsedInline = parseInlineMarkdown(joined, baseColor, codeColor, linkColor)
                 elements.add(
@@ -2394,7 +2473,7 @@ private fun isListContinuation(currentTrimmed: String, previousLine: String): Bo
 private fun computeHasListItems(text: String): Boolean =
     text.lines().any { line ->
         val t = line.trimStart()
-        t.startsWith("\u2022 ") || t.matches(hasListItemsNumberedPattern)
+        t.startsWith("\u2022 ") || t.startsWith("☐ ") || t.startsWith("☑ ") || t.matches(hasListItemsNumberedPattern)
     }
 
 /**
@@ -2437,6 +2516,14 @@ private fun parseInlineMarkdown(
     )
 }
 
+/** Space in front of an item of a list inside a list; without it every level looked the same. */
+private fun nestedListIndent(line: String): String = "    ".repeat(nestedListLevel(line))
+
+private fun nestedListLevel(line: String): Int {
+    val width = line.takeWhile(Char::isWhitespace).sumOf { if (it == '\t') 4L else 1L }
+    return (width / 2).toInt().coerceAtMost(4)
+}
+
 /**
  * Parse a single line of markdown.
  */
@@ -2468,15 +2555,22 @@ private fun AnnotatedString.Builder.parseLine(
     // Handle bullet lists
     val bulletMatch = bulletListItemPattern.find(line)
     if (bulletMatch != null) {
-        append("  • ")
-        parseInlineFormatting(bulletMatch.groupValues[1], baseColor, codeColor, linkColor, inlineMath)
+        val item = bulletMatch.groupValues[1]
+        val task = taskItemPattern.find(item)
+        val marker = when (task?.groupValues?.get(1)) {
+            null -> "•"
+            " " -> "☐"
+            else -> "☑"
+        }
+        append("${nestedListIndent(line)}  $marker ")
+        parseInlineFormatting(item.removePrefix(task?.value.orEmpty()), baseColor, codeColor, linkColor, inlineMath)
         return
     }
 
     // Handle numbered lists
     val numberedMatch = numberedListItemPattern.find(line)
     if (numberedMatch != null) {
-        append("  ${numberedMatch.groupValues[1]}. ")
+        append("${nestedListIndent(line)}  ${numberedMatch.groupValues[1]}. ")
         parseInlineFormatting(numberedMatch.groupValues[2], baseColor, codeColor, linkColor, inlineMath)
         return
     }
@@ -2519,11 +2613,10 @@ private fun AnnotatedString.Builder.parseInlineFormatting(
         val fullMatch = match.value
 
         when {
-            // Bold (**text** or __text__)
-            fullMatch.startsWith("**") || fullMatch.startsWith("__") -> {
-                val content = match.groupValues[2]
+            // Bold (**text** or __text__). What it holds is formatted too: **`code`**, **[a](b)**.
+            match.groupValues[2].isNotEmpty() -> {
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = baseColor)) {
-                    append(content)
+                    parseInlineFormatting(match.groupValues[2], baseColor, codeColor, linkColor, inlineMath)
                 }
             }
             // Italic (*text* or _text_) - group 4
@@ -2531,7 +2624,7 @@ private fun AnnotatedString.Builder.parseInlineFormatting(
                 val content = match.groupValues[4]
                 // Emphasis renders as a weight step, never italic (banned app-wide).
                 withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = baseColor)) {
-                    append(content)
+                    parseInlineFormatting(content, baseColor, codeColor, linkColor, inlineMath)
                 }
             }
             // Inline code (`code`) - group 5
@@ -2554,9 +2647,27 @@ private fun AnnotatedString.Builder.parseInlineFormatting(
                     color = linkColor,
                     textDecoration = TextDecoration.Underline
                 )) {
-                    append(linkText)
+                    parseInlineFormatting(linkText, linkColor, linkColor, linkColor, inlineMath)
                 }
                 pop()
+            }
+            // Struck through (~~text~~) - group 11
+            match.groupValues[11].isNotEmpty() -> {
+                withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
+                    parseInlineFormatting(match.groupValues[11], baseColor, codeColor, linkColor, inlineMath)
+                }
+            }
+            // Address without a label - group 12
+            match.groupValues[12].isNotEmpty() -> {
+                pushStringAnnotation(tag = "URL", annotation = match.groupValues[12])
+                withStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)) {
+                    append(match.groupValues[12])
+                }
+                pop()
+            }
+            // Escaped character (\*, \$) - group 13
+            match.groupValues[13].isNotEmpty() -> {
+                withStyle(SpanStyle(color = baseColor)) { append(match.groupValues[13]) }
             }
             // Inline math \(...\) - group 8
             match.groupValues.getOrNull(8)?.isNotEmpty() == true -> {

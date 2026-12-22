@@ -125,9 +125,9 @@ fun RedoModelPickerSheet(
                             val isPressed by interactionSource.collectIsPressedAsState()
                             val rowTone by animateColorAsState(
                                 targetValue = if (isCurrentModel) {
-                                    MaterialTheme.colorScheme.secondaryContainer
+                                    MaterialTheme.colorScheme.primaryContainer
                                 } else {
-                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0f)
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0f)
                                 },
                                 animationSpec = ExpressiveMotion.Effects.color(),
                                 label = "redoModelRowTone"
@@ -148,7 +148,7 @@ fun RedoModelPickerSheet(
                             )
                             val rowShape = SquircleShape(rowRadius)
                             val rowContent = if (isCurrentModel) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
+                                MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             }

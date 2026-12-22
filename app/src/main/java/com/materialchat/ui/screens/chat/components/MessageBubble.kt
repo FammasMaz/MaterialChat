@@ -1099,16 +1099,9 @@ private fun ThinkingSection(
     // (false) value and never expanded on its own.
     // Saveable, so a block the user opened is still open after scrolling away and back. key()
     // gives each phase its own saved value: one from "thinking" never reopens a finished reply.
-    var isExpanded by key(isThinkingPhase, isStreaming, alwaysShowThinking) {
-        rememberSaveable {
-            mutableStateOf(
-                when {
-                    isThinkingPhase -> true              // Still thinking only — expanded
-                    isStreaming -> false                   // Content started streaming — auto-collapse
-                    else -> alwaysShowThinking            // Done — respect user setting
-                }
-            )
-        }
+    // The end of the reply is not a phase: it closed a block opened while the answer was written.
+    var isExpanded by key(isThinkingPhase, alwaysShowThinking) {
+        rememberSaveable { mutableStateOf(isThinkingPhase || alwaysShowThinking) }
     }
 
     val headerText = when {
@@ -1120,7 +1113,8 @@ private fun ThinkingSection(
     // One readable line of the reasoning under the collapsed header, so past thinking is
     // visibly present instead of hiding behind a 12sp label.
     val previewLine = remember(thinkingContent) { thinkingContent.thinkingPreviewLine() }
-    val showPreview = !isExpanded && !isStreaming && previewLine.isNotEmpty()
+    // From the moment thinking ends: waiting for the whole reply made the finished text jump down.
+    val showPreview = !isExpanded && !isThinkingPhase && previewLine.isNotEmpty()
 
     // Shape morph on disclosure: the header container's radius tightens as it opens (it then
     // reads as the top of a larger surface), the chevron rotates in place, the tone eases.

@@ -76,6 +76,63 @@ class StreamingMarkdownParserTest {
     }
 
     @Test
+    fun `formatting symbols never flash while a reply is written`() {
+        val d = '$'
+        val replies = listOf(
+            "The **middle one** costs `499`, see [the docs](https://a.b/c_d) or *this* so ${d}c = p / h${d} is **`x()` or [y](https://z.w)** ~~no~~ \\(a_1\\) done",
+            "## **Title**\n\n- **Item**: text\n- [x] done\n  - nested `code`\n\n1. **One** two\n\n> **Quote** here",
+            "| **Name** | Price |\n| --- | --- |\n| **Small** | `499` |",
+        )
+        val symbols = Regex("""\*\*|\*\w|`|]\(|\[[a-z]|~~|\\|[$]c|^#|^- |^>""", RegexOption.MULTILINE)
+        for (reply in replies) for (length in 1..reply.length) {
+            val shown = shownText(full(reply.take(length)))
+            assertTrue("after '${reply.take(length).takeLast(30)}': $shown", !symbols.containsMatchIn(shown))
+        }
+    }
+
+    @Test
+    fun `plain text stays as it is while a reply is written`() {
+        for (reply in listOf("Price is ${'$'}5 and ${'$'}6 total", "my_file_name is ok", "2 * 3 * 4 = 24", "Sure!", "Is it 42?", "a[i] and (b)")) {
+            assertEquals(reply, shownText(full(reply)))
+        }
+    }
+
+    @Test
+    fun `an equation is a block from its first symbol to its last`() {
+        val d = "${'$'}${'$'}"
+        for (equation in listOf("${d}\nx^2 + 1\n$d", "\\[\nx^2 + 1\n\\]", "\\begin{align}\nx^2 + 1\n\\end{align}")) {
+            val text = "So:\n\n$equation"
+            for (length in 5..text.length) {
+                val blocks = full(text.take(length))
+                assertEquals("So:", (blocks.first() as MarkdownElement.TextBlock).source)
+                blocks.drop(1).forEach { block ->
+                    val expression = (block as MarkdownElement.MathBlock).expression
+                    assertTrue(expression, '$' !in expression && !expression.endsWith("\\"))
+                }
+            }
+            val almost = full(text.dropLast(1)).last() as MarkdownElement.MathBlock
+            assertEquals((full(text).last() as MarkdownElement.MathBlock).expression, almost.expression)
+        }
+    }
+
+    @Test
+    fun `code before an unfinished equation stays code`() {
+        val blocks = full("```\ncost = 1\n\\[\nx")
+        assertEquals(listOf(MarkdownElement.CodeBlock("cost = 1\n\\[\nx", null)), blocks)
+    }
+
+    private fun shownText(blocks: List<MarkdownElement>): String = blocks.joinToString("\n") { block ->
+        when (block) {
+            is MarkdownElement.TextBlock -> block.content.text.text
+            is MarkdownElement.Blockquote -> block.content.text.text
+            is MarkdownElement.Table -> (block.headers + block.rows.flatten()).joinToString(" ") { cell ->
+                full(cell).filterIsInstance<MarkdownElement.TextBlock>().joinToString { it.content.text.text }
+            }
+            else -> ""
+        }
+    }
+
+    @Test
     fun `text that only looks like a table start is shown`() {
         fun shown(text: String, streaming: Boolean) =
             parseMarkdown(text, Color.Black, Color.Black, Color.Blue, streaming).filterIsInstance<MarkdownElement.TextBlock>().map { it.source }

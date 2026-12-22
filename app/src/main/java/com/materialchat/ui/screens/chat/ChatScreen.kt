@@ -83,6 +83,7 @@ import com.materialchat.domain.model.StreamingState
 import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.rememberHapticFeedback
+import com.materialchat.ui.components.isShortScreen
 import com.materialchat.ui.screens.bookmarks.components.AddBookmarkSheet
 import com.materialchat.ui.screens.chat.components.ChatEmptyState
 import com.materialchat.ui.screens.chat.components.ChatErrorCopy
@@ -340,11 +341,13 @@ fun ChatScreen(
     }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    val headerScrollState = rememberChatHeaderScrollState()
+    val shortScreen = isShortScreen()
+    val headerScrollState = rememberChatHeaderScrollState(startCollapsed = shortScreen)
     val openConversationId = (uiState as? ChatUiState.Success)?.conversationId
-    LaunchedEffect(openConversationId) {
-        // A freshly opened conversation always starts with the masthead unfolded.
-        headerScrollState.expand()
+    LaunchedEffect(openConversationId, shortScreen) {
+        // A freshly opened conversation starts with the masthead unfolded, unless the phone lies
+        // on its side: there it would take the room of the messages.
+        headerScrollState.reset(collapsed = shortScreen)
     }
 
     Scaffold(

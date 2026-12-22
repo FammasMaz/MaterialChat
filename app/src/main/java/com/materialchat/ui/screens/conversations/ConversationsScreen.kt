@@ -148,6 +148,7 @@ import com.materialchat.ui.theme.particles.rememberParticleMotionGate
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.components.dialogActionButtonColors
 import com.materialchat.ui.components.dialogDestructiveButtonColors
+import com.materialchat.ui.components.isShortScreen
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.theme.ExpressiveShapeToken
 import com.materialchat.ui.theme.ExpressiveSizes
@@ -486,7 +487,9 @@ internal fun ConversationsTopBar(
 ) {
     val expandedHeight = 152.dp
     val collapsedHeight = 72.dp
-    val collapseFraction = scrollBehavior.state.collapsedFraction.coerceIn(0f, 1f)
+    // On a phone held sideways the full bar left room for barely two chats.
+    val alwaysCollapsed = isShortScreen()
+    val collapseFraction = if (alwaysCollapsed) 1f else scrollBehavior.state.collapsedFraction.coerceIn(0f, 1f)
     val barHeight = expandedHeight - (expandedHeight - collapsedHeight) * collapseFraction
     
     val titleScaleTarget = 1f - 0.22f * collapseFraction
@@ -542,8 +545,9 @@ internal fun ConversationsTopBar(
     val haptics = rememberHapticFeedback()
     SideEffect {
         scrollBehavior.state.heightOffsetLimit = with(density) {
-            (collapsedHeight - expandedHeight).toPx()
+            if (alwaysCollapsed) 0f else (collapsedHeight - expandedHeight).toPx()
         }
+        if (alwaysCollapsed) scrollBehavior.state.heightOffset = 0f
     }
 
     Surface(
@@ -1068,8 +1072,8 @@ private fun ConversationFilterBar(
             shapes = androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonShapes(),
             interactionSource = archivedSource,
             colors = androidx.compose.material3.ToggleButtonDefaults.toggleButtonColors(
-                checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer
             )
         ) {
             Icon(

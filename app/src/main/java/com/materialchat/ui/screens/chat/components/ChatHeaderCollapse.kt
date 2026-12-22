@@ -115,20 +115,22 @@ class ChatHeaderScrollState internal constructor(
         }
     }
 
-    fun expand() {
-        if (machine.expand()) isCollapsed = false
+    /** The state a chat opens with. */
+    fun reset(collapsed: Boolean) {
+        if (collapsed) machine.collapse() else machine.expand()
+        isCollapsed = collapsed
     }
 }
 
 @Composable
-fun rememberChatHeaderScrollState(): ChatHeaderScrollState {
+fun rememberChatHeaderScrollState(startCollapsed: Boolean = false): ChatHeaderScrollState {
     val density = LocalDensity.current
     return remember(density) {
         ChatHeaderScrollState(
             ChatHeaderCollapseMachine(
                 collapseThresholdPx = with(density) { ChatHeaderCollapseMachine.DEFAULT_COLLAPSE_DP.dp.toPx() },
                 expandThresholdPx = with(density) { ChatHeaderCollapseMachine.DEFAULT_EXPAND_DP.dp.toPx() }
-            )
+            ).apply { if (startCollapsed) collapse() }
         )
     }
 }

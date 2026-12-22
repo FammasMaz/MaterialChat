@@ -1,8 +1,10 @@
 package com.materialchat.ui.screens.conversations
 
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Build
 import android.view.View
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -15,11 +17,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
@@ -29,6 +34,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
@@ -38,6 +44,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -233,6 +240,30 @@ class HomeListRegressionTest {
         val background = image.getPixel((8 * dp).toInt(), statusBar - (6 * dp).toInt())
         assertNotEquals("the gear is drawn at all", background, image.getPixel(gearX, statusBar + (20 * dp).toInt()))
         assertNotEquals("the gear is cut off", background, image.getPixel(gearX, statusBar - (6 * dp).toInt()))
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun theHeaderLeavesRoomForChatsOnAPhoneHeldSideways() {
+        var screenHeight by mutableStateOf(800)
+        compose.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply { screenHeightDp = screenHeight }
+            CompositionLocalProvider(LocalConfiguration provides configuration) {
+                MaterialChatTheme {
+                    Box(Modifier.testTag("header")) {
+                        ConversationsTopBar(
+                            scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(),
+                            statusText = "3 chats"
+                        )
+                    }
+                }
+            }
+        }
+        val upright = compose.onNodeWithTag("header").fetchSemanticsNode().size.height
+        screenHeight = 400
+        compose.waitForIdle()
+        val sideways = compose.onNodeWithTag("header").fetchSemanticsNode().size.height
+        assertEquals("the big title must fold away", with(compose.density) { 80.dp.toPx() }, (upright - sideways).toFloat(), 2f)
     }
 
     @Test
