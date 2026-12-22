@@ -1,0 +1,233 @@
+"""Walk the real release build through chat and home, with a local server standing in for the AI provider."""
+import json, os, re, sqlite3, subprocess, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import xml.etree.ElementTree as ET
+
+PKG = "com.materialchat"
+DB = f"/data/data/{PKG}/databases/materialchat.db"
+OUT = "evidence"
+os.makedirs(OUT, exist_ok=True)
+
+def adb(*args, check=True, binary=False):
+    for _ in range(3):
+        r = subprocess.run(["adb", *args], capture_output=True, timeout=300)
+        if r.returncode != 255: break
+        subprocess.run(["adb", "wait-for-device"], timeout=90)
+    if check and r.returncode: sys.exit(f"adb {args}: {r.stdout.decode()} {r.stderr.decode()}")
+    return r.stdout if binary else r.stdout.decode(errors="replace")
+
+def sh(cmd, check=True): return adb("shell", cmd, check=check)
+def shot(name): open(f"{OUT}/{name}.png", "wb").write(adb("exec-out", "screencap", "-p", binary=True))
+
+def nodes():
+    for _ in range(6):
+        sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml", check=False)
+        xml = adb("exec-out", "cat", "/sdcard/u.xml", check=False)
+        if xml.startswith("<?xml"): return list(ET.fromstring(xml).iter("node"))
+        time.sleep(1)
+    return []
+
+def find(text, wait=20):
+    end = time.time() + wait
+    while time.time() < end:
+        for n in nodes():
+            if text in (n.get("text") or "") or text in (n.get("content-desc") or ""):
+                a = list(map(int, re.findall(r"\d+", n.get("bounds"))))
+                return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
+        time.sleep(1)
+    return None
+
+def tap(text, wait=20, required=True):
+    p = find(text, wait)
+    if not p:
+        shot("missing-" + re.sub(r"\W+", "-", text))
+        if required: sys.exit(f"not on screen: {text}")
+        return None
+    sh(f"input tap {p[0]} {p[1]}")
+    return p
+
+def start(): return sh(f"am start -W -n {PKG}/.MainActivity")
+
+def seed():
+    sh(f"am force-stop {PKG}")
+    for s in ("", "-wal", "-shm"): adb("pull", DB + s, "db" + s, check=False)
+    c = sqlite3.connect("db")
+    provider, = c.execute("select id from providers order by is_active desc limit 1").fetchone()
+    now = int(time.time() * 1000)
+    words = "The quick answer is that every option works, but the second one keeps the data where it is. ".split()
+    body = lambda i, n: " ".join(words[(i + k) % len(words)] for k in range(n))
+    rich = ("## Comparison\n\nHere is **what changed** and `why`:\n\n| Option | Price | Battery | Weight |\n| --- | --- | --- | --- |\n"
+            + "".join(f"| Item {r} | {r*37} | {r+8} h | {r*11} g |\n" for r in range(6))
+            + "\n```kotlin\nval pick = options.first { it.price < 300 }\nprintln(pick)\n```\n\n1. First step\n2. Second step\n\n")
+    cols = [r[1] for r in c.execute("pragma table_info(messages)")]
+    assert "is_streaming" in cols
+    for i in range(14):
+        cid, at = f"seed-{i}", now - i * 3_600_000
+        title = "Long reference chat" if i == 0 else f"Seeded chat {i}"
+        c.execute("insert into conversations(id,title,provider_id,model_name,created_at,updated_at) values(?,?,?,?,?,?)",
+                  (cid, title, provider, "test-model", at - 9_000_000, at))
+        for m in range(40 if i == 0 else 6):
+            user = m % 2 == 0
+            text = body(m, 20) if user else (rich if i == 0 else "") + body(m + i, 330)
+            c.execute("insert into messages(id,conversation_id,role,content,is_streaming,created_at) values(?,?,?,?,0,?)",
+                      (f"{cid}-{m}", cid, "USER" if user else "ASSISTANT", text, at - 8_000_000 + m * 60_000))
+    c.execute("update conversations set is_pinned=1 where id in ('seed-3','seed-5')")
+    c.execute("update conversations set parent_id='seed-1', title='Another angle' where id='seed-2'")
+    c.execute("update conversations set is_archived=1, archive_time=? where id in ('seed-12','seed-13')", (now,))
+    c.execute("update conversations set title='A much longer chat title that has to wrap or be cut off somewhere sensible' where id='seed-4'")
+    c.commit(); c.execute("pragma wal_checkpoint(truncate)"); c.execute("pragma journal_mode=delete"); c.commit(); c.close()
+    owner = sh(f"stat -c %u:%g /data/data/{PKG}/databases").strip()
+    adb("push", "db", "/data/local/tmp/db")
+    sh(f"rm -f {DB}-wal {DB}-shm; cp /data/local/tmp/db {DB}; chown {owner} {DB}; restorecon {DB}; rm /data/local/tmp/db")
+    print("seeded database MB:", round(os.path.getsize("db") / 1e6, 1))
+
+
+REPLY = """## Which phone should you buy?
+
+The short answer is **the middle one**. It costs less than the `Pro` and lasts longer.
+
+| Phone | Price | Battery | Weight | Camera |
+| --- | --- | --- | --- | --- |
+| Small | 499 | 18 h | 160 g | 48 MP |
+| Middle | 699 | 26 h | 187 g | 50 MP |
+| Pro | 1099 | 24 h | 221 g | 50 MP |
+
+1. Set a budget first
+2. Hold it in your hand
+3. Check the repair price
+
+> Battery life drops by about 20% in two years.
+
+The cost per hour is $c = p / h$, so:
+
+$$c = \\frac{699}{26} \\approx 26.9$$
+
+```kotlin
+val best = phones
+    .filter { it.price < 800 }
+    .maxBy { it.batteryHours }
+println("Buy the ${best.name}")
+```
+
+That is why the middle phone wins for most people. If you take many photos in the dark, the Pro is worth a look, but its extra weight is something you notice every day.
+"""
+THINKING = "The user wants a phone. I should compare price, battery and weight, then give one clear pick. Let me line up the three options and work out the cost per hour of battery."
+
+class Fake(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a): pass
+    def answer(self, data):
+        self.send_response(200); self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+    def do_GET(self):
+        self.answer(json.dumps({"models": [{"name": n, "model": n} for n in ("test-model", "llama3.2", "qwen3:8b")]}).encode())
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        last = (req.get("messages") or [{}])[-1].get("content", "")
+        print("request", self.path, "stream", req.get("stream"), last[-60:].replace("\n", " "), flush=True)
+        if req.get("stream") is False or "title" in last.lower()[:400]:
+            m = {"role": "assistant", "content": "\U0001F4F1 Phone comparison"}
+            return self.answer(json.dumps({"model": "test-model", "message": m, "response": m["content"], "done": True}).encode())
+        self.send_response(200); self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("Transfer-Encoding", "chunked"); self.end_headers()
+        def line(o):
+            b = (json.dumps(o) + "\n").encode(); self.wfile.write(b"%x\r\n%s\r\n" % (len(b), b)); self.wfile.flush()
+        try:
+            time.sleep(1.2)
+            for part in re.findall(r"\S+\s*", THINKING):
+                line({"message": {"role": "assistant", "content": "", "thinking": part}, "done": False}); time.sleep(.05)
+            text = REPLY * (4 if "long" in last else 1)
+            for k, part in enumerate(re.findall(r"\s*\S+\s*", text)):
+                line({"message": {"role": "assistant", "content": part}, "done": False}); time.sleep(.04)
+                if k == 24: time.sleep(1.5)  # a pause in the middle of the answer
+            line({"model": "test-model", "message": {"role": "assistant", "content": ""}, "done": True})
+            self.wfile.write(b"0\r\n\r\n")
+        except (BrokenPipeError, ConnectionResetError): print("client stopped the reply", flush=True)
+
+def size(): return list(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1])))[:2]
+def back(): sh("input keyevent 4"); time.sleep(1)
+def long_press(p): sh(f"input swipe {p[0]} {p[1]} {p[0]} {p[1]} 900"); time.sleep(1.5)
+def step(name, wait=1.5): time.sleep(wait); shot(name); print("step", name, flush=True)
+def go(text, name=None, wait=8):
+    p = tap(text, wait, required=False)
+    if p and name: step(name)
+    return p
+def fresh(): sh(f"am force-stop {PKG}"); start(); time.sleep(4)
+
+def record(name, seconds):
+    sh("rm -f /sdcard/r.mp4", check=False)
+    return subprocess.Popen(["adb", "shell", f"screenrecord --size 720x1600 --bit-rate 6000000 --time-limit {seconds} /sdcard/r.mp4"]), name
+def save(rec):
+    rec[0].wait(); time.sleep(1); adb("pull", "/sdcard/r.mp4", f"{OUT}/{rec[1]}.mp4", check=False)
+
+def send(words):
+    p = tap("Ask anything", 10); time.sleep(1.5)
+    sh("input text " + words.replace(" ", "%s")); time.sleep(1)
+    tap("Send", 10)
+
+def home(tag):
+    fresh(); step(f"{tag}-home")
+    sh("input swipe 540 1700 540 900 250"); step(f"{tag}-home-scrolled")
+    sh("input swipe 540 900 540 1900 250"); time.sleep(1)
+    go("Archive", f"{tag}-archive"); go("Chats")
+    if go("Search", f"{tag}-search-empty"):
+        sh("input text Seeded"); step(f"{tag}-search-results", 2.5); back(); back()
+    fresh()
+    p = find("Seeded chat 6", 6)
+    if p: long_press(p); step(f"{tag}-row-menu"); back()
+    p = find("New chat", 6)
+    if p: long_press(p); step(f"{tag}-plus-menu"); back()
+
+def chat(tag):
+    fresh(); go("New chat", f"{tag}-empty-chat", 10)
+    rec = record(f"{tag}-reply", 24); time.sleep(1); send("Which phone should I buy")
+    for i in range(5): time.sleep(2.2); shot(f"{tag}-reply-live-{i}")
+    save(rec); step(f"{tag}-reply-done", 3)
+    sh("input keyevent 111", check=False); time.sleep(1)
+    sh("input swipe 540 900 540 1700 250"); step(f"{tag}-reply-middle")
+    sh("input swipe 540 700 540 1800 200"); step(f"{tag}-reply-top")
+    go("Thought", f"{tag}-thinking-open", 4)
+    for label, name in (("Current model", "model-picker"), ("Context window", "context"), ("Reasoning", "reasoning"), ("Attach", "attach")):
+        if go(label, f"{tag}-{name}", 5): back()
+    if go("More options", f"{tag}-chat-menu", 5):
+        if go("Export", f"{tag}-export", 5): back()
+    if go("More options", None, 5) and go("Mind map", f"{tag}-mind-map", 5): back()
+    if go("Redo with different", f"{tag}-redo", 5): back()
+
+def follow_up(tag):
+    """A long reply that is scrolled while it is written, then stopped."""
+    rec = record(f"{tag}-long", 24); time.sleep(1); send("Now a long version")
+    time.sleep(7); sh("input keyevent 111", check=False)
+    sh("input swipe 540 900 540 1500 250"); time.sleep(2); shot(f"{tag}-long-scrolled-up")
+    save(rec)
+    w, h = size(); shot(f"{tag}-long-before-stop")
+    p = find("Stop", 4)
+    sh(f"input tap {p[0]} {p[1]}" if p else f"input tap {int(w * .92)} {int(h * .94)}")
+    step(f"{tag}-long-stopped", 2.5)
+
+adb("root"); time.sleep(3); adb("wait-for-device")
+threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 11434), Fake).serve_forever, daemon=True).start()
+adb("install", "apks/new.apk"); start(); time.sleep(4)
+assert find("Welcome to Material", 40)
+step("light-onboarding")
+for _ in range(5):
+    if find("Skip and explore the app", 1): break
+    sh("input swipe 540 1700 540 600 300"); time.sleep(1)
+time.sleep(1); tap("Skip and explore the app"); time.sleep(4); seed()
+adb("reverse", "tcp:11434", "tcp:11434"); adb("logcat", "-c", check=False)
+failed = []
+def run(f, *a):
+    try: f(*a)
+    except (SystemExit, Exception) as e:
+        failed.append(f"{f.__name__}{a}: {e!r}"); print("FAILED", failed[-1], flush=True)
+        shot("failed-" + f.__name__ + "-" + a[0])
+run(home, "light"); run(chat, "light"); run(follow_up, "light")
+sh("cmd uimode night yes"); run(home, "dark"); run(chat, "dark")
+sh("cmd uimode night no"); sh("settings put system font_scale 1.5"); run(home, "bigtext"); run(chat, "bigtext")
+sh("settings put system font_scale 1.0")
+sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); fresh(); step("landscape-home"); go("Phone comparison", "landscape-chat", 6)
+sh("settings put system user_rotation 0")
+log = adb("logcat", "-d"); open(f"{OUT}/logcat.txt", "w").write(log)
+crash = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or f"ANR in {PKG}" in l or "StrictMode" in l and PKG in l]
+print("failed steps:", failed, "crash lines:", crash)
+sys.exit(1 if crash else 0)
