@@ -101,166 +101,181 @@ class RunFusionUseCase @Inject constructor(
         )
         val assistantMessageId = conversationRepository.addMessage(assistantMessage)
 
-        // Phase 1: Query all models in parallel with real-time streaming
-        val modelResponses = ConcurrentHashMap<String, FusionIndividualResponse>()
+        var synthesizedContent = ""
+        var saved = false
+        try {
+            // Phase 1: Query all models in parallel with real-time streaming
+            val modelResponses = ConcurrentHashMap<String, FusionIndividualResponse>()
 
-        // Initialize all models as waiting
-        fusionConfig.selectedModels.forEach { modelSelection ->
-            modelResponses[modelSelection.modelName] = FusionIndividualResponse(
-                modelName = modelSelection.modelName,
-                providerId = modelSelection.providerId,
-                content = "",
-                isStreaming = true
-            )
-        }
-        send(FusionResult(individualResponses = modelResponses.values.toList()))
-
-        // Launch parallel streams — coroutineScope waits for all to complete
-        coroutineScope {
+            // Initialize all models as waiting
             fusionConfig.selectedModels.forEach { modelSelection ->
-                launch {
-                    val startTime = System.currentTimeMillis()
-                    val provider = providerRepository.getProvider(modelSelection.providerId)
-                        ?: throw IllegalStateException("Provider not found: ${modelSelection.providerId}")
+                modelResponses[modelSelection.modelName] = FusionIndividualResponse(
+                    modelName = modelSelection.modelName,
+                    providerId = modelSelection.providerId,
+                    content = "",
+                    isStreaming = true
+                )
+            }
+            send(FusionResult(individualResponses = modelResponses.values.toList()))
 
-                    chatRepository.sendMessage(
-                        provider = provider,
-                        messages = messages,
-                        model = modelSelection.modelName,
-                        reasoningEffort = reasoningEffort,
-                        systemPrompt = systemPrompt,
-                        ownerId = conversationId
-                    ).collect { state ->
-                        when (state) {
-                            is StreamingState.Streaming -> {
-                                modelResponses[modelSelection.modelName] = FusionIndividualResponse(
-                                    modelName = modelSelection.modelName,
-                                    providerId = modelSelection.providerId,
-                                    content = state.content,
-                                    isStreaming = true
-                                )
-                                send(FusionResult(
-                                    individualResponses = modelResponses.values.toList(),
-                                    isSynthesizing = false
-                                ))
+            // Launch parallel streams — coroutineScope waits for all to complete
+            coroutineScope {
+                fusionConfig.selectedModels.forEach { modelSelection ->
+                    launch {
+                        val startTime = System.currentTimeMillis()
+                        val provider = providerRepository.getProvider(modelSelection.providerId)
+                            ?: throw IllegalStateException("Provider not found: ${modelSelection.providerId}")
+
+                        chatRepository.sendMessage(
+                            provider = provider,
+                            messages = messages,
+                            model = modelSelection.modelName,
+                            reasoningEffort = reasoningEffort,
+                            systemPrompt = systemPrompt,
+                            ownerId = conversationId
+                        ).collect { state ->
+                            when (state) {
+                                is StreamingState.Streaming -> {
+                                    modelResponses[modelSelection.modelName] = FusionIndividualResponse(
+                                        modelName = modelSelection.modelName,
+                                        providerId = modelSelection.providerId,
+                                        content = state.content,
+                                        isStreaming = true
+                                    )
+                                    send(FusionResult(
+                                        individualResponses = modelResponses.values.toList(),
+                                        isSynthesizing = false
+                                    ))
+                                }
+                                is StreamingState.Completed -> {
+                                    val durationMs = System.currentTimeMillis() - startTime
+                                    modelResponses[modelSelection.modelName] = FusionIndividualResponse(
+                                        modelName = modelSelection.modelName,
+                                        providerId = modelSelection.providerId,
+                                        content = state.finalContent,
+                                        isStreaming = false,
+                                        durationMs = durationMs
+                                    )
+                                    send(FusionResult(
+                                        individualResponses = modelResponses.values.toList(),
+                                        isSynthesizing = false
+                                    ))
+                                }
+                                is StreamingState.Error -> {
+                                    val durationMs = System.currentTimeMillis() - startTime
+                                    modelResponses[modelSelection.modelName] = FusionIndividualResponse(
+                                        modelName = modelSelection.modelName,
+                                        providerId = modelSelection.providerId,
+                                        content = state.partialContent ?: "Error: ${state.error.message}",
+                                        isStreaming = false,
+                                        durationMs = durationMs
+                                    )
+                                    send(FusionResult(
+                                        individualResponses = modelResponses.values.toList(),
+                                        isSynthesizing = false
+                                    ))
+                                }
+                                else -> { /* Starting — ignore */ }
                             }
-                            is StreamingState.Completed -> {
-                                val durationMs = System.currentTimeMillis() - startTime
-                                modelResponses[modelSelection.modelName] = FusionIndividualResponse(
-                                    modelName = modelSelection.modelName,
-                                    providerId = modelSelection.providerId,
-                                    content = state.finalContent,
-                                    isStreaming = false,
-                                    durationMs = durationMs
-                                )
-                                send(FusionResult(
-                                    individualResponses = modelResponses.values.toList(),
-                                    isSynthesizing = false
-                                ))
-                            }
-                            is StreamingState.Error -> {
-                                val durationMs = System.currentTimeMillis() - startTime
-                                modelResponses[modelSelection.modelName] = FusionIndividualResponse(
-                                    modelName = modelSelection.modelName,
-                                    providerId = modelSelection.providerId,
-                                    content = state.partialContent ?: "Error: ${state.error.message}",
-                                    isStreaming = false,
-                                    durationMs = durationMs
-                                )
-                                send(FusionResult(
-                                    individualResponses = modelResponses.values.toList(),
-                                    isSynthesizing = false
-                                ))
-                            }
-                            else -> { /* Starting — ignore */ }
                         }
                     }
                 }
             }
-        }
 
-        // Phase 2: Synthesize using judge model
-        send(FusionResult(
-            individualResponses = modelResponses.values.toList(),
-            isSynthesizing = true
-        ))
+            // Phase 2: Synthesize using judge model
+            send(FusionResult(
+                individualResponses = modelResponses.values.toList(),
+                isSynthesizing = true
+            ))
 
-        val judgeModel = fusionConfig.judgeModel
-            ?: fusionConfig.selectedModels.first()
+            val judgeModel = fusionConfig.judgeModel
+                ?: fusionConfig.selectedModels.first()
 
-        val judgeProvider = providerRepository.getProvider(judgeModel.providerId)
-            ?: throw IllegalStateException("Judge provider not found: ${judgeModel.providerId}")
+            val judgeProvider = providerRepository.getProvider(judgeModel.providerId)
+                ?: throw IllegalStateException("Judge provider not found: ${judgeModel.providerId}")
 
-        // Build synthesis prompt
-        val synthesisPrompt = buildSynthesisPrompt(userContent, modelResponses.values.toList())
+            // Build synthesis prompt
+            val synthesisPrompt = buildSynthesisPrompt(userContent, modelResponses.values.toList())
 
-        val synthesisMessages = listOf(
-            Message(
-                conversationId = conversationId,
-                role = MessageRole.USER,
-                content = synthesisPrompt
+            val synthesisMessages = listOf(
+                Message(
+                    conversationId = conversationId,
+                    role = MessageRole.USER,
+                    content = synthesisPrompt
+                )
             )
-        )
 
-        var synthesizedContent = ""
-        val synthStartTime = System.currentTimeMillis()
+            val synthStartTime = System.currentTimeMillis()
 
-        chatRepository.sendMessage(
-            provider = judgeProvider,
-            messages = synthesisMessages,
-            model = judgeModel.modelName,
-            reasoningEffort = reasoningEffort,
-            systemPrompt = "You are an expert synthesizer. Your job is to combine multiple AI responses into one optimal answer.",
-            ownerId = conversationId
-        ).collect { state ->
-            when (state) {
-                is StreamingState.Streaming -> {
-                    synthesizedContent = state.content
-                    send(FusionResult(
-                        individualResponses = modelResponses.values.toList(),
-                        synthesizedResponse = synthesizedContent,
-                        isSynthesizing = true
-                    ))
+            chatRepository.sendMessage(
+                provider = judgeProvider,
+                messages = synthesisMessages,
+                model = judgeModel.modelName,
+                reasoningEffort = reasoningEffort,
+                systemPrompt = "You are an expert synthesizer. Your job is to combine multiple AI responses into one optimal answer.",
+                ownerId = conversationId
+            ).collect { state ->
+                when (state) {
+                    is StreamingState.Streaming -> {
+                        synthesizedContent = state.content
+                        send(FusionResult(
+                            individualResponses = modelResponses.values.toList(),
+                            synthesizedResponse = synthesizedContent,
+                            isSynthesizing = true
+                        ))
+                    }
+                    is StreamingState.Completed -> {
+                        synthesizedContent = state.finalContent
+                    }
+                    is StreamingState.Error -> {
+                        synthesizedContent = state.partialContent
+                            ?: "Synthesis failed: ${state.error.message}"
+                    }
+                    else -> { /* ignore */ }
                 }
-                is StreamingState.Completed -> {
-                    synthesizedContent = state.finalContent
+            }
+
+            val totalDurationMs = System.currentTimeMillis() - synthStartTime
+
+            // Build fusion metadata
+            val fusionMetadata = FusionMetadata(
+                sources = modelResponses.values.map { response ->
+                    FusionSource(
+                        modelName = response.modelName,
+                        content = response.content,
+                        durationMs = response.durationMs
+                    )
+                },
+                judgeModel = judgeModel.modelName
+            )
+
+            val metadataJson = json.encodeToString(fusionMetadata)
+
+            // Update the assistant message with the synthesized content and metadata
+            conversationRepository.updateMessageContent(assistantMessageId, synthesizedContent)
+            conversationRepository.setMessageStreaming(assistantMessageId, false)
+            conversationRepository.updateMessageDurations(assistantMessageId, null, totalDurationMs)
+            conversationRepository.updateMessageFusionMetadata(assistantMessageId, metadataJson)
+            saved = true
+
+            // Emit final result
+            send(FusionResult(
+                individualResponses = modelResponses.values.toList(),
+                synthesizedResponse = synthesizedContent,
+                isSynthesizing = false
+            ))
+        } finally {
+            // Leaving the chat, Stop or a failure ends the run early. Without this the empty reply
+            // stayed in the chat as "still writing" until the app was restarted.
+            if (!saved) withContext(NonCancellable) {
+                if (synthesizedContent.isBlank()) {
+                    conversationRepository.deleteMessage(assistantMessageId)
+                } else {
+                    conversationRepository.updateMessageContent(assistantMessageId, synthesizedContent)
+                    conversationRepository.setMessageStreaming(assistantMessageId, false)
                 }
-                is StreamingState.Error -> {
-                    synthesizedContent = state.partialContent
-                        ?: "Synthesis failed: ${state.error.message}"
-                }
-                else -> { /* ignore */ }
             }
         }
-
-        val totalDurationMs = System.currentTimeMillis() - synthStartTime
-
-        // Build fusion metadata
-        val fusionMetadata = FusionMetadata(
-            sources = modelResponses.values.map { response ->
-                FusionSource(
-                    modelName = response.modelName,
-                    content = response.content,
-                    durationMs = response.durationMs
-                )
-            },
-            judgeModel = judgeModel.modelName
-        )
-
-        val metadataJson = json.encodeToString(fusionMetadata)
-
-        // Update the assistant message with the synthesized content and metadata
-        conversationRepository.updateMessageContent(assistantMessageId, synthesizedContent)
-        conversationRepository.setMessageStreaming(assistantMessageId, false)
-        conversationRepository.updateMessageDurations(assistantMessageId, null, totalDurationMs)
-        conversationRepository.updateMessageFusionMetadata(assistantMessageId, metadataJson)
-
-        // Emit final result
-        send(FusionResult(
-            individualResponses = modelResponses.values.toList(),
-            synthesizedResponse = synthesizedContent,
-            isSynthesizing = false
-        ))
     }
 
     /**

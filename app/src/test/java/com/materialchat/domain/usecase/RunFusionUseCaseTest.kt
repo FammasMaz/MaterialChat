@@ -15,11 +15,18 @@ import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.repository.ProviderRepository
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,6 +40,7 @@ import org.junit.Test
  * persisted on the saved user message (so the thread renders them and the files
  * stay referenced) and reach the models in phase 1.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class RunFusionUseCaseTest {
 
     private lateinit var chatRepository: ChatRepository
@@ -159,5 +167,53 @@ class RunFusionUseCaseTest {
 
         val userMessage = saved.first { it.role == MessageRole.USER }
         assertTrue(userMessage.attachments.isEmpty())
+    }
+
+    @Test
+    fun `leaving the chat before an answer removes the empty reply`() = runTest {
+        coEvery { chatRepository.sendMessage(any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            flow { awaitCancellation() }
+
+        val run = launch { invokeUseCase(emptyList()).collect {} }
+        runCurrent()
+        run.cancelAndJoin()
+
+        coVerify(exactly = 1) { conversationRepository.deleteMessage("msg-assistant") }
+    }
+
+    @Test
+    fun `leaving the chat while the answer is written keeps what was written`() = runTest {
+        coEvery { chatRepository.sendMessage(any(), any(), eq("judge"), any(), any(), any(), any(), any()) } returns
+            flow {
+                emit(StreamingState.Streaming(content = "Half an ans", messageId = "m"))
+                awaitCancellation()
+            }
+
+        val run = launch { invokeUseCase(emptyList()).collect {} }
+        runCurrent()
+        run.cancelAndJoin()
+
+        coVerify(exactly = 1) { conversationRepository.updateMessageContent("msg-assistant", "Half an ans") }
+        coVerify(exactly = 1) { conversationRepository.setMessageStreaming("msg-assistant", false) }
+        coVerify(exactly = 0) { conversationRepository.deleteMessage(any()) }
+    }
+
+    @Test
+    fun `a run that fails removes the empty reply`() = runTest {
+        coEvery { providerRepository.getProvider("provider-1") } returns null
+
+        val failure = runCatching { invokeUseCase(emptyList()).toList() }.exceptionOrNull()
+
+        assertTrue("the failure still reaches the screen, got $failure", failure is IllegalStateException)
+        coVerify(exactly = 1) { conversationRepository.deleteMessage("msg-assistant") }
+    }
+
+    @Test
+    fun `a finished run is saved once and never deleted`() = runTest {
+        invokeUseCase(emptyList()).toList()
+
+        coVerify(exactly = 1) { conversationRepository.updateMessageContent("msg-assistant", "answer") }
+        coVerify(exactly = 1) { conversationRepository.setMessageStreaming("msg-assistant", false) }
+        coVerify(exactly = 0) { conversationRepository.deleteMessage(any()) }
     }
 }

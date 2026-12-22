@@ -156,7 +156,6 @@ class ChatViewModel @Inject constructor(
     private var conversationJob: Job? = null
 
     init {
-        cleanUpStuckStreamingMessages()
         loadConversation()
         loadSystemPrompt()
         loadHapticsPreference()
@@ -168,28 +167,6 @@ class ChatViewModel @Inject constructor(
         loadSiblings()
         loadPersona()
         loadBookmarkStates()
-    }
-
-    /**
-     * Cleans up messages stuck with isStreaming=true from a previous session.
-     * This happens when the app was killed mid-stream or after a crash.
-     * Only cleans messages older than 5 minutes to avoid interfering with
-     * active background streaming (which runs on applicationScope).
-     */
-    private fun cleanUpStuckStreamingMessages() {
-        viewModelScope.launch(ioDispatcher) {
-            try {
-                val messages = conversationRepository.getMessages(conversationId)
-                val staleThreshold = System.currentTimeMillis() - 5 * 60 * 1000L
-                for (message in messages) {
-                    if (message.isStreaming && message.createdAt < staleThreshold) {
-                        conversationRepository.setMessageStreaming(message.id, false)
-                    }
-                }
-            } catch (_: Exception) {
-                // Best-effort cleanup
-            }
-        }
     }
 
     /**
@@ -982,6 +959,8 @@ class ChatViewModel @Inject constructor(
         val currentState = _uiState.value as? ChatUiState.Success
         streamingJob?.cancel()
         streamingJob = null
+        // Fusion saves or removes its own reply when it is cancelled.
+        val fusionCleansUp = fusionJob?.isActive == true
         fusionJob?.cancel()
         fusionJob = null
         sendMessageUseCase.cancel(activeConversationId.value)
@@ -1015,7 +994,7 @@ class ChatViewModel @Inject constructor(
                 } else latest
             }
 
-            if (streamingMessages.isNotEmpty()) {
+            if (streamingMessages.isNotEmpty() && !fusionCleansUp) {
                 viewModelScope.launch(ioDispatcher) {
                     streamingMessages.forEach { message ->
                         runCatching {
