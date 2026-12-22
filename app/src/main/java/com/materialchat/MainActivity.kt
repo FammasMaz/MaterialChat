@@ -1,6 +1,8 @@
 package com.materialchat
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import com.materialchat.ui.whatsnew.WhatsNewSheet
 import com.materialchat.ui.screens.conversations.LocalAdBannerHeight
 import com.materialchat.ui.components.ExpressiveSnackbar
 import androidx.compose.ui.platform.LocalDensity
@@ -40,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -252,6 +255,9 @@ private val topLevelRoutes = setOf(
     "explore",
     "settings"
 )
+
+/** How long the home page is shown before the "What's new" sheet rises over it. */
+private const val WHATS_NEW_DELAY_MS = 700L
 
 /**
  * Root composable for the MaterialChat application.
@@ -489,6 +495,24 @@ fun MaterialChatApp(
                 },
                 onNewChatWithoutMemory = { mainViewModel.createConversationWithoutMemory() }
             )
+        }
+
+        // After an update: what changed, once, on the home page. The short wait lets the page
+        // settle, and a launch that goes straight to a chat leaves first.
+        val whatsNew by mainViewModel.whatsNew.collectAsStateWithLifecycle()
+        var showWhatsNew by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(whatsNew.isNotEmpty(), currentRoute) {
+            // No route yet: the first frame, also after a rotation with the sheet open.
+            if (currentRoute == null || whatsNew.isEmpty()) return@LaunchedEffect
+            if (currentRoute != Screen.Conversations.route) {
+                showWhatsNew = false
+            } else if (!showWhatsNew) {
+                delay(WHATS_NEW_DELAY_MS)
+                showWhatsNew = true
+            }
+        }
+        if (showWhatsNew && whatsNew.isNotEmpty() && !showPersonaPicker) {
+            WhatsNewSheet(releases = whatsNew, onDismiss = mainViewModel::dismissWhatsNew)
         }
 
         // Update banner overlay (top)

@@ -1,19 +1,26 @@
 package com.materialchat.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import com.materialchat.ui.theme.CopyRules
 import androidx.lifecycle.viewModelScope
+import com.materialchat.BuildConfig
+import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.data.monetization.MonetizationManager
 import com.materialchat.domain.model.Persona
 import com.materialchat.domain.usecase.CreateConversationUseCase
 import com.materialchat.domain.usecase.ManagePersonasUseCase
+import com.materialchat.ui.whatsnew.WhatsNew
+import com.materialchat.ui.whatsnew.WhatsNewRelease
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -28,7 +35,9 @@ data class MainError(val message: String, val offerSettings: Boolean = false)
 class MainViewModel @Inject constructor(
     private val createConversationUseCase: CreateConversationUseCase,
     private val managePersonasUseCase: ManagePersonasUseCase,
-    monetizationManager: MonetizationManager
+    private val appPreferences: AppPreferences,
+    monetizationManager: MonetizationManager,
+    @ApplicationContext private val appContext: Context
 ) : ViewModel() {
 
     private val _navigateToChat = MutableSharedFlow<String>()
@@ -47,7 +56,33 @@ class MainViewModel @Inject constructor(
     /** Premium state used by the app shell to decide whether ads should be shown. */
     val premiumState = monetizationManager.premiumState
 
+    /** Notes of the versions installed since the user last looked; empty when there is nothing new. */
+    private val _whatsNew = MutableStateFlow<List<WhatsNewRelease>>(emptyList())
+    val whatsNew: StateFlow<List<WhatsNewRelease>> = _whatsNew.asStateFlow()
+
     init {
+        viewModelScope.launch { findWhatsNew() }
+    }
+
+    private suspend fun findWhatsNew() {
+        val seen = appPreferences.whatsNewSeenVersion.first()
+        if (seen == BuildConfig.VERSION_NAME) return
+        // To someone who just installed the app everything is new.
+        val unseen = if (appPreferences.onboardingComplete.first()) {
+            WhatsNew.unseen(WhatsNew.load(appContext), seen, BuildConfig.VERSION_NAME)
+        } else {
+            emptyList()
+        }
+        if (unseen.isEmpty()) {
+            appPreferences.setWhatsNewSeenVersion(BuildConfig.VERSION_NAME)
+        } else {
+            _whatsNew.value = unseen
+        }
+    }
+
+    fun dismissWhatsNew() {
+        _whatsNew.value = emptyList()
+        viewModelScope.launch { appPreferences.setWhatsNewSeenVersion(BuildConfig.VERSION_NAME) }
     }
 
     fun showPersonaPicker() { _showPersonaPicker.value = true }

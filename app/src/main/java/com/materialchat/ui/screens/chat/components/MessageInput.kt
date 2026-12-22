@@ -85,6 +85,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -1003,7 +1004,9 @@ private fun AttachmentPreviewItem(
                 .size(48.dp)
                 .align(Alignment.TopEnd)
                 .offset(x = 12.dp, y = (-12).dp)
-                .clickable { haptics.perform(HapticPattern.CLICK); onRemove() },
+                // Round, like the button it belongs to; the ripple used to be a square.
+                .clip(CircleShape)
+                .clickable(role = Role.Button) { haptics.perform(HapticPattern.CLICK); onRemove() },
             contentAlignment = Alignment.Center
         ) {
             Box(

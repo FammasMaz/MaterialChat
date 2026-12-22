@@ -991,15 +991,22 @@ private fun MathBlockView(
     val settledMinHeightPx = remember(expression, density) {
         estimateBlockMathSettledMinHeightPx(expression, density)
     }
-    // Unkeyed state + updated-state reads: the AndroidView factory (and the measurement
-    // callback it installs) runs ONCE, so keyed state here left the callback writing into the
-    // first composition's dead state objects while the block grew during streaming — the
-    // equation stayed at its first estimated height and was clipped.
-    var webViewHeight by rememberSaveable { mutableIntStateOf(fallbackHeightPx) }
-    var hasMeasuredHeight by rememberSaveable { mutableStateOf(false) }
-    val currentIsStreaming by androidx.compose.runtime.rememberUpdatedState(isStreaming)
-    val currentFallbackHeightPx by androidx.compose.runtime.rememberUpdatedState(fallbackHeightPx)
-    val currentSettledMinHeightPx by androidx.compose.runtime.rememberUpdatedState(settledMinHeightPx)
+    // Unkeyed on purpose: the AndroidView factory (and the measurement callback it installs) runs
+    // once. Saveable, so an equation scrolled back into view keeps its height.
+    var measuredHeightPx by rememberSaveable { mutableIntStateOf(0) }
+    // The same rule before and after the stream ends, so finishing never changes the height.
+    val webViewHeight = if (measuredHeightPx > 0) {
+        maxOf(measuredHeightPx + with(density) { 8.dp.roundToPx() }, settledMinHeightPx)
+    } else {
+        fallbackHeightPx
+    }
+    // While it is being written the equation changes many times a second. Loading each step
+    // flickered and flashed parse errors, so the page waits until the text holds still.
+    var shownHtml by remember { mutableStateOf(html.takeUnless { isStreaming }) }
+    LaunchedEffect(html) {
+        if (isStreaming) delay(EQUATION_SETTLE_MS)
+        shownHtml = html
+    }
 
     Box(
         modifier = Modifier
@@ -1013,25 +1020,10 @@ private fun MathBlockView(
         AndroidView(
             factory = { context ->
                 createMathWebView(context) { view ->
-                    val heightBufferPx = (8 * context.resources.displayMetrics.density).toInt()
-                    measureMathHeight(view) { measuredHeight ->
-                        if (measuredHeight > 0) {
-                            hasMeasuredHeight = true
-                            webViewHeight = if (currentIsStreaming) {
-                                maxOf(measuredHeight + heightBufferPx, currentFallbackHeightPx)
-                            } else {
-                                maxOf(measuredHeight + heightBufferPx, currentSettledMinHeightPx)
-                            }
-                        }
-                    }
+                    measureMathHeight(view) { height -> if (height > 0) measuredHeightPx = height }
                 }
             },
-            update = { webView ->
-                if (!hasMeasuredHeight && webViewHeight < fallbackHeightPx) {
-                    webViewHeight = fallbackHeightPx
-                }
-                webView.loadMathHtmlIfNeeded(html)
-            },
+            update = { webView -> shownHtml?.let(webView::loadMathHtmlIfNeeded) },
             onRelease = WebView::destroy,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1080,6 +1072,9 @@ private fun NativeMathBlockView(
         }
     }
 }
+
+/** How long a streaming equation must stay unchanged before it is drawn. */
+private const val EQUATION_SETTLE_MS = 200L
 
 private fun estimateBlockMathFallbackHeightPx(
     expression: String,
@@ -1451,6 +1446,7 @@ private fun buildMarkdownMathDocumentHtml(
                     katex.render(tex, node, {
                         displayMode: displayMode,
                         throwOnError: false,
+                        errorColor: "inherit",
                         trust: true,
                         strict: false
                     });
@@ -1763,6 +1759,7 @@ private fun buildMathHtml(
                 katex.render("$escaped", document.getElementById('math'), {
                     displayMode: $isDisplay,
                     throwOnError: false,
+                    errorColor: "inherit",
                     trust: true,
                     strict: false
                 });
@@ -1828,6 +1825,7 @@ private fun buildInlineMathHtml(
                 katex.render("$escaped", document.getElementById('math'), {
                     displayMode: false,
                     throwOnError: false,
+                    errorColor: "inherit",
                     trust: true,
                     strict: false
                 });

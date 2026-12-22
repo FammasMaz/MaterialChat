@@ -107,6 +107,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.Composable
+import com.materialchat.ui.whatsnew.WhatsNewSheet
+import com.materialchat.ui.whatsnew.WhatsNewRelease
+import com.materialchat.ui.whatsnew.WhatsNew
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -2948,6 +2953,25 @@ private fun AboutSection(
                         )
                     }
                 }
+            }
+        }
+
+        var showWhatsNew by rememberSaveable { mutableStateOf(false) }
+        SettingsGroup {
+            SettingsNavRow(
+                index = 0,
+                count = 1,
+                title = "What\u2019s new",
+                icon = Icons.Outlined.AutoAwesome,
+                supporting = "See what changed in each version",
+                onClick = { showWhatsNew = true }
+            )
+        }
+        if (showWhatsNew) {
+            val context = LocalContext.current
+            val releases by produceState(emptyList<WhatsNewRelease>()) { value = WhatsNew.load(context) }
+            if (releases.isNotEmpty()) {
+                WhatsNewSheet(releases = releases, onDismiss = { showWhatsNew = false })
             }
         }
 

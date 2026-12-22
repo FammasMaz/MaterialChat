@@ -13,7 +13,7 @@ on:
           - minor
           - major
       release_notes:
-        description: 'Release notes (what changed in this version)'
+        description: 'Shown in the app. A line "New", "Improved" or "Fixed", then "- " lines in simple words'
         required: true
         type: string
 
@@ -99,12 +99,18 @@ jobs:
           echo "Updated build.gradle.kts:"
           grep -E "versionCode|versionName" app/build.gradle.kts
 
+      - name: Add the notes to the What's new sheet in the app
+        env:
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
+        run: python3 scripts/add-whats-new.py "$NEW_VERSION"
+
       - name: Reserve version on main
         id: reserve
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add app/build.gradle.kts
+          git add app/build.gradle.kts app/src/main/assets/whats_new.md
           git commit -m "chore: bump version to ${{ steps.version.outputs.new_version }}"
           # A concurrent source push can only race this short step, not the build.
           # Rebase rather than force-push; conflicting version edits fail closed.

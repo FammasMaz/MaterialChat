@@ -67,6 +67,7 @@ class AppPreferences(private val context: Context) {
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val SKIPPED_UPDATE_VERSION = stringPreferencesKey("skipped_update_version")
+        val WHATS_NEW_SEEN_VERSION = stringPreferencesKey("whats_new_seen_version")
         val REMEMBER_LAST_MODEL = booleanPreferencesKey("remember_last_model")
         val LAST_USED_MODEL = stringPreferencesKey("last_used_model")
         val VOICE_PROVIDER = stringPreferencesKey("assistant_voice_provider")
@@ -678,6 +679,17 @@ class AppPreferences(private val context: Context) {
     suspend fun setSkippedUpdateVersion(version: String) {
         dataStore.edit { preferences ->
             preferences[Keys.SKIPPED_UPDATE_VERSION] = version
+        }
+    }
+
+    /** App version whose "What's new" notes were last seen; null before the first time. */
+    val whatsNewSeenVersion: Flow<String?> = dataStore.data.map { preferences ->
+        preferences[Keys.WHATS_NEW_SEEN_VERSION]
+    }.distinctUntilChanged()
+
+    suspend fun setWhatsNewSeenVersion(version: String) {
+        dataStore.edit { preferences ->
+            preferences[Keys.WHATS_NEW_SEEN_VERSION] = version
         }
     }
 

@@ -3,6 +3,8 @@ package com.materialchat.domain.usecase
 import com.materialchat.domain.repository.ConversationRepository
 
 private const val STREAMING_DB_UPDATE_INTERVAL_MS = 64L
+private const val LONG_REPLY_CHARS = 4_000
+private const val VERY_LONG_REPLY_CHARS = 12_000
 
 /**
  * Coalesces high-frequency provider token events before writing them to Room.
@@ -27,7 +29,14 @@ internal class StreamingMessageContentUpdater(
         hasPending = true
 
         val now = System.currentTimeMillis()
-        if (lastPersistedAtMs == 0L || now - lastPersistedAtMs >= minIntervalMs) {
+        // Each save rewrites and re-indexes the whole reply, so a long one is saved less often.
+        // The screen reveals text at its own steady pace and does not show the difference.
+        val interval = when {
+            content.length > VERY_LONG_REPLY_CHARS -> minIntervalMs * 3
+            content.length > LONG_REPLY_CHARS -> minIntervalMs * 2
+            else -> minIntervalMs
+        }
+        if (lastPersistedAtMs == 0L || now - lastPersistedAtMs >= interval) {
             flush(now)
             return true
         }
