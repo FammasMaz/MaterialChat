@@ -99,7 +99,7 @@ class RegenerateResponseUseCase @Inject constructor(
             isStreaming = true,
             modelName = modelToUse
         )
-        val assistantMessageId = conversationRepository.addMessage(assistantMessage)
+        val assistantMessageId = assistantMessage.id
         var hasTerminalState = false
         var hasPartialResponse = false
         val streamStartTime = System.currentTimeMillis()
@@ -114,6 +114,8 @@ class RegenerateResponseUseCase @Inject constructor(
         )
 
         try {
+            // Inside the try: a save that is cancelled as it finishes still leaves the row behind.
+            conversationRepository.addMessage(assistantMessage)
             webSearchContext.metadata?.let { metadata ->
                 conversationRepository.updateMessageWebSearchMetadata(
                     assistantMessageId,

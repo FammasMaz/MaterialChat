@@ -26,9 +26,15 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -38,6 +44,7 @@ import org.junit.Test
 /**
  * Unit tests for [SendMessageUseCase].
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class SendMessageUseCaseTest {
 
     private lateinit var chatRepository: ChatRepository
@@ -383,6 +390,52 @@ class SendMessageUseCaseTest {
         assertTrue(results.last() is StreamingState.Cancelled)
         coVerify { conversationRepository.updateMessageContent("msg-assistant", "Partial") }
         coVerify { conversationRepository.setMessageStreaming("msg-assistant", false) }
+    }
+
+    @Test
+    fun `stopping while the empty reply is being saved removes it`() = runTest {
+        setupSuccessfulFlow()
+        val added = mutableListOf<Message>()
+        coEvery { conversationRepository.addMessage(any()) } coAnswers {
+            val message = firstArg<Message>()
+            added += message
+            if (message.role == MessageRole.ASSISTANT) awaitCancellation()
+            message.id
+        }
+
+        val send = launch { invokeUseCase().collect {} }
+        runCurrent()
+        send.cancelAndJoin()
+
+        val emptyReply = added.single { it.role == MessageRole.ASSISTANT }
+        coVerify(exactly = 1) { conversationRepository.deleteMessage(emptyReply.id) }
+    }
+
+    @Test
+    fun `stopping before the first word removes the empty reply`() = runTest {
+        setupSuccessfulFlow(stream = flow { awaitCancellation() })
+
+        val send = launch { invokeUseCase().collect {} }
+        runCurrent()
+        send.cancelAndJoin()
+
+        coVerify(exactly = 1) { conversationRepository.deleteMessage("msg-assistant") }
+    }
+
+    @Test
+    fun `stopping after the first words keeps them`() = runTest {
+        setupSuccessfulFlow(stream = flow {
+            emit(StreamingState.Streaming(content = "Half an ans", messageId = "provider-id"))
+            awaitCancellation()
+        })
+
+        val send = launch { invokeUseCase().collect {} }
+        runCurrent()
+        send.cancelAndJoin()
+
+        coVerify { conversationRepository.updateMessageContent("msg-assistant", "Half an ans") }
+        coVerify { conversationRepository.setMessageStreaming("msg-assistant", false) }
+        coVerify(exactly = 0) { conversationRepository.deleteMessage(any()) }
     }
 
     @Test

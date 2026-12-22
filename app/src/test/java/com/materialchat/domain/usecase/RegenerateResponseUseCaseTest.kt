@@ -21,6 +21,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -221,6 +222,21 @@ class RegenerateResponseUseCaseTest {
         val states = regenerate().toList()
 
         assertTrue(states.last() is StreamingState.Error)
+        assertEquals(listOf(user, original), rows.values.toList())
+    }
+
+    @Test
+    fun `stopping while the empty reply is being saved removes it`() = runTest {
+        coEvery { repository.addMessage(any()) } coAnswers {
+            val message = firstArg<Message>()
+            rows[message.id] = message
+            awaitCancellation()
+        }
+
+        val job = launch { regenerate().collect {} }
+        runCurrent()
+        job.cancelAndJoin()
+
         assertEquals(listOf(user, original), rows.values.toList())
     }
 

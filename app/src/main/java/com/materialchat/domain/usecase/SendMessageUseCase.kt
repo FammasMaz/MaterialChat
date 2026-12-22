@@ -28,6 +28,7 @@ import com.materialchat.domain.util.TaskModelAssignmentCodec
 import com.materialchat.ui.screens.chat.ContextWindowEstimator
 import com.materialchat.notifications.ImageGenerationForegroundService
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -168,12 +169,12 @@ class SendMessageUseCase @Inject constructor(
                 isStreaming = true,
                 modelName = imageModel
             )
-            val assistantMessageId = conversationRepository.addMessage(assistantMessage)
-            emit(StreamingState.Starting)
-
+            var assistantMessageId = assistantMessage.id
             val startedAt = System.currentTimeMillis()
             var finalized = false
             try {
+                assistantMessageId = conversationRepository.addMessage(assistantMessage)
+                emit(StreamingState.Starting)
                 ImageGenerationForegroundService.startImage(context, imageModel, "$conversationId:image")
                 val result = chatRepository.generateImage(
                     provider = provider,
@@ -270,25 +271,35 @@ class SendMessageUseCase @Inject constructor(
             isStreaming = true,
             modelName = conversation.modelName
         )
-        val assistantMessageId = conversationRepository.addMessage(assistantMessage)
+        var assistantMessageId = assistantMessage.id
         var webSearchMetadataJson = webSearchContext.metadata?.let { Json.encodeToString(it) }
         var historyUse: HistoryUse? = null
         var memoryMetadataJson = encodeMemoryMetadata(recalledMemories, emptyList())
-        webSearchMetadataJson?.let { metadataJson ->
-            conversationRepository.updateMessageWebSearchMetadata(
-                assistantMessageId,
-                metadataJson
-            )
-        }
-        memoryMetadataJson?.let { metadataJson ->
-            conversationRepository.updateMessageMemoryMetadata(
-                assistantMessageId,
-                metadataJson
-            )
-        }
+        try {
+            assistantMessageId = conversationRepository.addMessage(assistantMessage)
+            webSearchMetadataJson?.let { metadataJson ->
+                conversationRepository.updateMessageWebSearchMetadata(
+                    assistantMessageId,
+                    metadataJson
+                )
+            }
+            memoryMetadataJson?.let { metadataJson ->
+                conversationRepository.updateMessageMemoryMetadata(
+                    assistantMessageId,
+                    metadataJson
+                )
+            }
 
-        // Emit starting state
-        emit(StreamingState.Starting)
+            // Emit starting state
+            emit(StreamingState.Starting)
+        } catch (e: Throwable) {
+            // Stopped before the stream below, which cleans up after itself, has started. Without
+            // this the empty reply stayed in the chat as "still writing".
+            withContext(NonCancellable) {
+                runCatching { conversationRepository.deleteMessage(assistantMessageId) }
+            }
+            throw e
+        }
 
         var accumulatedContent = ""
         var accumulatedThinking: String? = null
@@ -527,8 +538,16 @@ class SendMessageUseCase @Inject constructor(
                 // a stuck badge can be traced instead of silently surviving until process start.
                 runCatching { contentUpdater.flush() }
                     .onFailure { Log.w(STREAM_CLEANUP_TAG, "stream cleanup: flush failed", it) }
-                runCatching { conversationRepository.setMessageStreaming(assistantMessageId, false) }
-                    .onFailure { Log.w(STREAM_CLEANUP_TAG, "stream cleanup: clearing isStreaming failed", it) }
+                runCatching {
+                    if (cause is CancellationException && accumulatedContent.isBlank() &&
+                        accumulatedThinking.isNullOrBlank()
+                    ) {
+                        // Stopped before the first word: there is no reply to keep.
+                        conversationRepository.deleteMessage(assistantMessageId)
+                    } else {
+                        conversationRepository.setMessageStreaming(assistantMessageId, false)
+                    }
+                }.onFailure { Log.w(STREAM_CLEANUP_TAG, "stream cleanup: ending the reply failed", it) }
                 runCatching { ImageGenerationForegroundService.stop(context, conversationId) }
                     .onFailure { Log.w(STREAM_CLEANUP_TAG, "stream cleanup: stopping image service failed", it) }
             }
