@@ -293,6 +293,8 @@ fun ExpandableConversationGroup(
                                     )
                                 }
 
+                                if (group.parent.conversation.isPinned) RowPinnedIcon()
+
                                 // Time rides the metadata line: as a sibling of the title it
                                 // clipped names that had room to spare. No weighted spacer: it
                                 // would halve the model name's share of the slack.

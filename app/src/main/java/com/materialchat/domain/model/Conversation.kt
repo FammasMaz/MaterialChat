@@ -28,6 +28,8 @@ data class Conversation(
     val personaId: String? = null,
     /** Started with "New chat without memory": saved memories and past chats are never used. */
     val memoryDisabled: Boolean = false,
+    /** Kept at the top of the home list. */
+    val isPinned: Boolean = false,
     val titleGeneratedByProviderId: String? = null,
     val titleGeneratedByModel: String? = null,
     val titleGeneratedAt: Long? = null,

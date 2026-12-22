@@ -35,12 +35,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +83,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.viewinterop.AndroidView
 
+/** True when Markdown is drawn straight on the chat background instead of inside a bubble. */
+internal val LocalMarkdownOnPage = staticCompositionLocalOf { false }
+
 /**
  * A composable that renders Markdown text with proper formatting.
  *
@@ -114,10 +117,11 @@ fun MarkdownText(
     // Derive from the live scheme so code blocks follow the active palette
     // instead of static lavender constants.
     val scheme = MaterialTheme.colorScheme
-    val codeBlockBackground = if (scheme.background.luminance() < 0.5f) {
-        scheme.surfaceContainerHighest
-    } else {
-        scheme.surfaceContainerLow
+    val codeBlockBackground = when {
+        scheme.background.luminance() < 0.5f -> scheme.surfaceContainerHighest
+        // The page itself is surfaceContainerLow, so the usual block tone would vanish on it.
+        LocalMarkdownOnPage.current -> scheme.surfaceContainerLowest
+        else -> scheme.surfaceContainerLow
     }
     val codeTextColor = MaterialTheme.colorScheme.onSurface
     val linkColor = MaterialTheme.colorScheme.primary
@@ -755,7 +759,8 @@ private fun CodeBlockView(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
-            .clip(MarkdownBlockOuterShape)
+            // Draw-only clip: a long block must keep receiving touches all the way down.
+            .drawClip(MarkdownBlockOuterShape)
             .background(backgroundColor)
     ) {
         val highlightedCode = remember(code, language) {
@@ -1781,12 +1786,10 @@ private fun TableView(
     ) {
         val viewportWidth = minOf(maxWidth, tableWidth)
 
-        Surface(
+        TallSurface(
             modifier = Modifier.width(viewportWidth),
             shape = tableShape,
             color = tableContainer,
-            tonalElevation = 1.dp,
-            shadowElevation = 0.dp,
             border = BorderStroke(1.dp, outlineColor.copy(alpha = 0.62f))
         ) {
             Box(

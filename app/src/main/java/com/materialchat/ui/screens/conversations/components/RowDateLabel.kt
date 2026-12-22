@@ -1,10 +1,26 @@
 package com.materialchat.ui.screens.conversations.components
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+/** Marks a pinned chat, right before the date. */
+@Composable
+internal fun RowPinnedIcon(modifier: Modifier = Modifier) {
+    Icon(
+        imageVector = Icons.Filled.PushPin,
+        contentDescription = "Pinned",
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.size(14.dp)
+    )
+}
 
 /**
  * The trailing date on a conversation row.

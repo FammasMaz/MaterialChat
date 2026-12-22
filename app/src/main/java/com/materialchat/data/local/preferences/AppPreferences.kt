@@ -42,6 +42,7 @@ class AppPreferences(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val THEME_PALETTE = stringPreferencesKey("theme_palette")
         val CHAT_BUBBLE_STYLE = stringPreferencesKey("chat_bubble_style")
+        val PLAIN_REPLIES = booleanPreferencesKey("plain_replies")
         val CONTROL_SHAPE_STYLE = stringPreferencesKey("control_shape_style")
         val MAIN_BUTTON_SHAPE = stringPreferencesKey("main_button_shape")
         val CHAT_BUTTON_SHAPE = stringPreferencesKey("chat_button_shape")
@@ -181,6 +182,7 @@ class AppPreferences(private val context: Context) {
         val DEFAULT_COMPONENT_BUTTON_SHAPE = ComponentButtonShape.SYSTEM
         const val DEFAULT_DYNAMIC_COLOR_ENABLED = true
         const val DEFAULT_PITCH_BLACK_DARK = false
+        const val DEFAULT_PLAIN_REPLIES = false
         const val DEFAULT_NEURAL_EXPRESSIVE = true
         const val DEFAULT_HAPTICS_ENABLED = true
         const val DEFAULT_NOTIFICATIONS_ENABLED = false
@@ -290,6 +292,19 @@ class AppPreferences(private val context: Context) {
     suspend fun setChatBubbleStyle(style: ChatBubbleStyle) {
         dataStore.edit { preferences ->
             preferences[Keys.CHAT_BUBBLE_STYLE] = style.name
+        }
+    }
+
+    /**
+     * Whether replies are shown without a bubble (only the user's messages keep one).
+     */
+    val plainReplies: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[Keys.PLAIN_REPLIES] ?: DEFAULT_PLAIN_REPLIES
+    }.distinctUntilChanged()
+
+    suspend fun setPlainReplies(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[Keys.PLAIN_REPLIES] = enabled
         }
     }
 

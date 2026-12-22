@@ -129,13 +129,15 @@ class ConversationsViewModel @Inject constructor(
                         conversations = filteredActiveConversations,
                         providers = data.providers,
                         expandedIds = data.expandedIds,
-                        streamingConversationIds = data.streamingConversationIds
+                        streamingConversationIds = data.streamingConversationIds,
+                        pinnedFirst = true
                     )
                     val archivedDisplay = buildDisplayData(
                         conversations = filteredArchivedConversations,
                         providers = data.providers,
                         expandedIds = data.expandedIds,
-                        streamingConversationIds = data.streamingConversationIds
+                        streamingConversationIds = data.streamingConversationIds,
+                        pinnedFirst = false
                     )
 
                     val hasAnyConversation =
@@ -417,6 +419,23 @@ class ConversationsViewModel @Inject constructor(
         }
     }
 
+    /** Pins a chat to the top of the home list, or unpins it. */
+    fun togglePinned(conversation: Conversation) {
+        val pin = !conversation.isPinned
+        viewModelScope.launch {
+            try {
+                conversationRepository.setConversationPinned(conversation.id, pin)
+                _events.emit(ConversationsEvent.ShowSnackbar(message = if (pin) "Chat pinned" else "Chat unpinned"))
+            } catch (e: Exception) {
+                _events.emit(
+                    ConversationsEvent.ShowSnackbar(
+                        message = CopyRules.failureLine(if (pin) "pin the chat" else "unpin the chat")
+                    )
+                )
+            }
+        }
+    }
+
     /**
      * Performs the actual deletion of a conversation.
      *
@@ -485,12 +504,16 @@ class ConversationsViewModel @Inject constructor(
         conversations: List<Conversation>,
         providers: List<Provider>,
         expandedIds: Set<String>,
-        streamingConversationIds: Set<String>
+        streamingConversationIds: Set<String>,
+        pinnedFirst: Boolean
     ): ConversationDisplayData {
         val (branches, roots) = conversations.partition { it.isBranch }
         val rootIds = roots.map { it.id }.toSet()
         val parentConversations = conversations.filter { conversation ->
             conversation.parentId == null || conversation.parentId !in rootIds
+        }.let { parents ->
+            // Stable sort: pinned chats first, each part keeping its most-recent-first order.
+            if (pinnedFirst) parents.sortedByDescending { it.isPinned } else parents
         }
         val branchMap = branches.groupBy { it.parentId!! }
 

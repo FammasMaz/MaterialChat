@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.materialchat.ui.components.MarkdownText
+import com.materialchat.ui.components.TallSurface
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveShapes
 
@@ -53,13 +54,12 @@ fun StepResultCard(
 ) {
     var isExpanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
 
-    Surface(
+    TallSurface(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(animationSpec = ExpressiveMotion.Spatial.container()),
         shape = ExpressiveShapes.DisclosurePanel,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 1.dp
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(
             modifier = Modifier
