@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** A failure of a floating-toolbar action. [offerSettings] when Settings is where it gets fixed. */
+data class MainError(val message: String, val offerSettings: Boolean = false)
+
 /**
  * App-level ViewModel for actions accessible from the floating toolbar.
  * Handles conversation creation (New Chat FAB) independent of screen scope.
@@ -31,7 +34,7 @@ class MainViewModel @Inject constructor(
     private val _navigateToChat = MutableSharedFlow<String>()
     val navigateToChat = _navigateToChat.asSharedFlow()
 
-    private val _showError = MutableSharedFlow<String>()
+    private val _showError = MutableSharedFlow<MainError>()
     val showError = _showError.asSharedFlow()
 
     /** Whether the persona picker bottom sheet is visible. */
@@ -56,9 +59,9 @@ class MainViewModel @Inject constructor(
                 val conversationId = createConversationUseCase()
                 _navigateToChat.emit(conversationId)
             } catch (e: IllegalStateException) {
-                _showError.emit("No provider configured")
+                _showError.emit(MainError("No provider configured", offerSettings = true))
             } catch (e: Exception) {
-                _showError.emit(CopyRules.failureLine("create the conversation"))
+                _showError.emit(MainError(CopyRules.failureLine("create the conversation")))
             }
         }
     }
@@ -69,9 +72,9 @@ class MainViewModel @Inject constructor(
                 val conversationId = createConversationUseCase.temporary()
                 _navigateToChat.emit(conversationId)
             } catch (e: IllegalStateException) {
-                _showError.emit("No provider configured")
+                _showError.emit(MainError("No provider configured", offerSettings = true))
             } catch (e: Exception) {
-                _showError.emit(CopyRules.failureLine("create a temporary conversation"))
+                _showError.emit(MainError(CopyRules.failureLine("create a temporary conversation")))
             }
         }
     }
@@ -82,9 +85,9 @@ class MainViewModel @Inject constructor(
                 val conversationId = createConversationUseCase.withoutMemory()
                 _navigateToChat.emit(conversationId)
             } catch (e: IllegalStateException) {
-                _showError.emit("No provider configured")
+                _showError.emit(MainError("No provider configured", offerSettings = true))
             } catch (e: Exception) {
-                _showError.emit(CopyRules.failureLine("create the conversation"))
+                _showError.emit(MainError(CopyRules.failureLine("create the conversation")))
             }
             _showPersonaPicker.value = false
         }
@@ -96,9 +99,9 @@ class MainViewModel @Inject constructor(
                 val conversationId = createConversationUseCase.withPersona(personaId)
                 _navigateToChat.emit(conversationId)
             } catch (e: IllegalStateException) {
-                _showError.emit("No provider configured")
+                _showError.emit(MainError("No provider configured", offerSettings = true))
             } catch (e: Exception) {
-                _showError.emit(CopyRules.failureLine("create the conversation"))
+                _showError.emit(MainError(CopyRules.failureLine("create the conversation")))
             }
             _showPersonaPicker.value = false
         }

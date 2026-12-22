@@ -56,6 +56,7 @@ class AppPreferences(private val context: Context) {
         val REASONING_EFFORT = stringPreferencesKey("reasoning_effort")
         val FIRST_LAUNCH_COMPLETE = booleanPreferencesKey("first_launch_complete")
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
+        val ON_DEVICE_PROVIDERS_SEEDED = booleanPreferencesKey("on_device_providers_seeded")
         val AI_GENERATED_TITLES_ENABLED = booleanPreferencesKey("ai_generated_titles_enabled")
         val PREFER_ON_DEVICE_TITLE_MODEL = booleanPreferencesKey("prefer_on_device_title_model")
         val TITLE_GENERATION_MODEL = stringPreferencesKey("title_generation_model")
@@ -501,6 +502,17 @@ class AppPreferences(private val context: Context) {
     suspend fun setOnboardingComplete(complete: Boolean = true) {
         dataStore.edit { preferences ->
             preferences[Keys.ONBOARDING_COMPLETE] = complete
+        }
+    }
+
+    /** Whether the on-device providers were added once already. */
+    val onDeviceProvidersSeeded: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[Keys.ON_DEVICE_PROVIDERS_SEEDED] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun setOnDeviceProvidersSeeded() {
+        dataStore.edit { preferences ->
+            preferences[Keys.ON_DEVICE_PROVIDERS_SEEDED] = true
         }
     }
 
