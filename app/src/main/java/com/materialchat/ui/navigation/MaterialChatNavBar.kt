@@ -333,9 +333,10 @@ private fun selectedIndicatorColors(tab: TopLevelTab): ToolbarIndicatorColors {
             container = scheme.tertiaryContainer,
             content = scheme.onTertiaryContainer
         )
+        // M3's selected colours for a vibrant toolbar; primaryContainer is the toolbar itself.
         TopLevelTab.SETTINGS -> ToolbarIndicatorColors(
-            container = scheme.primaryContainer,
-            content = scheme.onPrimaryContainer
+            container = scheme.surfaceContainer,
+            content = scheme.onSurface
         )
     }
 }

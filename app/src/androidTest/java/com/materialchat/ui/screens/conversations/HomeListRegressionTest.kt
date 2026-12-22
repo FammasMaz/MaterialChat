@@ -48,6 +48,7 @@ import com.materialchat.ui.screens.search.SearchUiState
 import com.materialchat.ui.theme.MaterialChatTheme
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -201,7 +202,16 @@ class HomeListRegressionTest {
         val label = layouts.single()
         val needed = label.multiParagraph.intrinsics.maxIntrinsicWidth
         assertTrue("the label is cut off: ${label.size.width} of $needed px", label.size.width >= needed - 1f)
-        compose.onNode(hasText("Settings") and hasClickAction()).assertIsSelected()
+        val tab = compose.onNode(hasText("Settings") and hasClickAction())
+        tab.assertIsSelected()
+        val image = tab.captureToImage().asAndroidBitmap()
+        val dp = image.height / 48f
+        // Inside the highlight above the icon, and in the gap between highlight and label.
+        assertNotEquals(
+            "the selected tab has no visible highlight",
+            image.getPixel((24 * dp).toInt(), (7 * dp).toInt()),
+            image.getPixel((49 * dp).toInt(), (24 * dp).toInt())
+        )
     }
 
     @Test
