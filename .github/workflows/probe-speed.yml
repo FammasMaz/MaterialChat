@@ -12,7 +12,7 @@ jobs:
       matrix:
         include:
           - {name: old, ref: v2.47.0}
-          - {name: new, ref: ca9dc645}
+          - {name: new, ref: 57dedadf88d53d14013edf90acac6e855eb7c576}
     steps:
       - uses: actions/checkout@v4
         with: {ref: '${{ matrix.ref }}', fetch-depth: 0}
