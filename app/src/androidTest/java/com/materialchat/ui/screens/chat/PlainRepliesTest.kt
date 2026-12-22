@@ -90,7 +90,7 @@ class PlainRepliesTest {
     }
 
     private fun Bitmap.leftOf(text: String): Int {
-        val bounds = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val bounds = compose.onNodeWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         return getPixel(bounds.left.toInt() - 4, bounds.center.y.toInt())
     }
 
