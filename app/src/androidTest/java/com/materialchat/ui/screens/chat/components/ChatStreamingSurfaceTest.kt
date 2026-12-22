@@ -227,6 +227,53 @@ class ChatStreamingSurfaceTest {
     }
 
     @Test
+    fun theMarkUnderAGrowingReplyIsNeverCutOff() {
+        var message by mutableStateOf(
+            Message(id = "m", conversationId = "c", role = MessageRole.ASSISTANT, content = "One line.", isStreaming = true)
+        )
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MaterialTheme {
+                MessageBubble(messageItem = MessageUiItem(message = message), onCopy = {}, hapticsEnabled = false)
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        message = message.copy(content = "One line.\n" + "And one more line.\n".repeat(8).trim())
+        val positions = mutableSetOf<Int>()
+        repeat(60) {
+            compose.mainClock.advanceTimeByFrame()
+            val mark = compose.onNodeWithTag(STREAMING_TAIL_INDICATOR_TAG, useUnmergedTree = true).fetchSemanticsNode()
+            // The bounds leave out what a parent cuts off; the size does not.
+            assertEquals("cut off in frame $it", mark.size.height.toFloat(), mark.boundsInRoot.height, 1f)
+            positions += mark.boundsInRoot.top.toInt()
+            if (it == 10) saveEvidence("growing-reply-mark")
+        }
+        assertTrue("the reply was not caught while growing: $positions", positions.size > 5)
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun textSavedAfterTheReplyFinishedIsStillShown() {
+        var message by mutableStateOf(
+            Message(id = "m", conversationId = "c", role = MessageRole.ASSISTANT, content = "The answer", isStreaming = true)
+        )
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MaterialTheme {
+                MessageBubble(messageItem = MessageUiItem(message = message), onCopy = {}, hapticsEnabled = false)
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        message = message.copy(isStreaming = false)
+        compose.mainClock.advanceTimeBy(2_000)
+        message = message.copy(content = "The answer is 42.")
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithText("The answer is 42.", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag(STREAMING_TAIL_INDICATOR_TAG, useUnmergedTree = true).assertDoesNotExist()
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
     fun speedFiguresCloseWithoutSnapping() {
         var open by mutableStateOf(true)
         compose.mainClock.autoAdvance = false

@@ -218,6 +218,8 @@ fun MessageBubble(
     // True once this reply was on screen while it was still being written.
     var finishedHere by rememberSaveable(message.id) { mutableStateOf(message.isStreaming) }
     if (message.isStreaming && !finishedHere) finishedHere = true
+    // The text on screen is still catching up with the reply, for a moment longer than the stream.
+    var revealing by remember(message.id) { mutableStateOf(false) }
 
     // Context menu state for user messages (long-press floating bar)
     var showUserContextMenu by remember { mutableStateOf(false) }
@@ -414,15 +416,6 @@ fun MessageBubble(
                         // Keep a little air around the bubble so tonal edges never kiss the list clip.
                         .padding(horizontal = 2.dp, vertical = 1.dp),
                     contentModifier = Modifier
-                        .animateContentSize(
-                            // Streaming responses retarget this animation many times per second.
-                            // Use a critically-damped spring and top alignment so the bubble can
-                            // keep morphing without vertically bobbing around its center.
-                            // Shared slow-effects token: critically damped (never bobs) and stiff
-                            // enough that the bubble tracks word-by-word growth without lag.
-                            animationSpec = ExpressiveMotion.Effects.slow(),
-                            alignment = if (isUser) Alignment.TopEnd else Alignment.TopStart
-                        )
                         // Last-resort tap delivery for the memory chips and the thinking header,
                         // on the bubble's own node: when the bubble ripples this node provably
                         // received the gesture while the chip's node did not (see
@@ -446,11 +439,24 @@ fun MessageBubble(
                             } else Modifier
                         )
                 ) {
+                Column(modifier = Modifier.padding(bottom = bubbleStyle.verticalPadding)) {
+                // Only the text grows inside the size animation, which cuts off what does not fit
+                // yet. The mark below it rides on the moving edge and is always whole.
                 Column(
                     modifier = Modifier
+                        .animateContentSize(
+                            // Streaming responses retarget this animation many times per second.
+                            // Use a critically-damped spring and top alignment so the bubble can
+                            // keep morphing without vertically bobbing around its center.
+                            // Shared slow-effects token: critically damped (never bobs) and stiff
+                            // enough that the bubble tracks word-by-word growth without lag.
+                            animationSpec = ExpressiveMotion.Effects.slow(),
+                            alignment = if (isUser) Alignment.TopEnd else Alignment.TopStart
+                        )
                         .padding(
-                            horizontal = bubbleStyle.horizontalPadding,
-                            vertical = bubbleStyle.verticalPadding
+                            start = bubbleStyle.horizontalPadding,
+                            end = bubbleStyle.horizontalPadding,
+                            top = bubbleStyle.verticalPadding
                         )
                 ) {
                     // Thinking content (collapsible for assistant messages)
@@ -525,13 +531,15 @@ fun MessageBubble(
                                     textColor = bubbleStyle.textColor,
                                     isAssistant = isAssistant,
                                     onOpenCanvas = onOpenCanvas,
-                                    hapticsEnabled = hapticsEnabled
+                                    hapticsEnabled = hapticsEnabled,
+                                    onRevealingChange = { revealing = it }
                                 )
                             }
                         }
                     }
 
-                    if (memoryMeta != null) {
+                    // Whatever follows the reply waits for its last word.
+                    if (memoryMeta != null && !revealing) {
                         Spacer(modifier = Modifier.height(8.dp))
                         MemoryDisclosure(
                             metadata = memoryMeta,
@@ -540,7 +548,7 @@ fun MessageBubble(
                         )
                     }
 
-                    if (webSearchMeta != null && webSearchMeta.results.isNotEmpty()) {
+                    if (webSearchMeta != null && webSearchMeta.results.isNotEmpty() && !revealing) {
                         WebSearchSourcesCarousel(
                             metadata = webSearchMeta,
                             messageId = message.id,
@@ -549,6 +557,21 @@ fun MessageBubble(
                         )
                     }
 
+                }
+                if (isAssistant && finishedHere) {
+                    AnimatedVisibility(
+                        visible = displayContent.isNotEmpty() && (message.isStreaming || revealing),
+                        enter = fadeIn(ExpressiveMotion.Effects.reveal()) +
+                            expandVertically(ExpressiveMotion.Effects.slow(), Alignment.Top, clip = false),
+                        exit = fadeOut(ExpressiveMotion.Effects.fast()) +
+                            shrinkVertically(ExpressiveMotion.Effects.slow(), Alignment.Top, clip = false)
+                    ) {
+                        StreamingTailIndicator(
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = bubbleStyle.horizontalPadding)
+                        )
+                    }
+                }
                 }
                 }
 
@@ -606,7 +629,7 @@ fun MessageBubble(
             // A reply that holds anything (content, attachments, or only the thinking a Stop
             // left behind) and is not errored gets the action row; an errored reply gets the
             // Try again control below instead (isErroredReply, W8 chat part 4).
-            if (isAssistant && !message.isStreaming && !messageItem.isErrored &&
+            if (isAssistant && !message.isStreaming && !revealing && !messageItem.isErrored &&
                 (displayContent.isNotEmpty() || message.hasAttachments || !displayThinkingContent.isNullOrEmpty())
             ) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -756,7 +779,8 @@ private fun MessageContent(
     textColor: Color,
     isAssistant: Boolean,
     onOpenCanvas: ((com.materialchat.domain.model.CanvasArtifact) -> Unit)? = null,
-    hapticsEnabled: Boolean = true
+    hapticsEnabled: Boolean = true,
+    onRevealingChange: (Boolean) -> Unit = {}
 ) {
     val displayContent = content.ifEmpty { "" }
     val palette = rememberChatSurfacePalette()
@@ -779,7 +803,8 @@ private fun MessageContent(
                 textColor = textColor,
                 style = chatStyle,
                 hapticsEnabled = hapticsEnabled,
-                onOpenCanvas = onOpenCanvas
+                onOpenCanvas = onOpenCanvas,
+                onRevealingChange = onRevealingChange
             )
         }
     } else if (displayContent.isNotEmpty()) {

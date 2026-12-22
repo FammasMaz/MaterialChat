@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -33,6 +34,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.ReasoningEffort
+import com.materialchat.domain.model.StreamingState
 import com.materialchat.ui.components.MarkdownText
 import com.materialchat.ui.components.buildMathHtml
 import com.materialchat.ui.components.createMathWebView
@@ -113,6 +115,35 @@ class ChatOpenAndFinishTest {
         assertFalse("the last message stays in view", listState.canScrollForward)
         showInsets(keyboard = 0)
         assertEquals("the composer comes back down", resting, composerBottom(), 2f)
+    }
+
+    @Test
+    fun theArrivingLineNeverCoversTheReply() {
+        val listState = LazyListState()
+        val chat = longChat()
+        val last = chat.messages.last()
+        var state by mutableStateOf(
+            chat.copy(
+                messages = chat.messages.dropLast(1) + last.copy(message = last.message.copy(isStreaming = true)),
+                streamingState = StreamingState.Starting
+            )
+        )
+        compose.mainClock.autoAdvance = false
+        compose.setContent { MaterialTheme { Chat(state, listState) } }
+        compose.mainClock.advanceTimeBy(3_000)
+
+        val line = compose.onNodeWithContentDescription("Response arriving").fetchSemanticsNode().boundsInRoot
+        assertTrue("test precondition: the line is on screen", line.height > 0f)
+        val withLine = listState.layoutInfo.viewportSize.height
+        assertTrue("the messages reach under the line: $withLine, $line", withLine <= line.top + 1f)
+        assertFalse("the reply must stay in view above the line", listState.canScrollForward)
+
+        state = chat
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.onNodeWithContentDescription("Response arriving").assertDoesNotExist()
+        assertTrue("the room must be given back", listState.layoutInfo.viewportSize.height > withLine)
+        assertFalse("the chat must stay at its end", listState.canScrollForward)
+        compose.mainClock.autoAdvance = true
     }
 
     @Composable
@@ -263,8 +294,10 @@ class ChatOpenAndFinishTest {
                     """(function() {
                         var math = document.getElementById('math');
                         if (!math || !math.querySelector('.katex')) return '';
+                        if (getComputedStyle(math).opacity !== '1') return '';
                         var box = math.getBoundingClientRect();
-                        return [getComputedStyle(document.body).fontSize, box.top, innerHeight - box.bottom].join(' ');
+                        return [getComputedStyle(document.body).fontSize, box.top, innerHeight - box.bottom,
+                            Number(document.fonts.check('italic 16px KaTeX_Math'))].join(' ');
                     })()"""
                 ) {
                     found = it.orEmpty().trim('"')
@@ -275,7 +308,8 @@ class ChatOpenAndFinishTest {
             // Wait for the height that follows the first measurement, too.
             found.isNotEmpty() && found.split(' ').drop(1).map(String::toFloat).let { (top, bottom) -> top >= 7f && bottom >= 7f }
         }
-        val (size, top, bottom) = found.split(' ')
+        val (size, top, bottom, letters) = found.split(' ')
+        assertEquals("shown before its letters were loaded", "1", letters)
         assertTrue("test precondition: large text", textSize > 20f)
         assertEquals("the equation is not the size of the text", textSize, size.removeSuffix("px").toFloat(), 0.1f)
         assertEquals("the equation is not centred: $found", top.toFloat(), bottom.toFloat(), 2f)

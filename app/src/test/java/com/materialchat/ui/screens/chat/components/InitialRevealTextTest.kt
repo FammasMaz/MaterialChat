@@ -24,4 +24,13 @@ class InitialRevealTextTest {
     fun `a saved length past the text is clamped`() {
         assertEquals("abc", initialRevealText("abc", isStreaming = true, revealedChars = 99))
     }
+
+    @Test
+    fun `a phone that is on time shows one step, a slow one catches up`() {
+        assertEquals(1, revealStepsDue(elapsedMs = 0, shownChars = 100))
+        assertEquals(1, revealStepsDue(elapsedMs = 20, shownChars = 100))
+        assertEquals(5, revealStepsDue(elapsedMs = 90, shownChars = 100))
+        assertEquals("long replies step half as often", 2, revealStepsDue(elapsedMs = 90, shownChars = 5_000))
+        assertEquals("never the whole reply at once", 8, revealStepsDue(elapsedMs = 60_000, shownChars = 100))
+    }
 }

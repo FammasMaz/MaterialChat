@@ -2,8 +2,10 @@ package com.materialchat.ui.screens.chat.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -46,8 +48,9 @@ internal enum class StreamingArrivalPhase {
  * the stream ends. The amplitude is read inside the lambda (not in composition), so the
  * composable itself never recomposes per frame; the indicator node handles redraw.
  *
- * The bar is an overlay with a fixed height and fades in/out, so it never changes the
- * layout of the message list or the composer and never fights the streaming text.
+ * It takes a row of its own while a reply arrives and gives the room back afterwards. As an
+ * overlay it was drawn across the last lines of the reply. The chat hands the lost height back to
+ * the list, so the messages stay where they are.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -73,8 +76,10 @@ internal fun StreamingArrivalBar(
     AnimatedVisibility(
         visible = phase != StreamingArrivalPhase.Idle,
         modifier = modifier,
-        enter = fadeIn(animationSpec = ExpressiveMotion.Effects.listFade()),
-        exit = fadeOut(animationSpec = ExpressiveMotion.Effects.listFade())
+        enter = fadeIn(ExpressiveMotion.Effects.listFade()) +
+            expandVertically(ExpressiveMotion.Effects.slow()),
+        exit = fadeOut(ExpressiveMotion.Effects.listFade()) +
+            shrinkVertically(ExpressiveMotion.Effects.slow())
     ) {
         LinearWavyProgressIndicator(
             progress = { 1f },

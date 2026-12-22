@@ -936,6 +936,12 @@ internal fun ChatContent(
                 isFusionRunning = state.isFusionRunning
             )
 
+            // Its own row, so it never covers the end of a reply.
+            StreamingArrivalBar(
+                phase = arrivalPhase,
+                modifier = Modifier.padding(horizontal = 24.dp)
+            )
+
             // Input area
             MessageInput(
                 inputText = state.inputText,
@@ -959,16 +965,6 @@ internal fun ChatContent(
                 modifier = Modifier.onSizeChanged { inputHeightPx = it.height }
             )
         }
-
-            // Wavy arrival bar: fixed-height overlay just above the composer, no layout impact.
-            StreamingArrivalBar(
-                phase = arrivalPhase,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(imePadding)
-                    .padding(bottom = with(density) { inputHeightPx.toDp() })
-                    .padding(horizontal = 24.dp)
-            )
 
             // M3 Expressive: Scroll-to-bottom FAB overlay
             ScrollToBottomFab(

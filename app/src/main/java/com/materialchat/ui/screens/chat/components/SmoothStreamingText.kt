@@ -8,6 +8,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -43,7 +44,8 @@ fun SmoothStreamingText(
     style: TextStyle = MaterialTheme.typography.bodyLarge,
     hapticsEnabled: Boolean = true,
     onOpenCanvas: ((CanvasArtifact) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRevealingChange: (Boolean) -> Unit = {}
 ) {
     val haptics = rememberHapticFeedback()
     val latestRawText by rememberUpdatedState(rawText)
@@ -53,17 +55,24 @@ fun SmoothStreamingText(
     var visibleText by remember { mutableStateOf(initialRevealText(rawText, isStreaming, revealedChars)) }
     var lastTickHapticMillis by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(isStreaming) {
+    // Also keyed on the text once the stream is over: text saved after the finished flag found
+    // no loop running, so it was never shown and the reply looked unfinished for good.
+    LaunchedEffect(isStreaming, if (isStreaming) null else rawText) {
+        var lastStepAt = android.os.SystemClock.elapsedRealtime()
         while (isStreaming || visibleText != latestRawText) {
             val target = latestRawText
+            val now = android.os.SystemClock.elapsedRealtime()
+            val stepsDue = revealStepsDue(now - lastStepAt, visibleText.length)
+            lastStepAt = now
             when {
                 target.isEmpty() -> visibleText = ""
                 visibleText.length > target.length || !target.startsWith(visibleText) -> {
-                    visibleText = target.commonPrefixWith(visibleText)
+                    // A finished reply that was replaced is simply shown, not typed out again.
+                    visibleText = if (isStreaming) target.commonPrefixWith(visibleText) else target
                 }
                 visibleText.length < target.length -> {
                     val previousLength = visibleText.length
-                    val nextEnd = target.nextSmoothStreamingRevealEnd(previousLength)
+                    val nextEnd = target.nextSmoothStreamingRevealEnd(previousLength, stepsDue)
                     if (nextEnd > previousLength) {
                         visibleText = target.substring(0, nextEnd)
                         // The tick follows the words, not the frames: one tick per word boundary
@@ -84,17 +93,18 @@ fun SmoothStreamingText(
             }
             revealedChars = visibleText.length
             delay(
-                when {
-                    visibleText == target -> STREAMING_IDLE_POLL_MS
-                    visibleText.length > LONG_REPLY_CHARS -> STREAMING_TEXT_FRAME_MS * 2
-                    else -> STREAMING_TEXT_FRAME_MS
-                }
+                if (visibleText == target) STREAMING_IDLE_POLL_MS else revealStepMs(visibleText.length)
             )
         }
     }
 
     val revealInProgress = isStreaming || visibleText != rawText
     val shownText = if (revealInProgress) visibleText else rawText
+    val currentOnRevealingChange by rememberUpdatedState(onRevealingChange)
+    DisposableEffect(revealInProgress) {
+        currentOnRevealingChange(revealInProgress)
+        onDispose { currentOnRevealingChange(false) }
+    }
     Column(modifier = modifier) {
         // One call for both states. With a separate call for the finished reply, the whole
         // message was thrown away and built again when the stream ended: equations reloaded,
@@ -108,9 +118,6 @@ fun SmoothStreamingText(
                 fillWidth = false,
                 onOpenCanvas = onOpenCanvas
             )
-        }
-        if (revealInProgress) {
-            StreamingTailIndicator(color = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -135,13 +142,13 @@ fun SmoothStreamingThinkingText(
     var visibleText by remember { mutableStateOf(initialRevealText(rawText, isStreaming, revealedChars)) }
     var lastTickHapticMillis by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(isStreaming) {
+    LaunchedEffect(isStreaming, if (isStreaming) null else rawText) {
         while (isStreaming || visibleText != latestRawText) {
             val target = latestRawText
             when {
                 target.isEmpty() -> visibleText = ""
                 visibleText.length > target.length || !target.startsWith(visibleText) -> {
-                    visibleText = target.commonPrefixWith(visibleText)
+                    visibleText = if (isStreaming) target.commonPrefixWith(visibleText) else target
                 }
                 visibleText.length < target.length -> {
                     val previousLength = visibleText.length
@@ -179,9 +186,9 @@ fun SmoothStreamingThinkingText(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StreamingTailIndicator(color: Color) {
+internal fun StreamingTailIndicator(color: Color, modifier: Modifier = Modifier) {
     LoadingIndicator(
-        modifier = Modifier
+        modifier = modifier
             .padding(top = 4.dp)
             .size(STREAMING_TAIL_INDICATOR_SIZE)
             .testTag(STREAMING_TAIL_INDICATOR_TAG),
@@ -198,7 +205,19 @@ private fun StreamingTailIndicator(color: Color) {
 internal fun initialRevealText(rawText: String, isStreaming: Boolean, revealedChars: Int): String =
     if (!isStreaming) rawText else rawText.take(revealedChars.coerceIn(0, rawText.length))
 
-private fun String.nextSmoothStreamingRevealEnd(startIndex: Int): Int {
+/** How long one reveal step lasts when [shownChars] are already on screen. */
+private fun revealStepMs(shownChars: Int): Long =
+    if (shownChars > LONG_REPLY_CHARS) STREAMING_TEXT_FRAME_MS * 2 else STREAMING_TEXT_FRAME_MS
+
+/**
+ * How many steps to show at once, [elapsedMs] after the last one. More than one only when a
+ * step took longer than planned: a slow phone then shows bigger pieces instead of typing on for
+ * seconds after the reply is finished.
+ */
+internal fun revealStepsDue(elapsedMs: Long, shownChars: Int): Int =
+    (elapsedMs / revealStepMs(shownChars)).coerceIn(1L, MAX_REVEAL_STEPS_AT_ONCE).toInt()
+
+private fun String.nextSmoothStreamingRevealEnd(startIndex: Int, stepsDue: Int = 1): Int {
     if (isEmpty()) return 0
     val start = startIndex.coerceIn(0, length)
     if (start >= length) return length
@@ -212,7 +231,7 @@ private fun String.nextSmoothStreamingRevealEnd(startIndex: Int): Int {
     }
     // Long replies reveal the same amount per second in half as many, twice as large steps:
     // each step lays the text out again, and that cost grows with the length.
-    val step = if (start > LONG_REPLY_CHARS) base * 2 else base
+    val step = (if (start > LONG_REPLY_CHARS) base * 2 else base) * stepsDue
     var end = (start + step).coerceAtMost(length)
 
     // If we are very close to a natural boundary, include it so words do not
@@ -247,6 +266,7 @@ private val NATURAL_STREAMING_BOUNDARIES = setOf('.', ',', ';', ':', '!', '?', '
 internal const val STREAMING_TAIL_INDICATOR_TAG = "streaming-tail-indicator"
 private val STREAMING_TAIL_INDICATOR_SIZE = 28.dp
 private const val STREAMING_TEXT_FRAME_MS = 18L
+private const val MAX_REVEAL_STEPS_AT_ONCE = 8L
 /** Replies longer than this reveal in fewer, larger steps. */
 private const val LONG_REPLY_CHARS = 4_000
 private const val THINKING_TEXT_FRAME_MS = 28L

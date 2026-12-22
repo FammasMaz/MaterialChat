@@ -1756,6 +1756,7 @@ internal fun buildMathHtml(
                 ${if (isDisplay) "width: max-content; min-width: 100%;" else ""}
             }
             #math {
+                opacity: 0;
                 display: ${if (isDisplay) "block" else "inline-block"};
                 width: ${if (isDisplay) "max-content" else "auto"};
                 min-width: ${if (isDisplay) "100%" else "0"};
@@ -1777,10 +1778,24 @@ internal fun buildMathHtml(
             } catch(e) {
                 document.getElementById('math').textContent = "$escaped";
             }
+            $SHOW_MATH_WHEN_COMPLETE
         </script>
         </body></html>
     """.trimIndent()
 }
+
+/**
+ * Shows the equation in one go. Its letters come from separate font files, and the ones that
+ * loaded last left holes in the equation until they arrived. The timer is only a safety net.
+ */
+private const val SHOW_MATH_WHEN_COMPLETE = """
+            (function() {
+                var math = document.getElementById('math');
+                function show() { math.style.opacity = 1; }
+                math.offsetHeight; // Lays the text out, which starts loading its fonts.
+                document.fonts.ready.then(show);
+                setTimeout(show, 3000);
+            })();"""
 
 /** Makes [value] safe inside a double-quoted string in a script tag. */
 private fun escapeForScript(value: String): String = value
@@ -1824,6 +1839,7 @@ private fun buildInlineMathHtml(
                 line-height: 1;
             }
             #math {
+                opacity: 0;
                 display: inline-block;
                 white-space: nowrap;
             }
@@ -1844,6 +1860,7 @@ private fun buildInlineMathHtml(
             } catch (e) {
                 document.getElementById('math').textContent = "$escaped";
             }
+            $SHOW_MATH_WHEN_COMPLETE
         </script>
         </body>
         </html>
