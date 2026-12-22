@@ -34,6 +34,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -206,6 +207,61 @@ class ChatViewModelDraftStateTest(private val fusion: Boolean) {
         assertEquals(current.reasoningEffort, latest.reasoningEffort)
         assertEquals(current.showExportSheet, latest.showExportSheet)
         assertEquals(current.contextWindowUsage, latest.contextWindowUsage)
+    }
+
+    @Test
+    fun `switching to another answer keeps what the user was writing`() = runTest {
+        val other = conversation.copy(id = "other", title = "Other answer")
+        coEvery { repository.getConversation(other.id) } returns other
+        coEvery { repository.getMessages(other.id) } returns emptyList()
+        every { repository.observeConversation(other.id) } returns flowOf(other)
+        every { repository.observeMessages(other.id) } returns flowOf(emptyList())
+        val (viewModel, _) = createViewModel()
+        viewModel.updateInputText("half a question")
+        viewModel.addAttachment(image)
+        val fusionConfig = state(viewModel).fusionConfig
+
+        viewModel.navigateToSibling(other.id, direction = 1)
+        runCurrent()
+
+        assertEquals(other.id, state(viewModel).conversationId)
+        assertEquals("half a question", state(viewModel).inputText)
+        assertEquals(listOf(image), state(viewModel).pendingAttachments)
+        assertEquals(fusionConfig, state(viewModel).fusionConfig)
+    }
+
+    @Test
+    fun `a quoted message is sent with the text and then cleared`() = runTest {
+        val quote = Message(id = "quote", conversationId = conversation.id, role = MessageRole.ASSISTANT, content = "quoted")
+        messages.value = listOf(quote)
+        val (viewModel, _) = createViewModel()
+        viewModel.quoteMessage(quote.id)
+        viewModel.updateInputText("why?")
+
+        viewModel.sendMessage()
+        runCurrent()
+
+        assertEquals("> quoted\n\nwhy?", saved.single().content)
+        assertEquals(null, state(viewModel).quotedMessage)
+    }
+
+    @Test
+    fun `regenerating does not ask for a scroll while the old answer is still stored`() = runTest {
+        val question = Message(id = "q", conversationId = conversation.id, role = MessageRole.USER, content = "question")
+        val answer = Message(id = "a", conversationId = conversation.id, role = MessageRole.ASSISTANT, content = "answer")
+        messages.value = listOf(question, answer)
+        val (viewModel, _) = createViewModel()
+        val scrolls = mutableListOf<ChatEvent>()
+        backgroundScope.launch { viewModel.events.collect { if (it is ChatEvent.ScrollToBottom) scrolls += it } }
+        runCurrent()
+
+        viewModel.regenerateResponse()
+        messages.value = listOf(question, answer.copy(content = "answer "))
+        runCurrent()
+        messages.value = listOf(question, answer.copy(content = "answer  "))
+        runCurrent()
+
+        assertEquals(emptyList<ChatEvent>(), scrolls)
     }
 
     private suspend fun saveDraft(content: String, attachments: List<Attachment>, acknowledge: () -> Unit) {

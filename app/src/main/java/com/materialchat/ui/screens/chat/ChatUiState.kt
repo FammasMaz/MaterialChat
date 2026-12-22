@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.chat
 
+import androidx.compose.runtime.Immutable
 import com.materialchat.domain.model.AiModel
 import com.materialchat.domain.model.Attachment
 import com.materialchat.domain.model.FusionConfig
@@ -127,6 +128,7 @@ sealed interface ChatUiState {
  * @param avgTps Session/conversation average tokens-per-second (null if <2 samples)
  * @param avgTtftMs Average TTFT in ms (null if <2 samples)
  */
+@Immutable
 data class GenerationStatLine(
     val lastTps: Double?,
     val lastTtftMs: Long?,
@@ -134,6 +136,7 @@ data class GenerationStatLine(
     val avgTtftMs: Long?
 )
 
+@Immutable
 data class MessageUiItem(
     val message: Message,
     val isLastAssistantMessage: Boolean = false,

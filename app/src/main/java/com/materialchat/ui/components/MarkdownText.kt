@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.ui.draw.drawWithContent
@@ -37,6 +38,9 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -74,6 +78,8 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import android.annotation.SuppressLint
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -126,14 +132,20 @@ fun MarkdownText(
     val codeTextColor = MaterialTheme.colorScheme.onSurface
     val linkColor = MaterialTheme.colorScheme.primary
 
+    val streamingParser = remember { StreamingMarkdownParser() }
     val parsedContent = remember(markdown, textColor, codeTextColor, linkColor, isStreaming) {
-        cachedParseMarkdown(
-            markdown = markdown,
-            baseColor = textColor,
-            codeColor = codeTextColor,
-            linkColor = linkColor,
-            isStreaming = isStreaming
-        )
+        if (isStreaming) {
+            // Never through the shared cache: every step of a growing reply is a new key, so one
+            // long stream used to push all finished messages out of it.
+            streamingParser.parse(markdown, textColor, codeTextColor, linkColor)
+        } else {
+            cachedParseMarkdown(
+                markdown = markdown,
+                baseColor = textColor,
+                codeColor = codeTextColor,
+                linkColor = linkColor
+            )
+        }
     }
 
     MarkdownContent(
@@ -151,7 +163,7 @@ fun MarkdownText(
  * Internal representation of parsed markdown content.
  */
 @Stable
-private sealed class MarkdownElement {
+internal sealed class MarkdownElement {
     @Immutable
     data class TextBlock(val source: String, val content: ParsedInlineContent, val hasListItems: Boolean) : MarkdownElement()
     @Immutable
@@ -169,16 +181,16 @@ private sealed class MarkdownElement {
     data class Blockquote(val source: String, val content: ParsedInlineContent) : MarkdownElement()
 }
 
-private enum class TableAlignment { LEFT, CENTER, RIGHT }
+internal enum class TableAlignment { LEFT, CENTER, RIGHT }
 
 @Immutable
-private data class ParsedInlineContent(
+internal data class ParsedInlineContent(
     val text: AnnotatedString,
     val inlineMath: List<InlineMathContent> = emptyList()
 )
 
 @Immutable
-private data class InlineMathContent(
+internal data class InlineMathContent(
     val id: String,
     val expression: String
 )
@@ -187,8 +199,7 @@ private data class MarkdownCacheKey(
     val markdown: String,
     val baseColor: Int,
     val codeColor: Int,
-    val linkColor: Int,
-    val isStreaming: Boolean
+    val linkColor: Int
 )
 
 /**
@@ -206,11 +217,21 @@ private val markdownParseCache = object : android.util.LruCache<MarkdownCacheKey
         key.markdown.length.coerceAtLeast(1)
 }
 
+/**
+ * Parsed lines. While a reply streams, only its last line is new at each step; without this
+ * every earlier line went through the inline patterns again about fifty times a second.
+ */
+private val inlineLineCache = object : android.util.LruCache<MarkdownCacheKey, AnnotatedString>(256_000) {
+    override fun sizeOf(key: MarkdownCacheKey, value: AnnotatedString): Int = key.markdown.length + 32
+}
+
 // ---- Hoisted patterns/tables (compiled once, reused across every parse) ----
 // Previously these were compiled inside hot functions on every call; regex
 // compilation is ~10-50us each and these run per line / per block during a
 // streaming reparse, so hoisting them removes the bulk of per-frame parse cost.
 
+/** Matches a heading line, levels 1 to 6. */
+private val headingPattern = Regex("^(#{1,6}) (.*)")
 /** Matches a bullet list item line: "- x" / "* x" (with optional leading indent). */
 private val bulletListItemPattern = Regex("^\\s*[-*]\\s+(.*)")
 /** Matches a numbered list item line: "1. x" (with optional leading indent). */
@@ -232,7 +253,7 @@ private val htmlNumberedListItemPattern = Regex("^\\d+\\.\\s+(.+)")
 /** HTML path: <br> tag (case-insensitive). */
 private val brTagPattern = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
 /** Streaming: an unclosed opening code fence. */
-private val unclosedCodeFencePattern = Regex("(^|\\n)```(\\w*)?\\n?")
+private val unclosedCodeFencePattern = Regex("(^|\\n)[ \\t]*```([^\\n`]*)\\n?")
 /** Streaming: an unclosed opening $$ display-math delimiter. */
 private val unclosedMathDelimiterPattern = Regex("(^|\\n)\\$\\$\\n?")
 /** A LaTeX command, e.g. "\\frac". */
@@ -261,7 +282,7 @@ private val inlineMarkdownPattern = Regex(
  * streaming; previously recompiled per call.
  */
 private val blockPattern = Regex(
-    """```(\w*)?\n?([\s\S]*?)```""" +                                                          // Code blocks (groups 1, 2)
+    """```(?:([^\n`]*)\n)?([\s\S]*?)```""" +                                                   // Code blocks (groups 1, 2)
     "|\\\$\\\$\\n?([\\s\\S]*?)\\\$\\\$" +                                                      // Display math $$...$$ (group 3)
     """|\\\[\n?([\s\S]*?)\\\]""" +                                                              // Display math \[...\] (group 4)
     """|\\begin\{(equation|align|gather|aligned|gathered)\}\n?([\s\S]*?)\\end\{\5\}""",         // LaTeX environments (groups 5, 6)
@@ -303,15 +324,13 @@ private fun cachedParseMarkdown(
     markdown: String,
     baseColor: Color,
     codeColor: Color,
-    linkColor: Color,
-    isStreaming: Boolean
+    linkColor: Color
 ): List<MarkdownElement> {
     val key = MarkdownCacheKey(
         markdown = markdown,
         baseColor = baseColor.toArgb(),
         codeColor = codeColor.toArgb(),
-        linkColor = linkColor.toArgb(),
-        isStreaming = isStreaming
+        linkColor = linkColor.toArgb()
     )
 
     synchronized(markdownParseCache) {
@@ -322,14 +341,63 @@ private fun cachedParseMarkdown(
         markdown = markdown,
         baseColor = baseColor,
         codeColor = codeColor,
-        linkColor = linkColor,
-        isStreaming = isStreaming
+        linkColor = linkColor
     )
 
     synchronized(markdownParseCache) {
         markdownParseCache.put(key, parsed)
     }
     return parsed
+}
+
+/**
+ * Parses a reply that is still growing without starting over at every step.
+ *
+ * Everything up to the end of the last finished block (code fence, display equation) can no
+ * longer change, so its elements are kept and only the text after it is parsed again. The kept
+ * elements are also the same instances, which lets Compose skip drawing them again. The result
+ * always equals [parseMarkdown] on the whole text (StreamingMarkdownParserTest).
+ */
+internal class StreamingMarkdownParser {
+    private var settledSource = ""
+    private var settled: List<MarkdownElement> = emptyList()
+    private var colors: List<Color> = emptyList()
+
+    fun parse(
+        markdown: String,
+        baseColor: Color,
+        codeColor: Color,
+        linkColor: Color
+    ): List<MarkdownElement> {
+        val currentColors = listOf(baseColor, codeColor, linkColor)
+        if (currentColors != colors || !markdown.startsWith(settledSource)) {
+            settledSource = ""
+            settled = emptyList()
+            colors = currentColors
+        }
+
+        var end = settledSource.length
+        for (match in blockPattern.findAll(markdown, end)) {
+            // An opener that is still waiting for its other half may later swallow this block.
+            val before = markdown.substring(end, match.range.first)
+            if (blockOpeners.any { it in before }) break
+            end = match.range.last + 1
+        }
+        if (end > settledSource.length) {
+            settled = settled + parseMarkdown(
+                markdown.substring(settledSource.length, end), baseColor, codeColor, linkColor, true
+            )
+            settledSource = markdown.substring(0, end)
+        }
+
+        val tail = markdown.substring(settledSource.length)
+        if (tail.isBlank()) return settled
+        return settled + parseMarkdown(tail, baseColor, codeColor, linkColor, true)
+    }
+
+    private companion object {
+        val blockOpeners = listOf("```", "\$\$", "\\[", "\\begin{")
+    }
 }
 
 /**
@@ -345,7 +413,10 @@ private fun MarkdownContent(
     fillWidth: Boolean = true,
     onOpenCanvas: ((CanvasArtifact) -> Unit)? = null
 ) {
-    if (shouldUseBatchedMathDocument(content, isStreaming)) {
+    // A reply that streamed in here keeps the views it streamed with. Swapping the finished
+    // reply for a web page blanked the whole message at the moment it completed.
+    val streamedHere by rememberSaveable { mutableStateOf(isStreaming) }
+    if (!streamedHere && shouldUseBatchedMathDocument(content, isStreaming)) {
         MathDocumentWebView(
             content = content,
             modifier = modifier,
@@ -515,8 +586,11 @@ private fun MathDocumentWebView(
     val fallbackHeightPx = remember(content, density) {
         estimateMarkdownDocumentHeightPx(content, density)
     }
-    var webViewHeight by remember(html) { mutableIntStateOf(fallbackHeightPx) }
-    var hasMeasuredHeight by remember(html) { mutableStateOf(false) }
+    // Unkeyed, like MathBlockView: the factory below runs once, so with keyed state a theme or
+    // text change left it writing the height into state nobody read, and the page stayed cut
+    // off at its estimate. Saveable, so scrolling back does not jump from estimate to height.
+    var webViewHeight by rememberSaveable { mutableIntStateOf(fallbackHeightPx) }
+    var hasMeasuredHeight by rememberSaveable { mutableStateOf(false) }
 
     AndroidView(
         factory = { context ->
@@ -536,6 +610,7 @@ private fun MathDocumentWebView(
             }
             webView.loadMathHtmlIfNeeded(html)
         },
+        onRelease = WebView::destroy,
         modifier = modifier
             .fillMaxWidth()
             .height(with(density) { webViewHeight.toDp() })
@@ -725,6 +800,9 @@ private fun CodeBlockActionButton(
     }
 }
 
+/** How long the copy button shows its check mark. */
+private const val CODE_COPIED_FEEDBACK_MS = 1_500L
+
 /**
  * Renders a code block with syntax highlighting styling.
  *
@@ -763,7 +841,12 @@ private fun CodeBlockView(
             .drawClip(MarkdownBlockOuterShape)
             .background(backgroundColor)
     ) {
-        val highlightedCode = remember(code, language) {
+        // Keyed on the colours too: switching light/dark with the chat open kept the old ones.
+        // Finished lines are kept, so a growing block only highlights its last line again.
+        val lineCache = remember(language, textColor, keywordColor, stringColor, commentColor, numberColor) {
+            HashMap<String, AnnotatedString>()
+        }
+        val highlightedCode = remember(code, lineCache) {
             highlightCode(
                 code = code,
                 language = language,
@@ -771,7 +854,8 @@ private fun CodeBlockView(
                 keywordColor = keywordColor,
                 stringColor = stringColor,
                 commentColor = commentColor,
-                numberColor = numberColor
+                numberColor = numberColor,
+                lineCache = lineCache
             )
         }
 
@@ -802,10 +886,20 @@ private fun CodeBlockView(
                     )
                 }
             }
+            var copied by remember { mutableStateOf(false) }
+            LaunchedEffect(copied) {
+                if (copied) {
+                    delay(CODE_COPIED_FEEDBACK_MS)
+                    copied = false
+                }
+            }
             CodeBlockActionButton(
-                icon = Icons.Default.ContentCopy,
-                contentDescription = "Copy code",
-                onClick = { clipboard.setText(AnnotatedString(code)) }
+                icon = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                contentDescription = if (copied) "Code copied" else "Copy code",
+                onClick = {
+                    clipboard.setText(AnnotatedString(code))
+                    copied = true
+                }
             )
             // "Open in Canvas" button for eligible code blocks
             if (artifact != null && onOpenCanvas != null) {
@@ -854,6 +948,7 @@ private fun InlineMathView(
     AndroidView(
         factory = { context -> createMathWebView(context) },
         update = { webView -> webView.loadMathHtmlIfNeeded(html) },
+        onRelease = WebView::destroy,
         modifier = Modifier.fillMaxSize()
     )
 }
@@ -900,8 +995,8 @@ private fun MathBlockView(
     // callback it installs) runs ONCE, so keyed state here left the callback writing into the
     // first composition's dead state objects while the block grew during streaming — the
     // equation stayed at its first estimated height and was clipped.
-    var webViewHeight by remember { mutableIntStateOf(fallbackHeightPx) }
-    var hasMeasuredHeight by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var webViewHeight by rememberSaveable { mutableIntStateOf(fallbackHeightPx) }
+    var hasMeasuredHeight by rememberSaveable { mutableStateOf(false) }
     val currentIsStreaming by androidx.compose.runtime.rememberUpdatedState(isStreaming)
     val currentFallbackHeightPx by androidx.compose.runtime.rememberUpdatedState(fallbackHeightPx)
     val currentSettledMinHeightPx by androidx.compose.runtime.rememberUpdatedState(settledMinHeightPx)
@@ -937,6 +1032,7 @@ private fun MathBlockView(
                 }
                 webView.loadMathHtmlIfNeeded(html)
             },
+            onRelease = WebView::destroy,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(with(density) { webViewHeight.toDp() })
@@ -1020,12 +1116,22 @@ private fun estimateBlockMathSettledMinHeightPx(
 }
 
 @SuppressLint("SetJavaScriptEnabled")
-private fun createMathWebView(
+internal fun createMathWebView(
     context: android.content.Context,
     onPageFinished: ((WebView) -> Unit)? = null
 ): WebView {
     return WebView(context).apply {
         webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? =
+                katexAssetPath(request?.url?.toString())?.let { path ->
+                    runCatching {
+                        WebResourceResponse(katexMimeType(path), null, context.assets.open(path))
+                    }.getOrNull()
+                }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (view != null) {
                     onPageFinished?.invoke(view)
@@ -1091,6 +1197,21 @@ private fun createMathWebView(
         isFocusable = false
         isFocusableInTouchMode = false
     }
+}
+
+/**
+ * KaTeX ships inside the app (assets/katex, same 0.16.9 build the pages name), so equations
+ * appear without a download and without a connection. Null for any other address.
+ */
+internal fun katexAssetPath(url: String?): String? =
+    url?.substringAfter("https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/", "")
+        ?.takeIf { it.isNotEmpty() && ".." !in it }
+        ?.let { "katex/$it" }
+
+private fun katexMimeType(path: String): String = when {
+    path.endsWith(".js") -> "application/javascript"
+    path.endsWith(".css") -> "text/css"
+    else -> "font/woff2"
 }
 
 private fun WebView.loadMathHtmlIfNeeded(html: String) {
@@ -1267,7 +1388,6 @@ private fun buildMarkdownMathDocumentHtml(
                 margin: 6px 0;
                 padding: 2px 0 2px 10px;
                 border-left: 3px solid $linkColor;
-                font-style: italic;
             }
             hr {
                 border: 0;
@@ -1278,7 +1398,7 @@ private fun buildMarkdownMathDocumentHtml(
                 width: 100%;
                 margin: 8px 0;
                 padding: 8px 12px;
-                border-radius: 8px;
+                border-radius: 16px;
                 background: $mathBackgroundColor;
                 overflow-x: auto;
                 overflow-y: hidden;
@@ -1598,11 +1718,7 @@ private fun buildMathHtml(
     horizontalPaddingPx: Int,
     verticalPaddingPx: Int
 ): String {
-    val escaped = expression
-        .replace("\\", "\\\\")
-        .replace("\"", "\\\"")
-        .replace("\n", "\\n")
-        .replace("\r", "")
+    val escaped = escapeForScript(expression)
 
     return """
         <!DOCTYPE html>
@@ -1651,23 +1767,27 @@ private fun buildMathHtml(
                     strict: false
                 });
             } catch(e) {
-                document.getElementById('math').textContent = e.message;
+                document.getElementById('math').textContent = "$escaped";
             }
         </script>
         </body></html>
     """.trimIndent()
 }
 
+/** Makes [value] safe inside a double-quoted string in a script tag. */
+private fun escapeForScript(value: String): String = value
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+    .replace("\n", "\\n")
+    .replace("\r", "")
+    .replace("</", "<\\/")
+
 private fun buildInlineMathHtml(
     expression: String,
     fgColor: String,
     fontScale: Float
 ): String {
-    val escaped = expression
-        .replace("\\", "\\\\")
-        .replace("\"", "\\\"")
-        .replace("\n", "\\n")
-        .replace("\r", "")
+    val escaped = escapeForScript(expression)
 
     return """
         <!DOCTYPE html>
@@ -1712,7 +1832,7 @@ private fun buildInlineMathHtml(
                     strict: false
                 });
             } catch (e) {
-                document.getElementById('math').textContent = e.message;
+                document.getElementById('math').textContent = "$escaped";
             }
         </script>
         </body>
@@ -1756,6 +1876,8 @@ private fun TableView(
     val horizontalCellPadding = 12.dp
     val verticalCellPadding = 8.dp
 
+    // A streaming table grows cell by cell; only new cells are measured.
+    val cellWidths = remember(density, bodyStyle) { HashMap<String, Int>() }
     val columnWidths = remember(headers, rows, density, headerStyle, bodyStyle) {
         val widths = IntArray(numCols)
         headers.forEachIndexed { index, header ->
@@ -1766,7 +1888,12 @@ private fun TableView(
         rows.forEach { row ->
             row.forEachIndexed { index, cell ->
                 if (index < numCols) {
-                    widths[index] = maxOf(widths[index], textMeasurer.measure(cell, bodyStyle).size.width)
+                    widths[index] = maxOf(
+                        widths[index],
+                        cellWidths.getOrPut(cell) {
+                            textMeasurer.measure(cell.toTableCellText(), bodyStyle).size.width
+                        }
+                    )
                 }
             }
         }
@@ -1908,7 +2035,7 @@ private fun tableTextAlign(alignment: TableAlignment): androidx.compose.ui.text.
 /**
  * Parse markdown string into a list of MarkdownElements.
  */
-private fun parseMarkdown(
+internal fun parseMarkdown(
     markdown: String,
     baseColor: Color,
     codeColor: Color,
@@ -1932,7 +2059,7 @@ private fun parseMarkdown(
         when {
             // Code block
             match.value.startsWith("```") -> {
-                val language = match.groupValues[1].ifEmpty { null }
+                val language = codeFenceLanguage(match.groupValues[1])
                 val code = match.groupValues[2].trimEnd()
                 elements.add(MarkdownElement.CodeBlock(code, language))
             }
@@ -1981,7 +2108,7 @@ private fun parseMarkdown(
                         elements.addAll(parseTextWithTables(textBefore, baseColor, codeColor, linkColor))
                     }
                     val afterFence = remainingText.substring(unclosedCodeMatch.range.last + 1)
-                    val language = unclosedCodeMatch.groupValues[2].ifEmpty { null }
+                    val language = codeFenceLanguage(unclosedCodeMatch.groupValues[2])
                     elements.add(MarkdownElement.CodeBlock(afterFence.trimEnd(), language))
                 }
                 unclosedMathMatch != null -> {
@@ -2006,6 +2133,10 @@ private fun parseMarkdown(
 
     return elements
 }
+
+/** Language of a fence's info string: "c++" stays whole, "tsx title=App.tsx" is "tsx". */
+private fun codeFenceLanguage(info: String): String? =
+    info.trim().substringBefore(' ').ifEmpty { null }
 
 /**
  * Parses a text segment for tables, splitting into text blocks and table elements.
@@ -2226,7 +2357,19 @@ private fun parseInlineMarkdown(
         val lines = text.lines()
 
         lines.forEachIndexed { index, line ->
-            parseLine(line, baseColor, codeColor, linkColor, inlineMath)
+            val key = MarkdownCacheKey(line, baseColor.toArgb(), codeColor.toArgb(), linkColor.toArgb())
+            val cached = inlineLineCache.get(key)
+            if (cached != null) {
+                append(cached)
+            } else {
+                val mathBefore = inlineMath.size
+                val parsed = buildAnnotatedString {
+                    parseLine(line, baseColor, codeColor, linkColor, inlineMath)
+                }
+                append(parsed)
+                // Equations are numbered within their block, so those lines are parsed each time.
+                if (inlineMath.size == mathBefore) inlineLineCache.put(key, parsed)
+            }
             if (index < lines.size - 1) {
                 append("\n")
             }
@@ -2251,32 +2394,20 @@ private fun AnnotatedString.Builder.parseLine(
 ) {
     val trimmedLine = line.trimStart()
 
-    // Handle headers
-    when {
-        trimmedLine.startsWith("#### ") -> {
-            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = baseColor)) {
-                parseInlineFormatting(trimmedLine.removePrefix("#### "), baseColor, codeColor, linkColor, inlineMath)
-            }
-            return
+    // Handle headers. Sizes are relative so they follow the app's text-size setting, never drop
+    // below the body text, and still fit the line height when a heading wraps.
+    val heading = headingPattern.find(trimmedLine)
+    if (heading != null) {
+        val (size, weight) = when (heading.groupValues[1].length) {
+            1 -> 1.375.em to FontWeight.Bold
+            2 -> 1.25.em to FontWeight.Bold
+            3 -> 1.125.em to FontWeight.SemiBold
+            else -> 1.em to FontWeight.SemiBold
         }
-        trimmedLine.startsWith("### ") -> {
-            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = baseColor)) {
-                parseInlineFormatting(trimmedLine.removePrefix("### "), baseColor, codeColor, linkColor, inlineMath)
-            }
-            return
+        withStyle(SpanStyle(fontWeight = weight, fontSize = size, color = baseColor)) {
+            parseInlineFormatting(heading.groupValues[2], baseColor, codeColor, linkColor, inlineMath)
         }
-        trimmedLine.startsWith("## ") -> {
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 22.sp, color = baseColor)) {
-                parseInlineFormatting(trimmedLine.removePrefix("## "), baseColor, codeColor, linkColor, inlineMath)
-            }
-            return
-        }
-        trimmedLine.startsWith("# ") -> {
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 24.sp, color = baseColor)) {
-                parseInlineFormatting(trimmedLine.removePrefix("# "), baseColor, codeColor, linkColor, inlineMath)
-            }
-            return
-        }
+        return
     }
 
     // Handle bullet lists
@@ -2766,7 +2897,8 @@ private fun highlightCode(
     keywordColor: Color,
     stringColor: Color,
     commentColor: Color,
-    numberColor: Color
+    numberColor: Color,
+    lineCache: MutableMap<String, AnnotatedString>
 ): AnnotatedString {
     return buildAnnotatedString {
         val keywords = when (language?.lowercase()) {
@@ -2829,9 +2961,15 @@ private fun highlightCode(
 
         val lines = code.lines()
         lines.forEachIndexed { lineIndex, line ->
-            highlightLine(line, keywords, baseColor, keywordColor, stringColor, commentColor, numberColor, language)
+            fun highlight() = buildAnnotatedString {
+                highlightLine(line, keywords, baseColor, keywordColor, stringColor, commentColor, numberColor, language)
+            }
             if (lineIndex < lines.size - 1) {
+                append(lineCache.getOrPut(line) { highlight() })
                 append("\n")
+            } else {
+                // The last line may still be growing; caching it would keep every step of it.
+                append(highlight())
             }
         }
     }
@@ -2856,7 +2994,7 @@ private fun AnnotatedString.Builder.highlightLine(
     }
 
     // Check for comment
-    val commentIndex = line.indexOf(commentStart)
+    val commentIndex = commentStartIndex(line, commentStart)
     val beforeComment = if (commentIndex >= 0) line.substring(0, commentIndex) else line
     val comment = if (commentIndex >= 0) line.substring(commentIndex) else ""
 
@@ -2869,6 +3007,25 @@ private fun AnnotatedString.Builder.highlightLine(
             append(comment)
         }
     }
+}
+
+/** Index where a comment starts, ignoring markers inside quotes ("https://..."), or -1. */
+internal fun commentStartIndex(line: String, marker: String): Int {
+    var quote: Char? = null
+    var index = 0
+    while (index < line.length) {
+        val char = line[index]
+        when {
+            quote != null && char == '\\' -> index++
+            quote != null -> if (char == quote) quote = null
+            char == '"' || char == '\'' || char == '`' -> quote = char
+            // "://" is an address, not a comment.
+            line.startsWith(marker, index) && line.getOrNull(index - 1) != ':' -> return index
+        }
+        index++
+    }
+    // An apostrophe in plain text opens a "string" that never closes; fall back to the marker.
+    return if (quote != null) line.indexOf(marker) else -1
 }
 
 /**

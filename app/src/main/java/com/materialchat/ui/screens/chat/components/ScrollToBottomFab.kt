@@ -113,16 +113,15 @@ fun ScrollToBottomFab(
         val motionGate = rememberParticleMotionGate()
         val bobOffset = if (motionGate.motionAllowed) {
             val infiniteTransition = rememberInfiniteTransition(label = "scroll_hint")
-            val animated by infiniteTransition.animateFloat(
+            infiniteTransition.animateFloat(
                 initialValue = -bobAmplitude,
                 targetValue = bobAmplitude,
                 // Shared bob token (Durations.Bob half period, reversing); identical spec.
                 animationSpec = ExpressiveMotion.Spatial.bob(),
                 label = "bobOffset"
             )
-            animated
         } else {
-            0f
+            null
         }
 
         // Shape morph on appearance: the FAB lands as a circle and settles into its small-FAB
@@ -170,7 +169,8 @@ fun ScrollToBottomFab(
                         contentDescription = stringResource(R.string.chat_scroll_to_bottom),
                         modifier = Modifier
                             .size(22.dp)
-                            .graphicsLayer { translationY = bobOffset }
+                            // Read here, not above: the button used to recompose on every frame.
+                            .graphicsLayer { translationY = bobOffset?.value ?: 0f }
                     )
                 },
                 onClick = {

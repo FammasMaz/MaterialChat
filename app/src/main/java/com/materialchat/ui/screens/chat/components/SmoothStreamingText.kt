@@ -83,36 +83,35 @@ fun SmoothStreamingText(
                 }
             }
             revealedChars = visibleText.length
-            delay(if (visibleText == target) STREAMING_IDLE_POLL_MS else STREAMING_TEXT_FRAME_MS)
+            delay(
+                when {
+                    visibleText == target -> STREAMING_IDLE_POLL_MS
+                    visibleText.length > LONG_REPLY_CHARS -> STREAMING_TEXT_FRAME_MS * 2
+                    else -> STREAMING_TEXT_FRAME_MS
+                }
+            )
         }
     }
 
     val revealInProgress = isStreaming || visibleText != rawText
-    if (!revealInProgress) {
-        MarkdownText(
-            markdown = rawText,
-            textColor = textColor,
-            style = style,
-            isStreaming = false,
-            fillWidth = false,
-            onOpenCanvas = onOpenCanvas,
-            modifier = modifier
-        )
-        return
-    }
-
+    val shownText = if (revealInProgress) visibleText else rawText
     Column(modifier = modifier) {
-        if (visibleText.isNotBlank()) {
+        // One call for both states. With a separate call for the finished reply, the whole
+        // message was thrown away and built again when the stream ended: equations reloaded,
+        // sideways-scrolled tables and code jumped back to the start.
+        if (shownText.isNotBlank()) {
             MarkdownText(
-                markdown = visibleText,
+                markdown = shownText,
                 textColor = textColor,
                 style = style,
-                isStreaming = true,
+                isStreaming = revealInProgress,
                 fillWidth = false,
                 onOpenCanvas = onOpenCanvas
             )
         }
-        StreamingTailIndicator(color = MaterialTheme.colorScheme.primary)
+        if (revealInProgress) {
+            StreamingTailIndicator(color = MaterialTheme.colorScheme.primary)
+        }
     }
 }
 
@@ -205,12 +204,15 @@ private fun String.nextSmoothStreamingRevealEnd(startIndex: Int): Int {
     if (start >= length) return length
 
     val remaining = length - start
-    val step = when {
+    val base = when {
         remaining > 280 -> 24
         remaining > 120 -> 16
         remaining > 48 -> 10
         else -> 5
     }
+    // Long replies reveal the same amount per second in half as many, twice as large steps:
+    // each step lays the text out again, and that cost grows with the length.
+    val step = if (start > LONG_REPLY_CHARS) base * 2 else base
     var end = (start + step).coerceAtMost(length)
 
     // If we are very close to a natural boundary, include it so words do not
@@ -245,6 +247,8 @@ private val NATURAL_STREAMING_BOUNDARIES = setOf('.', ',', ';', ':', '!', '?', '
 internal const val STREAMING_TAIL_INDICATOR_TAG = "streaming-tail-indicator"
 private val STREAMING_TAIL_INDICATOR_SIZE = 28.dp
 private const val STREAMING_TEXT_FRAME_MS = 18L
+/** Replies longer than this reveal in fewer, larger steps. */
+private const val LONG_REPLY_CHARS = 4_000
 private const val THINKING_TEXT_FRAME_MS = 28L
 /** Longer idle poll while waiting for more tokens — fewer wakeups, same reveal latency. */
 private const val STREAMING_IDLE_POLL_MS = 48L

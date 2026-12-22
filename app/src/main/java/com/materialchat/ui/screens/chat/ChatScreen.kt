@@ -42,6 +42,11 @@ import com.materialchat.ui.components.ErrorContentCopy
 import com.materialchat.ui.components.ExpressiveSnackbar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -382,7 +387,8 @@ fun ChatScreen(
                 }
                 else -> {
                     ChatTopBar(
-                        title = "Chat",
+                        // Loading takes a moment; showing "Chat" first made the title flicker.
+                        title = if (state is ChatUiState.Error) "Chat" else "",
                         isEphemeral = false,
                         isArchived = false,
                         modelName = "",
@@ -561,6 +567,13 @@ fun ChatScreen(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LoadingContent(paddingValues: PaddingValues) {
+    // Most chats open well before this; a spinner for a few frames only reads as a flash.
+    var showIndicator by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(LOADING_INDICATOR_DELAY_MS)
+        showIndicator = true
+    }
+    if (!showIndicator) return
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -580,7 +593,7 @@ private fun LoadingContent(paddingValues: PaddingValues) {
  * Wrapped in M3 Expressive rounded container.
  */
 @Composable
-private fun ChatContent(
+internal fun ChatContent(
     state: ChatUiState.Success,
     paddingValues: PaddingValues,
     listState: androidx.compose.foundation.lazy.LazyListState,
@@ -620,16 +633,29 @@ private fun ChatContent(
     val imeBottom = WindowInsets.ime.getBottom(density)
     val navBottom = WindowInsets.navigationBars.getBottom(density)
     val imePadding = with(density) { (imeBottom - navBottom).coerceAtLeast(0).toDp() }
-    var autoScrollEnabled by remember { mutableStateOf(true) }
+
+    // Open a chat at its end in the very first frame. The list used to start at the oldest
+    // message and scroll down afterwards, which showed as a jump. The id is saved, so coming
+    // back from Canvas or the mind map stays where the user was reading.
+    var openedConversationId by rememberSaveable { mutableStateOf<String?>(null) }
+    val isFreshOpen = remember(state.conversationId) {
+        val fresh = openedConversationId != state.conversationId
+        if (fresh && state.messages.isNotEmpty()) {
+            listState.requestScrollToItem(state.messages.lastIndex, END_OF_ITEM)
+        }
+        fresh
+    }
+    SideEffect { openedConversationId = state.conversationId }
+    var autoScrollEnabled by remember(state.conversationId) { mutableStateOf(isFreshOpen) }
     var inputHeightPx by remember { mutableIntStateOf(0) }
     val bottomThresholdPx = remember(density) { with(density) { 24.dp.toPx() } }
 
     // Sibling switching slide animation (M3 Expressive spring physics)
-    val slideOffset = remember { Animatable(0f) }
+    // Starts at the edge in the frame that shows the other answer; snapping there from the
+    // effect let it appear in place for one frame first.
+    val slideOffset = remember(state.conversationId) { Animatable(state.slideDirection.toFloat()) }
     LaunchedEffect(state.conversationId) {
-        if (state.slideDirection != 0) {
-            // Snap to edge, then animate in with spring overshoot
-            slideOffset.snapTo(state.slideDirection.toFloat())
+        if (slideOffset.value != 0f) {
             slideOffset.animateTo(
                 0f,
                 animationSpec = ExpressiveMotion.Spatial.screenSlide()
@@ -644,7 +670,7 @@ private fun ChatContent(
     val actionButtonHeightPx = remember(density) { with(density) { 12.dp.toPx() } }
 
     // Fix 3: NestedScrollConnection to detect upward scroll gestures immediately
-    val autoScrollConnection = remember {
+    val autoScrollConnection = remember(state.conversationId) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 // User scrolling UP (positive y in scroll coordinates means upward gesture)
@@ -689,8 +715,12 @@ private fun ChatContent(
     }
 
     // Only re-enable auto-scroll when user returns to bottom (after scroll stops)
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress to isAtBottom }
+    LaunchedEffect(listState, state.conversationId) {
+        // Before the first layout the empty list counts as "at the bottom"; that is not the user
+        // returning there.
+        snapshotFlow {
+            listState.isScrollInProgress to (isAtBottom && listState.layoutInfo.totalItemsCount > 0)
+        }
             .collect { (isScrolling, atBottom) ->
                 if (!isScrolling && atBottom) {
                     autoScrollEnabled = true
@@ -730,13 +760,17 @@ private fun ChatContent(
         else -> StreamingArrivalPhase.Waiting
     }
 
-    // Auto-scroll when keyboard (IME) opens so bottom content stays visible
-    LaunchedEffect(Unit) {
-        snapshotFlow { imeBottom }
-            .collect { ime ->
-                if (ime > 0 && isAtBottom && state.messages.isNotEmpty()) {
-                    listState.scrollToItem(state.messages.lastIndex)
-                }
+    // The keyboard and a growing composer take room from the bottom of the list. Give the same
+    // amount back at once, so the end of the chat rises with them instead of being covered and
+    // caught up with later.
+    LaunchedEffect(listState, autoScrollEnabled) {
+        if (!autoScrollEnabled) return@LaunchedEffect
+        var previousHeight = 0
+        snapshotFlow { listState.layoutInfo.viewportSize.height }
+            .collect { height ->
+                val lost = previousHeight - height
+                previousHeight = height
+                if (lost > 0) listState.scrollIgnoringInterruption { scrollBy(lost.toFloat()) }
             }
     }
 
@@ -769,12 +803,12 @@ private fun ChatContent(
                 val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull() ?: return@collect
                 val lastIndex = totalItems - 1
                 if (lastVisible.index < lastIndex) {
-                    listState.scrollToItem(lastIndex)
+                    listState.scrollIgnoringInterruption { scrollToItem(lastIndex, END_OF_ITEM) }
                 } else {
                     val overflow = (lastVisible.offset + lastVisible.size) -
                         layoutInfo.viewportEndOffset + scrollBufferPx
                     if (overflow > 2) {
-                        listState.scrollBy(overflow.toFloat())
+                        listState.scrollIgnoringInterruption { scrollBy(overflow.toFloat()) }
                     }
                 }
             }
@@ -799,7 +833,7 @@ private fun ChatContent(
             val layoutInfo = listState.layoutInfo
             val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()
             if (lastVisible == null || lastVisible.index < lastIndex) {
-                listState.scrollToItem(lastIndex)
+                listState.scrollToItem(lastIndex, END_OF_ITEM)
             } else {
                 // After streaming ends: larger buffer (~56dp) to reveal action buttons
                 val overflow = (lastVisible.offset + lastVisible.size) -
@@ -966,6 +1000,24 @@ private fun ChatContent(
     }
 }
 
+/** Scroll offset past the end of any message: the list stops at the last line. */
+private const val END_OF_ITEM = 1_000_000
+
+/** How long a chat may take to open before a loading indicator appears. */
+private const val LOADING_INDICATOR_DELAY_MS = 300L
+
+/**
+ * Runs a scroll that another scroll may take over. Being taken over cancels the scroll, and that
+ * used to end the whole "follow the reply" loop with it.
+ */
+private suspend fun LazyListState.scrollIgnoringInterruption(scroll: suspend LazyListState.() -> Unit) {
+    try {
+        scroll()
+    } catch (interrupted: kotlin.coroutines.cancellation.CancellationException) {
+        currentCoroutineContext().ensureActive()
+    }
+}
+
 /**
  * Scrollable message list with proper styling.
  */
@@ -1079,12 +1131,12 @@ internal fun MessageList(
                     null
                 },
                 isBookmarked = bookmarkedMessageIds.contains(messageItem.message.id),
-                onNavigatePrevious = messageItem.siblingInfo?.let { siblingInfo ->
+                onNavigatePrevious = messageItem.siblingInfo?.takeUnless { messageItem.message.isStreaming }?.let { siblingInfo ->
                     if (siblingInfo.currentIndex > 0) {
                         { onNavigatePrevious(siblingInfo) }
                     } else null
                 },
-                onNavigateNext = messageItem.siblingInfo?.let { siblingInfo ->
+                onNavigateNext = messageItem.siblingInfo?.takeUnless { messageItem.message.isStreaming }?.let { siblingInfo ->
                     if (siblingInfo.currentIndex < siblingInfo.totalCount - 1) {
                         { onNavigateNext(siblingInfo) }
                     } else null

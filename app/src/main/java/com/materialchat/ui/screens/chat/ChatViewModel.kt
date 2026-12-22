@@ -145,6 +145,16 @@ class ChatViewModel @Inject constructor(
     private var lastHistoryTokensValue: Int = 0
     private var lastHistoryTokensAtMs: Long = 0L
 
+    /** Last [historyTokensOf] result, keyed by the list instance it was counted for. */
+    @Volatile
+    private var historyTokensMemo: Pair<List<MessageUiItem>, Int>? = null
+
+    /** Bookmarks can finish loading before the conversation does; kept here until it has. */
+    @Volatile
+    private var loadedBookmarkIds: Set<String> = emptySet()
+
+    private var conversationJob: Job? = null
+
     init {
         cleanUpStuckStreamingMessages()
         loadConversation()
@@ -186,7 +196,8 @@ class ChatViewModel @Inject constructor(
      * Loads the conversation and observes message updates.
      */
     private fun loadConversation() {
-        viewModelScope.launch {
+        conversationJob?.cancel()
+        conversationJob = viewModelScope.launch {
             try {
                 // Get initial conversation details for provider info
                 val initialConversation = getConversationsUseCase.getConversation(conversationId)
@@ -333,6 +344,9 @@ class ChatViewModel @Inject constructor(
                             if (observedId != activeConversationId.value) return@update state
                             val latest = (state as? ChatUiState.Success)
                                 ?.takeIf { it.conversationId == observedId }
+                            // Another version of the answer is still the same chat to the user:
+                            // what they were typing or attaching stays in the composer.
+                            val previous = state as? ChatUiState.Success
                             val base = latest ?: ChatUiState.Success(
                                 conversationId = observedId,
                                 conversationTitle = conversation.title,
@@ -343,7 +357,12 @@ class ChatViewModel @Inject constructor(
                                 reasoningEffort = currentReasoningEffort,
                                 beautifulModelNamesEnabled = currentBeautifulModelNamesEnabled,
                                 alwaysShowThinking = currentAlwaysShowThinking,
-                                slideDirection = (state as? ChatUiState.Success)?.slideDirection ?: 0,
+                                slideDirection = previous?.slideDirection ?: 0,
+                                inputText = previous?.inputText.orEmpty(),
+                                pendingAttachments = previous?.pendingAttachments.orEmpty(),
+                                quotedMessage = previous?.quotedMessage,
+                                fusionConfig = previous?.fusionConfig ?: FusionConfig(),
+                                bookmarkedMessageIds = loadedBookmarkIds,
                                 persona = currentPersona,
                                 showTokenCounter = currentShowTokenCounter
                             )
@@ -376,12 +395,12 @@ class ChatViewModel @Inject constructor(
                             ))
                         }
 
-                        // Only scroll to bottom when a NEW message is added, not during streaming updates
-                        // Track message count to detect new messages
-                        val previousMessageCount = (currentState as? ChatUiState.Success)?.messages?.size ?: 0
-                        val newMessageAdded = messages.size > previousMessageCount
-
-                        if (messages.isNotEmpty() && newMessageAdded) {
+                        // Scroll only when a message is added to the chat on screen. The first load is
+                        // positioned by the screen itself, and the count is taken after filtering:
+                        // during a regenerate the old answer is still stored, so counting it asked
+                        // for a scroll on every save and the list kept jumping.
+                        val previousMessageCount = sameConversation?.messages?.size
+                        if (previousMessageCount != null && filteredMessages.size > previousMessageCount) {
                             _events.emit(ChatEvent.ScrollToBottom)
                         }
 
@@ -411,9 +430,8 @@ class ChatViewModel @Inject constructor(
                 val personaId = conversation?.personaId
                 if (personaId != null) {
                     currentPersona = managePersonasUseCase.getPersonaById(personaId)
-                    val currentState = _uiState.value
-                    if (currentState is ChatUiState.Success) {
-                        _uiState.value = currentState.copy(persona = currentPersona)
+                    updateSuccess { currentState ->
+                        currentState.copy(persona = currentPersona)
                     }
                 }
             } catch (_: Exception) {
@@ -429,9 +447,8 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             appPreferences.systemPrompt.collect { prompt ->
                 currentSystemPrompt = prompt
-                val currentState = _uiState.value
-                if (currentState is ChatUiState.Success) {
-                    _uiState.value = currentState.withUpdatedContextWindowUsage()
+                updateSuccess { currentState ->
+                    currentState.withUpdatedContextWindowUsage()
                 }
             }
         }
@@ -449,9 +466,8 @@ class ChatViewModel @Inject constructor(
                 .distinctUntilChanged()
                 .collect { enabled ->
                     currentHapticsEnabled = enabled
-                    val currentState = _uiState.value
-                    if (currentState is ChatUiState.Success) {
-                        _uiState.value = currentState.copy(hapticsEnabled = enabled)
+                    updateSuccess { currentState ->
+                        currentState.copy(hapticsEnabled = enabled)
                     }
                 }
         }
@@ -464,9 +480,8 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             appPreferences.reasoningEffort.collect { effort ->
                 currentReasoningEffort = effort
-                val currentState = _uiState.value
-                if (currentState is ChatUiState.Success) {
-                    _uiState.value = currentState.copy(reasoningEffort = effort)
+                updateSuccess { currentState ->
+                    currentState.copy(reasoningEffort = effort)
                 }
             }
         }
@@ -479,9 +494,8 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             appPreferences.beautifulModelNamesEnabled.collect { enabled ->
                 currentBeautifulModelNamesEnabled = enabled
-                val currentState = _uiState.value
-                if (currentState is ChatUiState.Success) {
-                    _uiState.value = currentState.copy(beautifulModelNamesEnabled = enabled)
+                updateSuccess { currentState ->
+                    currentState.copy(beautifulModelNamesEnabled = enabled)
                 }
             }
         }
@@ -494,9 +508,8 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             appPreferences.alwaysShowThinking.collect { enabled ->
                 currentAlwaysShowThinking = enabled
-                val currentState = _uiState.value
-                if (currentState is ChatUiState.Success) {
-                    _uiState.value = currentState.copy(alwaysShowThinking = enabled)
+                updateSuccess { currentState ->
+                    currentState.copy(alwaysShowThinking = enabled)
                 }
             }
         }
@@ -509,9 +522,8 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             appPreferences.showTokenCounter.collect { enabled ->
                 currentShowTokenCounter = enabled
-                val currentState = _uiState.value
-                if (currentState is ChatUiState.Success) {
-                    _uiState.value = currentState.copy(showTokenCounter = enabled)
+                updateSuccess { currentState ->
+                    currentState.copy(showTokenCounter = enabled)
                 }
             }
         }
@@ -568,12 +580,20 @@ class ChatViewModel @Inject constructor(
     }
 
     /**
+     * Changes the loaded state atomically. Streaming, bookmark and database writers run on other
+     * threads, so reading the state and assigning a copy later could undo what they just wrote
+     * (for example bring back "streaming" after the reply had finished).
+     */
+    private inline fun updateSuccess(transform: (ChatUiState.Success) -> ChatUiState.Success) {
+        _uiState.update { state -> if (state is ChatUiState.Success) transform(state) else state }
+    }
+
+    /**
      * Updates the input text.
      */
     fun updateInputText(text: String) {
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            _uiState.value = currentState.withUpdatedContextWindowUsage(inputText = text)
+        updateSuccess { currentState ->
+            currentState.withUpdatedContextWindowUsage(inputText = text)
         }
     }
 
@@ -586,7 +606,7 @@ class ChatViewModel @Inject constructor(
         if (currentState is ChatUiState.Success) {
             val message = currentState.messages.find { it.message.id == messageId }?.message
             if (message != null && message.content.isNotEmpty()) {
-                _uiState.value = currentState.withUpdatedContextWindowUsage(quotedMessage = message)
+                updateSuccess { latest -> latest.withUpdatedContextWindowUsage(quotedMessage = message) }
             }
         }
     }
@@ -595,9 +615,8 @@ class ChatViewModel @Inject constructor(
      * Clears the currently quoted message.
      */
     fun clearQuote() {
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            _uiState.value = currentState.withUpdatedContextWindowUsage(quotedMessage = null)
+        updateSuccess { currentState ->
+            currentState.withUpdatedContextWindowUsage(quotedMessage = null)
         }
     }
 
@@ -672,13 +691,30 @@ class ChatViewModel @Inject constructor(
             quotedMessage = quotedMessage,
             contextWindowUsage = buildContextWindowUsage(
                 modelName = modelName,
-                messages = messages.map { it.message },
+                messages = emptyList(),
                 inputText = inputText,
                 pendingAttachments = pendingAttachments,
                 availableModels = availableModels,
                 quotedMessage = quotedMessage
-            )
+            ).let { draft -> draft.copy(usedTokens = draft.usedTokens + historyTokensOf(messages)) }
         )
+    }
+
+    /**
+     * Tokens of the messages already in the chat. This runs on every key press, so the count is
+     * kept for as long as the list is the same instance instead of splitting every message again.
+     */
+    private fun historyTokensOf(items: List<MessageUiItem>): Int {
+        historyTokensMemo?.let { (known, tokens) -> if (known === items) return tokens }
+        val tokens = ContextWindowEstimator.estimate(
+            messages = items.map { it.message },
+            draft = "",
+            pendingAttachments = emptyList(),
+            systemPrompt = "",
+            modelName = ""
+        ).usedTokens
+        historyTokensMemo = items to tokens
+        return tokens
     }
 
     private fun draftTextForContext(inputText: String, quotedMessage: Message?): String {
@@ -693,9 +729,8 @@ class ChatViewModel @Inject constructor(
      * @param attachment The attachment to add
      */
     fun addAttachment(attachment: Attachment) {
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            _uiState.value = currentState.withUpdatedContextWindowUsage(
+        updateSuccess { currentState ->
+            currentState.withUpdatedContextWindowUsage(
                 pendingAttachments = currentState.pendingAttachments + attachment
             )
         }
@@ -707,9 +742,8 @@ class ChatViewModel @Inject constructor(
      * @param attachment The attachment to remove
      */
     fun removeAttachment(attachment: Attachment) {
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            _uiState.value = currentState.withUpdatedContextWindowUsage(
+        updateSuccess { currentState ->
+            currentState.withUpdatedContextWindowUsage(
                 pendingAttachments = currentState.pendingAttachments.filter { it.id != attachment.id }
             )
         }
@@ -719,9 +753,8 @@ class ChatViewModel @Inject constructor(
      * Clears all pending attachments.
      */
     fun clearAttachments() {
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            _uiState.value = currentState.withUpdatedContextWindowUsage(pendingAttachments = emptyList())
+        updateSuccess { currentState ->
+            currentState.withUpdatedContextWindowUsage(pendingAttachments = emptyList())
         }
     }
 
@@ -781,22 +814,16 @@ class ChatViewModel @Inject constructor(
         val quotedMessage = if (shouldGenerateImage) null else currentState.quotedMessage
         val imageModelOverride = currentState.modelName.takeIf { selectedModelIsImage }
 
-        // Prepend quoted text if present
-        val finalContent = if (quotedMessage != null) {
-            val quotedLines = quotedMessage.content.lines().joinToString("\n") { "> $it" }
-            "$quotedLines\n\n$messageContent"
-        } else {
-            messageContent
-        }
+        val finalContent = withQuote(messageContent, quotedMessage)
 
         // Clear input, attachments, and quote immediately
-        _uiState.value = currentState.withUpdatedContextWindowUsage(
+        updateSuccess { latest -> latest.withUpdatedContextWindowUsage(
             inputText = "",
             pendingAttachments = emptyList()
         ).copy(
             streamingState = StreamingState.Starting,
             quotedMessage = null
-        )
+        ) }
 
         val targetConversationId = currentState.conversationId
         val userMessageSaved = AtomicBoolean(false)
@@ -839,6 +866,13 @@ class ChatViewModel @Inject constructor(
                 if (!userMessageSaved.get()) restoreUnsentDraft(currentState)
             }
         }
+    }
+
+    /** The text that is sent: the quoted message as a block quote, then what the user typed. */
+    private fun withQuote(content: String, quotedMessage: Message?): String {
+        if (quotedMessage == null) return content
+        val quotedLines = quotedMessage.content.lines().joinToString("\n") { "> $it" }
+        return "$quotedLines\n\n$content"
     }
 
     /** Only the persistence acknowledgement can transfer a draft's file ownership. */
@@ -997,9 +1031,8 @@ class ChatViewModel @Inject constructor(
             return
         }
 
-        val currentStateFallback = _uiState.value
-        if (currentStateFallback is ChatUiState.Success) {
-            _uiState.value = currentStateFallback.copy(
+        updateSuccess { currentStateFallback ->
+            currentStateFallback.copy(
                 streamingState = StreamingState.Idle,
                 isFusionRunning = false,
                 fusionResult = null
@@ -1060,21 +1093,20 @@ class ChatViewModel @Inject constructor(
         if (currentState !is ChatUiState.Success) return
         if (currentState.isLoadingModels) return
 
-        _uiState.value = currentState.copy(isLoadingModels = true)
+        updateSuccess { latest -> latest.copy(isLoadingModels = true) }
 
         viewModelScope.launch {
             try {
                 val conversation = getConversationsUseCase.getConversation(activeConversationId.value)
                 if (conversation == null) {
-                    _uiState.value = currentState.copy(isLoadingModels = false)
+                    updateSuccess { latest -> latest.copy(isLoadingModels = false) }
                     return@launch
                 }
 
                 val provider = manageProvidersUseCase.getProvider(conversation.providerId)
                 if (provider == null) {
-                    val updatedState = _uiState.value
-                    if (updatedState is ChatUiState.Success) {
-                        _uiState.value = updatedState.withUpdatedContextWindowUsage(
+                    updateSuccess { updatedState ->
+                        updatedState.withUpdatedContextWindowUsage(
                             availableModels = emptyList()
                         ).copy(isLoadingModels = false)
                     }
@@ -1091,9 +1123,8 @@ class ChatViewModel @Inject constructor(
                     .filterNot { isImageGenerationModelId(it.id) }
                     .map { model -> model.copy(providerId = provider.id) }
 
-                val updatedState = _uiState.value
-                if (updatedState is ChatUiState.Success) {
-                    _uiState.value = updatedState.withUpdatedContextWindowUsage(
+                updateSuccess { updatedState ->
+                    updatedState.withUpdatedContextWindowUsage(
                         availableModels = models
                     ).copy(isLoadingModels = false)
                 }
@@ -1108,9 +1139,8 @@ class ChatViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val updatedState = _uiState.value
-                if (updatedState is ChatUiState.Success) {
-                    _uiState.value = updatedState.copy(isLoadingModels = false)
+                updateSuccess { updatedState ->
+                    updatedState.copy(isLoadingModels = false)
                 }
                 _events.emit(
                     ChatEvent.ShowSnackbar(
@@ -1134,9 +1164,8 @@ class ChatViewModel @Inject constructor(
                     modelName = model.id
                 )
 
-                val currentState = _uiState.value
-                if (currentState is ChatUiState.Success) {
-                    _uiState.value = currentState.withUpdatedContextWindowUsage(modelName = model.id)
+                updateSuccess { currentState ->
+                    currentState.withUpdatedContextWindowUsage(modelName = model.id)
                 }
 
                 // Save as last used model if the setting is enabled
@@ -1162,9 +1191,8 @@ class ChatViewModel @Inject constructor(
      */
     fun updateReasoningEffort(effort: ReasoningEffort) {
         currentReasoningEffort = effort
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            _uiState.value = currentState.copy(reasoningEffort = effort)
+        updateSuccess { currentState ->
+            currentState.copy(reasoningEffort = effort)
         }
         viewModelScope.launch {
             appPreferences.setReasoningEffort(effort)
@@ -1193,10 +1221,10 @@ class ChatViewModel @Inject constructor(
             }
         }
 
-        _uiState.value = currentState.copy(
+        updateSuccess { latest -> latest.copy(
             streamingState = StreamingState.Starting,
             messages = filteredMessages
-        )
+        ) }
 
         // Use applicationScope so streaming survives navigation away / ViewModel destruction.
         val targetConversationId = activeConversationId.value
@@ -1280,19 +1308,18 @@ class ChatViewModel @Inject constructor(
         // waits for the reply in flight (the screen hides the action meanwhile).
         if (currentState.isStreaming) return
         val message = currentState.messages.find { it.message.id == messageId }?.message ?: return
-        _uiState.value = currentState.copy(
+        updateSuccess { latest -> latest.copy(
             editingMessageId = messageId,
             editingText = message.content
-        )
+        ) }
     }
 
     /**
      * Updates the editing text.
      */
     fun updateEditingText(text: String) {
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            _uiState.value = currentState.copy(editingText = text)
+        updateSuccess { currentState ->
+            currentState.copy(editingText = text)
         }
     }
 
@@ -1300,9 +1327,8 @@ class ChatViewModel @Inject constructor(
      * Cancels the current editing operation.
      */
     fun cancelEditing() {
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            _uiState.value = currentState.copy(editingMessageId = null, editingText = "")
+        updateSuccess { currentState ->
+            currentState.copy(editingMessageId = null, editingText = "")
         }
     }
 
@@ -1344,7 +1370,7 @@ class ChatViewModel @Inject constructor(
         val originalAttachments = messages[editingIndex].attachments
 
         // Clear editing state
-        _uiState.value = currentState.copy(editingMessageId = null, editingText = "")
+        updateSuccess { latest -> latest.copy(editingMessageId = null, editingText = "") }
         val sourceConversationId = activeConversationId.value
 
         viewModelScope.launch {
@@ -1391,9 +1417,8 @@ class ChatViewModel @Inject constructor(
      * Shows export options for the conversation.
      */
     fun showExportOptions() {
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            _uiState.value = currentState.copy(showExportSheet = true)
+        updateSuccess { currentState ->
+            currentState.copy(showExportSheet = true)
         }
     }
 
@@ -1401,9 +1426,8 @@ class ChatViewModel @Inject constructor(
      * Hides the export options bottom sheet.
      */
     fun hideExportOptions() {
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            _uiState.value = currentState.copy(showExportSheet = false, isExporting = false)
+        updateSuccess { currentState ->
+            currentState.copy(showExportSheet = false, isExporting = false)
         }
     }
 
@@ -1417,7 +1441,7 @@ class ChatViewModel @Inject constructor(
         if (currentState !is ChatUiState.Success) return
         if (currentState.isExporting) return
 
-        _uiState.value = currentState.copy(isExporting = true)
+        updateSuccess { latest -> latest.copy(isExporting = true) }
 
         viewModelScope.launch {
             try {
@@ -1425,9 +1449,8 @@ class ChatViewModel @Inject constructor(
                 result.fold(
                     onSuccess = { exportResult ->
                         // Hide the export sheet first
-                        val updatedState = _uiState.value
-                        if (updatedState is ChatUiState.Success) {
-                            _uiState.value = updatedState.copy(
+                        updateSuccess { updatedState ->
+                            updatedState.copy(
                                 showExportSheet = false,
                                 isExporting = false
                             )
@@ -1442,9 +1465,8 @@ class ChatViewModel @Inject constructor(
                         )
                     },
                     onFailure = { error ->
-                        val updatedState = _uiState.value
-                        if (updatedState is ChatUiState.Success) {
-                            _uiState.value = updatedState.copy(isExporting = false)
+                        updateSuccess { updatedState ->
+                            updatedState.copy(isExporting = false)
                         }
                         _events.emit(
                             ChatEvent.ShowSnackbar(
@@ -1454,9 +1476,8 @@ class ChatViewModel @Inject constructor(
                     }
                 )
             } catch (e: Exception) {
-                val updatedState = _uiState.value
-                if (updatedState is ChatUiState.Success) {
-                    _uiState.value = updatedState.copy(isExporting = false)
+                updateSuccess { updatedState ->
+                    updatedState.copy(isExporting = false)
                 }
                 _events.emit(
                     ChatEvent.ShowSnackbar(
@@ -1592,16 +1613,12 @@ class ChatViewModel @Inject constructor(
      * Refreshes siblingInfo on the last assistant message in current UI state.
      */
     private fun refreshSiblingInfoInState() {
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            val updatedMessages = currentState.messages.map { item ->
-                if (item.isLastAssistantMessage) {
-                    item.copy(siblingInfo = siblingInfo)
-                } else {
-                    item
+        updateSuccess { state ->
+            state.copy(
+                messages = state.messages.map { item ->
+                    if (item.isLastAssistantMessage) item.copy(siblingInfo = siblingInfo) else item
                 }
-            }
-            _uiState.value = currentState.copy(messages = updatedMessages)
+            )
         }
     }
 
@@ -1613,10 +1630,10 @@ class ChatViewModel @Inject constructor(
         if (currentState !is ChatUiState.Success) return
         if (currentState.isStreaming) return
 
-        _uiState.value = currentState.copy(
+        updateSuccess { latest -> latest.copy(
             showRedoModelPicker = true,
             redoTargetMessageId = messageId
-        )
+        ) }
 
         // Ensure models are loaded
         if (currentState.availableModels.isEmpty()) {
@@ -1628,9 +1645,8 @@ class ChatViewModel @Inject constructor(
      * Hides the redo model picker.
      */
     fun hideRedoModelPicker() {
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            _uiState.value = currentState.copy(
+        updateSuccess { currentState ->
+            currentState.copy(
                 showRedoModelPicker = false,
                 redoTargetMessageId = null
             )
@@ -1649,10 +1665,10 @@ class ChatViewModel @Inject constructor(
         val targetMessageId = currentState.redoTargetMessageId ?: return
 
         // Hide picker immediately
-        _uiState.value = currentState.copy(
+        updateSuccess { latest -> latest.copy(
             showRedoModelPicker = false,
             redoTargetMessageId = null
-        )
+        ) }
 
         viewModelScope.launch {
             try {
@@ -1686,11 +1702,9 @@ class ChatViewModel @Inject constructor(
      * @param direction -1 for previous (slide from left), 1 for next (slide from right)
      */
     fun navigateToSibling(targetConversationId: String, direction: Int) {
-        _uiState.update { currentState ->
-            if (currentState is ChatUiState.Success) {
-                currentState.copy(slideDirection = direction)
-            } else currentState
-        }
+        // Stop only reaches the chat on screen, so never leave one while its reply is arriving.
+        if ((_uiState.value as? ChatUiState.Success)?.isStreaming == true) return
+        updateSuccess { it.copy(slideDirection = direction) }
         activeConversationId.value = targetConversationId
     }
 
@@ -1711,11 +1725,8 @@ class ChatViewModel @Inject constructor(
                             bookmarkedIds.add(message.id)
                         }
                     }
-                    _uiState.update { currentState ->
-                        if (currentState is ChatUiState.Success) {
-                            currentState.copy(bookmarkedMessageIds = bookmarkedIds)
-                        } else currentState
-                    }
+                    loadedBookmarkIds = bookmarkedIds
+                    updateSuccess { it.copy(bookmarkedMessageIds = bookmarkedIds) }
                 } catch (_: Exception) {
                     // Bookmark state loading is best-effort
                 }
@@ -1764,9 +1775,8 @@ class ChatViewModel @Inject constructor(
      * Shows the add bookmark bottom sheet for a specific message.
      */
     fun showAddBookmarkSheet(messageId: String) {
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            _uiState.value = currentState.copy(
+        updateSuccess { currentState ->
+            currentState.copy(
                 showAddBookmarkSheet = true,
                 bookmarkTargetMessageId = messageId
             )
@@ -1777,9 +1787,8 @@ class ChatViewModel @Inject constructor(
      * Hides the add bookmark bottom sheet.
      */
     fun hideAddBookmarkSheet() {
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            _uiState.value = currentState.copy(
+        updateSuccess { currentState ->
+            currentState.copy(
                 showAddBookmarkSheet = false,
                 bookmarkTargetMessageId = null
             )
@@ -1800,10 +1809,10 @@ class ChatViewModel @Inject constructor(
         val messageId = currentState.bookmarkTargetMessageId ?: return
 
         // Hide sheet immediately
-        _uiState.value = currentState.copy(
+        updateSuccess { latest -> latest.copy(
             showAddBookmarkSheet = false,
             bookmarkTargetMessageId = null
-        )
+        ) }
 
         viewModelScope.launch(ioDispatcher) {
             try {
@@ -1884,16 +1893,16 @@ class ChatViewModel @Inject constructor(
 
         if (isCurrentlyEnabled) {
             // Disable fusion
-            _uiState.value = currentState.copy(
+            updateSuccess { latest -> latest.copy(
                 fusionConfig = FusionConfig(),
                 showFusionModelSelector = false,
                 fusionResult = null
-            )
+            ) }
         } else {
             // Show the model selector to configure fusion
-            _uiState.value = currentState.copy(
+            updateSuccess { latest -> latest.copy(
                 showFusionModelSelector = true
-            )
+            ) }
             // Ensure models are loaded
             if (currentState.availableModels.isEmpty()) {
                 loadModels()
@@ -1908,7 +1917,7 @@ class ChatViewModel @Inject constructor(
         val currentState = _uiState.value
         if (currentState !is ChatUiState.Success) return
 
-        _uiState.value = currentState.copy(showFusionModelSelector = true)
+        updateSuccess { latest -> latest.copy(showFusionModelSelector = true) }
 
         if (currentState.availableModels.isEmpty()) {
             loadModels()
@@ -1919,9 +1928,8 @@ class ChatViewModel @Inject constructor(
      * Hides the fusion model selector bottom sheet.
      */
     fun hideFusionModelSelector() {
-        val currentState = _uiState.value
-        if (currentState is ChatUiState.Success) {
-            _uiState.value = currentState.copy(showFusionModelSelector = false)
+        updateSuccess { currentState ->
+            currentState.copy(showFusionModelSelector = false)
         }
     }
 
@@ -1949,9 +1957,9 @@ class ChatViewModel @Inject constructor(
             )
         }
 
-        _uiState.value = currentState.copy(
+        updateSuccess { latest -> latest.copy(
             fusionConfig = currentConfig.copy(selectedModels = currentSelections)
-        )
+        ) }
     }
 
     /**
@@ -1961,14 +1969,14 @@ class ChatViewModel @Inject constructor(
         val currentState = _uiState.value
         if (currentState !is ChatUiState.Success) return
 
-        _uiState.value = currentState.copy(
+        updateSuccess { latest -> latest.copy(
             fusionConfig = currentState.fusionConfig.copy(
                 judgeModel = FusionModelSelection(
                     modelName = model.id,
                     providerId = model.providerId
                 )
             )
-        )
+        ) }
     }
 
     /**
@@ -1981,10 +1989,10 @@ class ChatViewModel @Inject constructor(
         val config = currentState.fusionConfig
         if (config.selectedModels.size < 2 || config.judgeModel == null) return
 
-        _uiState.value = currentState.copy(
+        updateSuccess { latest -> latest.copy(
             fusionConfig = config.copy(isEnabled = true),
             showFusionModelSelector = false
-        )
+        ) }
     }
 
     /**
@@ -1996,20 +2004,21 @@ class ChatViewModel @Inject constructor(
         if (currentState !is ChatUiState.Success) return
         if (!currentState.canSend) return
 
-        val messageContent = currentState.inputText.trim()
+        val messageContent = withQuote(currentState.inputText.trim(), currentState.quotedMessage)
         // Attachments belong to this send; hand them to the pipeline before the
         // composer clears so images are neither dropped nor left as orphan files.
         val attachments = currentState.pendingAttachments.toList()
 
         // Clear input immediately
-        _uiState.value = currentState.withUpdatedContextWindowUsage(
+        updateSuccess { latest -> latest.withUpdatedContextWindowUsage(
             inputText = "",
-            pendingAttachments = emptyList()
+            pendingAttachments = emptyList(),
+            quotedMessage = null
         ).copy(
             streamingState = StreamingState.Starting,
             isFusionRunning = true,
             fusionResult = null
-        )
+        ) }
 
         val targetConversationId = currentState.conversationId
         val userMessageSaved = AtomicBoolean(false)
