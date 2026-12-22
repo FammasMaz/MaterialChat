@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.components.AppBottomSheet
 import com.materialchat.ui.components.rememberHapticFeedback
 import com.materialchat.ui.components.HapticPattern
 import androidx.compose.ui.semantics.Role
@@ -30,7 +31,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -73,14 +73,9 @@ fun RedoModelPickerSheet(
 ) {
     val haptics = rememberHapticFeedback()
     if (isVisible) {
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = onDismiss,
-            sheetState = sheetState,
-            // Same sheet family as settings: top-only squircle, low container tier, default
-            // drag handle, headline title with a close affordance.
-            shape = ExpressiveShapes.BottomSheet,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface
+            sheetState = sheetState
         ) {
             Column(
                 modifier = Modifier

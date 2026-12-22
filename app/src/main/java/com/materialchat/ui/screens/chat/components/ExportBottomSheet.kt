@@ -20,7 +20,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +34,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.materialchat.domain.usecase.ExportConversationUseCase
+import com.materialchat.ui.components.AppBottomSheet
 import com.materialchat.ui.components.SheetGutter
 import com.materialchat.ui.components.SheetHeader
 import com.materialchat.ui.theme.ExpressiveMotion
@@ -66,18 +66,13 @@ fun ExportBottomSheet(
     sheetState: SheetState = rememberModalBottomSheetState()
 ) {
     if (isVisible) {
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = {
                 if (!isExporting) {
                     onDismiss()
                 }
             },
-            sheetState = sheetState,
-            // Same sheet family as settings: top-only squircle, low container tier, default
-            // drag handle, headline title with a close affordance.
-            shape = ExpressiveShapes.BottomSheet,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface
+            sheetState = sheetState
         ) {
             ExportBottomSheetContent(
                 isExporting = isExporting,

@@ -17,9 +17,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import com.materialchat.ui.components.AppBottomSheet
 import com.materialchat.ui.components.ExpressiveButton
 import com.materialchat.ui.components.ExpressiveButtonStyle
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -35,7 +35,6 @@ import com.materialchat.domain.model.Persona
 import com.materialchat.domain.model.PersonaTone
 import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.rememberHapticFeedback
-import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.components.SheetGutter
 import com.materialchat.ui.components.SheetHeader
 import com.materialchat.ui.components.ExpressiveFilterChip
@@ -69,11 +68,9 @@ fun PersonaEditorSheet(
         mutableStateOf(persona?.conversationStarters?.joinToString("\n") ?: "")
     }
 
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = ExpressiveShapes.BottomSheet,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        sheetState = sheetState
     ) {
         Column(
             modifier = Modifier

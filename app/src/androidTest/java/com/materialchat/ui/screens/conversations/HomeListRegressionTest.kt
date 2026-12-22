@@ -1,9 +1,15 @@
 package com.materialchat.ui.screens.conversations
 
 import android.graphics.Bitmap
+import android.os.Build
+import android.view.View
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -13,6 +19,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
@@ -30,6 +37,9 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -50,6 +60,7 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -186,6 +197,41 @@ class HomeListRegressionTest {
         compose.runOnIdle { assertEquals("the leading swipe edits", listOf("Trip to Lisbon"), renamed) }
         row("Trip to Lisbon").performTouchInput { swipeRight() }
         compose.runOnIdle { assertEquals(listOf("a"), deleted) }
+    }
+
+    /** The status bar is handed to the page directly, so every emulator shows the same one. */
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun headerGearIsNotCutOffBelowTheStatusBar() {
+        assumeTrue("status bar insets can be set from Android 11", Build.VERSION.SDK_INT >= 30)
+        lateinit var view: View
+        show {
+            view = LocalView.current
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                ConversationsTopBar(
+                    scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(),
+                    statusText = "12 chats"
+                )
+            }
+        }
+        val dp = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.widthPixels / 412f
+        val statusBar = (40 * dp).toInt()
+        compose.runOnIdle {
+            ViewCompat.dispatchApplyWindowInsets(
+                view,
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusBar, 0, 0))
+                    .build()
+            )
+        }
+        compose.waitForIdle()
+        save("header")
+        val image = compose.onRoot().captureToImage().asAndroidBitmap()
+        // The gear is centred 48dp from the edge and rises 18dp above the header's own area.
+        val gearX = image.width - (48 * dp).toInt()
+        val background = image.getPixel((8 * dp).toInt(), statusBar - (6 * dp).toInt())
+        assertNotEquals("the gear is drawn at all", background, image.getPixel(gearX, statusBar + (20 * dp).toInt()))
+        assertNotEquals("the gear is cut off", background, image.getPixel(gearX, statusBar - (6 * dp).toInt()))
     }
 
     @Test

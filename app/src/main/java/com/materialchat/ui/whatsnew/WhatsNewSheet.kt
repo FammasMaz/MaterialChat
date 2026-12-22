@@ -16,7 +16,6 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -29,11 +28,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.materialchat.ui.components.AppBottomSheet
 import com.materialchat.ui.components.ExpressiveButton
 import com.materialchat.ui.components.SheetGutter
 import com.materialchat.ui.components.SheetHeader
 import com.materialchat.ui.screens.conversations.components.SegmentedRowShapes
-import com.materialchat.ui.theme.ExpressiveShapes
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -47,12 +46,9 @@ import java.util.Locale
 fun WhatsNewSheet(releases: List<WhatsNewRelease>, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = ExpressiveShapes.BottomSheet,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface
+        sheetState = sheetState
     ) {
         WhatsNewContent(
             releases = releases,

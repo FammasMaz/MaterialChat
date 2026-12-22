@@ -27,7 +27,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
@@ -43,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.materialchat.domain.model.AiModel
+import com.materialchat.ui.components.AppBottomSheet
 import com.materialchat.ui.components.ExpressiveButton
 import com.materialchat.ui.components.ExpressiveButtonColors
 import com.materialchat.ui.components.ExpressiveButtonStyle
@@ -101,14 +101,9 @@ fun FusionModelSelector(
         val canStart = selectedCount in 2..MaxFusionModels && choices.any { it.id == judgeModelId } &&
             selectedModelIds.all { id -> choices.any { it.id == id } }
 
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = onDismiss,
-            sheetState = sheetState,
-            // Same sheet family as settings: top-only squircle, low container tier, default
-            // drag handle, headline title with a close affordance.
-            shape = ExpressiveShapes.BottomSheet,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface
+            sheetState = sheetState
         ) {
             LazyColumn(
                 modifier = Modifier

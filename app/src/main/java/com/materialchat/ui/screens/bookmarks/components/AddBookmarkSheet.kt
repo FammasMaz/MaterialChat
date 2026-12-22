@@ -1,8 +1,8 @@
 package com.materialchat.ui.screens.bookmarks.components
 
 import androidx.compose.animation.animateColorAsState
+import com.materialchat.ui.components.AppBottomSheet
 import com.materialchat.ui.theme.ExpressiveMotion
-import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.components.SheetGutter
 import com.materialchat.ui.components.SheetHeader
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +27,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -73,12 +72,9 @@ fun AddBookmarkSheet(
     var tagInput by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
 
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        // Same squircle sheet contour as the settings sheets.
-        shape = ExpressiveShapes.BottomSheet
+        sheetState = sheetState
     ) {
         Column(
             modifier = Modifier

@@ -478,7 +478,7 @@ fun ConversationsScreen(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ConversationsTopBar(
+internal fun ConversationsTopBar(
     scrollBehavior: TopAppBarScrollBehavior,
     statusText: String?,
     onSearchClick: () -> Unit = {},
@@ -547,13 +547,13 @@ private fun ConversationsTopBar(
     }
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding(),
+        modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Box(
             modifier = Modifier
+                // Inside the surface, which clips: outside, the gear was cut flat below the status bar.
+                .statusBarsPadding()
                 .height(barHeight)
                 .padding(horizontal = 16.dp)
         ) {
@@ -593,7 +593,7 @@ private fun ConversationsTopBar(
                         .matchParentSize()
                         .graphicsLayer { alpha = decorAlpha }
                 ) {
-                    // Gear A - large cookie bleeding off the top-right edge
+                    // Large cookie rising behind the status bar at the top-right edge
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)

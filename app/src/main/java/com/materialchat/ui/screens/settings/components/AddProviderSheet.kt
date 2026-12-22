@@ -39,11 +39,11 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
+import com.materialchat.ui.components.AppBottomSheet
 import com.materialchat.ui.components.ExpressiveButton
 import com.materialchat.ui.components.ExpressiveButtonStyle
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -67,7 +67,6 @@ import com.materialchat.ui.components.SheetHeader
 import com.materialchat.ui.screens.chat.components.ModelPickerDropdown
 import com.materialchat.ui.screens.settings.ProviderFormState
 import com.materialchat.ui.theme.ExpressiveMotion
-import com.materialchat.ui.theme.ExpressiveShapes
 
 /**
  * Bottom sheet for adding or editing a provider.
@@ -113,12 +112,9 @@ fun AddProviderSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     if (isVisible) {
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = onDismiss,
-            sheetState = sheetState,
-            shape = ExpressiveShapes.BottomSheet,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface
+            sheetState = sheetState
         ) {
             AddProviderSheetContent(
                 isEditing = isEditing,

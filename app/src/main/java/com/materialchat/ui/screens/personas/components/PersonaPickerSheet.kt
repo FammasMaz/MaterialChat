@@ -25,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.HistoryToggleOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.materialchat.domain.model.Persona
 import kotlin.math.absoluteValue
+import com.materialchat.ui.components.AppBottomSheet
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.components.HomeSettingsSlot
 import com.materialchat.ui.components.SheetGutter
@@ -67,11 +67,9 @@ fun PersonaPickerSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = ExpressiveShapes.BottomSheet,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        sheetState = sheetState
     ) {
         Column(
             modifier = Modifier
