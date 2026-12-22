@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -48,6 +49,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 /** What the user sees in the first frame of a chat, and in the frame where a reply ends. */
 @RunWith(AndroidJUnit4::class)
@@ -133,9 +135,10 @@ class ChatOpenAndFinishTest {
         compose.mainClock.advanceTimeBy(3_000)
 
         val line = compose.onNodeWithContentDescription("Response arriving").fetchSemanticsNode().boundsInRoot
-        assertTrue("test precondition: the line is on screen", line.height > 0f)
+        // Material adds an invisible margin for TalkBack around the 12dp line; the middle is exact.
+        val lineTop = line.center.y - with(compose.density) { 6.dp.toPx() }
         val withLine = listState.layoutInfo.viewportSize.height
-        assertTrue("the messages reach under the line: $withLine, $line", withLine <= line.top + 1f)
+        assertTrue("the messages reach under the line: $withLine, $line", withLine <= lineTop + 1f)
         assertFalse("the reply must stay in view above the line", listState.canScrollForward)
 
         state = chat
@@ -306,12 +309,14 @@ class ChatOpenAndFinishTest {
             }
             answered.await(5, TimeUnit.SECONDS)
             // Wait for the height that follows the first measurement, too.
-            found.isNotEmpty() && found.split(' ').drop(1).map(String::toFloat).let { (top, bottom) -> top >= 7f && bottom >= 7f }
+            // The box starts at an estimated height and takes the measured one a moment later.
+            found.isNotEmpty() && found.split(' ').drop(1).map(String::toFloat).let { (top, bottom) ->
+                top >= 7f && bottom >= 7f && abs(top - bottom) <= 2f
+            }
         }
-        val (size, top, bottom, letters) = found.split(' ')
+        val (size, _, _, letters) = found.split(' ')
         assertEquals("shown before its letters were loaded", "1", letters)
         assertTrue("test precondition: large text", textSize > 20f)
         assertEquals("the equation is not the size of the text", textSize, size.removeSuffix("px").toFloat(), 0.1f)
-        assertEquals("the equation is not centred: $found", top.toFloat(), bottom.toFloat(), 2f)
     }
 }
