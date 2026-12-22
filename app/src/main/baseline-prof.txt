@@ -1,0 +1,3 @@
+# Compile the app's own code at install time, so the first launch after an update is not interpreted.
+HSPLcom/materialchat/**->**(**)**
+Lcom/materialchat/**;

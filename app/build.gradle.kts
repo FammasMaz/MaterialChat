@@ -161,6 +161,12 @@ android {
         buildConfig = true
     }
 
+    androidResources {
+        // Stored uncompressed so Android maps the 4 MB app font instead of unpacking it on every
+        // cold start. The APK is about 1.6 MB larger for it.
+        noCompress += "ttf"
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
