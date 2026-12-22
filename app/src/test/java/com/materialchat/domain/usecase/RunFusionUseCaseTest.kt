@@ -182,6 +182,24 @@ class RunFusionUseCaseTest {
     }
 
     @Test
+    fun `stopping while the empty reply is being saved still removes it`() = runTest {
+        val added = mutableListOf<Message>()
+        coEvery { conversationRepository.addMessage(any()) } coAnswers {
+            val message = firstArg<Message>()
+            added += message
+            if (message.role == MessageRole.ASSISTANT) awaitCancellation()
+            message.id
+        }
+
+        val run = launch { invokeUseCase(emptyList()).collect {} }
+        runCurrent()
+        run.cancelAndJoin()
+
+        val emptyReply = added.single { it.role == MessageRole.ASSISTANT }
+        coVerify(exactly = 1) { conversationRepository.deleteMessage(emptyReply.id) }
+    }
+
+    @Test
     fun `leaving the chat while the answer is written keeps what was written`() = runTest {
         coEvery { chatRepository.sendMessage(any(), any(), eq("judge"), any(), any(), any(), any(), any()) } returns
             flow {

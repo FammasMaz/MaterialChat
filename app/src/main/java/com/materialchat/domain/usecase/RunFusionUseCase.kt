@@ -99,11 +99,13 @@ class RunFusionUseCase @Inject constructor(
             isStreaming = true,
             modelName = fusionConfig.judgeModel?.modelName ?: "fusion"
         )
-        val assistantMessageId = conversationRepository.addMessage(assistantMessage)
-
+        var assistantMessageId = assistantMessage.id
         var synthesizedContent = ""
         var saved = false
         try {
+            // Inside the try: a save that is cancelled as it finishes still leaves the row behind.
+            assistantMessageId = conversationRepository.addMessage(assistantMessage)
+
             // Phase 1: Query all models in parallel with real-time streaming
             val modelResponses = ConcurrentHashMap<String, FusionIndividualResponse>()
 
