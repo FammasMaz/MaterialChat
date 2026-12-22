@@ -2,7 +2,6 @@ package com.materialchat.ui.screens.personas.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -85,16 +84,14 @@ fun PersonaCard(
     )
 
     Card(
+        onClick = {
+            haptics.perform(HapticPattern.CLICK)
+            onClick()
+        },
+        interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .scale(scale)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null
-            ) {
-                haptics.perform(HapticPattern.CLICK)
-                onClick()
-            },
+            .scale(scale),
         // Static container: the card squircle like every other card (W6 audit #13).
         shape = ExpressiveShapes.Card,
         colors = CardDefaults.cardColors(

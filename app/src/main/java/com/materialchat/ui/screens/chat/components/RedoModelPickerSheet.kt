@@ -1,12 +1,16 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.components.rememberHapticFeedback
+import com.materialchat.ui.components.HapticPattern
+import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Column
@@ -67,6 +71,7 @@ fun RedoModelPickerSheet(
     onDismiss: () -> Unit,
     sheetState: SheetState = rememberModalBottomSheetState()
 ) {
+    val haptics = rememberHapticFeedback()
     if (isVisible) {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
@@ -147,6 +152,11 @@ fun RedoModelPickerSheet(
                                 label = "redoModelRowScale"
                             )
                             val rowShape = SquircleShape(rowRadius)
+                            val rowContent = if (isCurrentModel) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -156,7 +166,13 @@ fun RedoModelPickerSheet(
                                     }
                                     .clip(rowShape)
                                     .background(rowTone, rowShape)
-                                    .clickable(interactionSource = interactionSource, indication = null) {
+                                    .selectable(
+                                        selected = isCurrentModel,
+                                        interactionSource = interactionSource,
+                                        indication = LocalIndication.current,
+                                        role = Role.RadioButton
+                                    ) {
+                                        haptics.perform(HapticPattern.CLICK)
                                         onModelSelected(model)
                                     }
                                     .padding(horizontal = 12.dp, vertical = 14.dp),
@@ -166,11 +182,7 @@ fun RedoModelPickerSheet(
                                     text = model.name,
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = if (isCurrentModel) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isCurrentModel) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
+                                    color = rowContent,
                                     modifier = Modifier.weight(1f)
                                 )
 
@@ -179,7 +191,7 @@ fun RedoModelPickerSheet(
                                         imageVector = Icons.Filled.Check,
                                         contentDescription = "Current model",
                                         modifier = Modifier.size(20.dp),
-                                        tint = MaterialTheme.colorScheme.primary
+                                        tint = rowContent
                                     )
                                 }
                             }

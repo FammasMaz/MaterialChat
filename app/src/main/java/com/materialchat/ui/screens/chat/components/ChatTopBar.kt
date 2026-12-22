@@ -1,5 +1,7 @@
 package com.materialchat.ui.screens.chat.components
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -218,8 +220,7 @@ fun ChatTopBar(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 8.dp),
+                        .heightIn(min = 48.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     androidx.compose.animation.AnimatedVisibility(
@@ -232,10 +233,13 @@ fun ChatTopBar(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(onClick = {
+                                .clip(CustomShapes.Pill)
+                                .clickable(role = Role.Button) {
                                     haptics.perform(HapticPattern.CLICK)
                                     headerScrollState?.expand()
-                                })
+                                }
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 8.dp)
                                 .semantics { contentDescription = "$title. Tap to expand header" },
                             verticalAlignment = Alignment.CenterVertically
                         ) {

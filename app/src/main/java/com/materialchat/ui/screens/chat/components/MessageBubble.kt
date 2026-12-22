@@ -1596,7 +1596,11 @@ private fun AttachmentImage(
     var viewerOpen by remember { mutableStateOf(false) }
     val imageModifier = modifier
         .then(if (isGeneratedImage) generatedModifier else thumbnailModifier)
-        .clickable(interactionSource = interactionSource, indication = LocalIndication.current) { viewerOpen = true }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = LocalIndication.current,
+            onClickLabel = "Open image"
+        ) { viewerOpen = true }
 
     if (viewerOpen) {
         ImageViewerDialog(

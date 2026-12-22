@@ -20,6 +20,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -317,6 +325,63 @@ class ChatStreamingSurfaceTest {
         compose.onNode(isPopup()).assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf(models.last().id), selections) }
         saveEvidence("top-bar-streaming")
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun foldedTitleIsAFullSizeButtonThatUnfoldsTheHeader() {
+        lateinit var header: ChatHeaderScrollState
+        compose.setContent {
+            MaterialChatTheme(hapticsEnabled = false) {
+                header = rememberChatHeaderScrollState()
+                ChatTopBar(
+                    title = "Weekend plans",
+                    modelName = "openai/gpt-5",
+                    providerName = "Test",
+                    isStreaming = false,
+                    availableModels = emptyList(),
+                    isLoadingModels = false,
+                    onNavigateBack = {},
+                    onExportClick = {},
+                    onModelSelected = {},
+                    onLoadModels = {},
+                    headerScrollState = header
+                )
+            }
+        }
+        compose.runOnIdle {
+            header.nestedScrollConnection.onPostScroll(Offset(0f, -5_000f), Offset.Zero, NestedScrollSource.UserInput)
+        }
+        val folded = compose.onNodeWithContentDescription("Weekend plans. Tap to expand header")
+        folded.assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assertHeightIsAtLeast(48.dp)
+        saveEvidence("top-bar-folded")
+        folded.performTouchInput { click() }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(false, header.isCollapsed) }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun redoSheetMarksTheCurrentModelAndPicksAnother() {
+        val models = listOf("gpt-4.1", "gpt-5").map { AiModel(id = it, providerId = "test") }
+        val picked = mutableListOf<String>()
+        compose.setContent {
+            MaterialChatTheme(hapticsEnabled = false) {
+                RedoModelPickerSheet(
+                    isVisible = true,
+                    models = models,
+                    isLoading = false,
+                    currentModelName = "gpt-4.1",
+                    onModelSelected = { picked += it.id },
+                    onDismiss = {}
+                )
+            }
+        }
+        compose.onNodeWithText("gpt-4.1").assertIsDisplayed().assertIsSelected()
+        compose.onNodeWithText("gpt-5").assertIsDisplayed().assertIsNotSelected().performTouchInput { click() }
+        compose.runOnIdle { assertEquals(listOf("gpt-5"), picked) }
     }
 
     @Test

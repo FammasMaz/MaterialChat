@@ -2,7 +2,6 @@ package com.materialchat.ui.screens.chat.components
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Column
@@ -179,14 +178,11 @@ private fun ExportFormatOption(
     )
 
     Surface(
+        onClick = { haptics.perform(HapticPattern.CLICK); onClick() },
+        interactionSource = interactionSource,
         modifier = Modifier
             .fillMaxWidth()
-            .scale(scale)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = { haptics.perform(HapticPattern.CLICK); onClick() }
-            ),
+            .scale(scale),
         // Card tier over the sheet's low container: the same squircle card as a settings
         // group, one tier up, no tonal overlay so the fill is the role the text is resolved on.
         shape = ExpressiveShapes.Card,
