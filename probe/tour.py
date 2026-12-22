@@ -180,19 +180,18 @@ def home(tag):
 
 def chat(tag):
     fresh(); go("New chat", f"{tag}-empty-chat", 10)
-    rec = record(f"{tag}-reply", 24); time.sleep(1); send("Which phone should I buy")
+    rec = record(f"{tag}-reply", 34); time.sleep(1); send("Which phone should I buy")
     for i in range(5): time.sleep(2.2); shot(f"{tag}-reply-live-{i}")
     save(rec); step(f"{tag}-reply-done", 3)
     sh("input keyevent 111", check=False); time.sleep(1)
+    if go("Redo with different", f"{tag}-redo", 5): back()
     sh("input swipe 540 900 540 1700 250"); step(f"{tag}-reply-middle")
     sh("input swipe 540 700 540 1800 200"); step(f"{tag}-reply-top")
     go("Thought", f"{tag}-thinking-open", 4)
-    for label, name in (("Provider", "provider-picker"), ("Test Model", "model-picker"), ("Context window", "context"), ("Reasoning", "reasoning"), ("Image actions", "plus")):
+    for label, name in (("Meta", "provider-picker"), ("Llama3.2", "model-picker"), ("Context window", "context"), ("Reasoning", "reasoning"), ("Image actions", "plus")):
         if go(label, f"{tag}-{name}", 5): back()
     if go("More options", f"{tag}-chat-menu", 5):
         if go("Export", f"{tag}-export", 5): back()
-    if go("More options", None, 5) and go("Mind map", f"{tag}-mind-map", 5): back()
-    if go("Redo with different", f"{tag}-redo", 5): back()
 
 def follow_up(tag):
     """A long reply that is scrolled while it is written, then stopped."""
