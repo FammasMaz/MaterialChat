@@ -339,7 +339,7 @@ class SendMessageUseCaseTest {
 
         invokeUseCase(userContent = "What is the capital of France?").toList()
 
-        coVerify { conversationRepository.updateConversationTitle("conv-1", "What is the capital of France?") }
+        coVerify { conversationRepository.nameUntitledConversation("conv-1", "What is the capital of France?", any()) }
     }
 
     @Test
@@ -348,7 +348,7 @@ class SendMessageUseCaseTest {
 
         invokeUseCase().toList()
 
-        coVerify(exactly = 0) { conversationRepository.updateConversationTitle(any(), any()) }
+        coVerify(exactly = 0) { conversationRepository.nameUntitledConversation(any(), any(), any()) }
         coVerify(exactly = 0) { generateConversationTitleUseCase(any(), any(), any()) }
     }
 
@@ -504,8 +504,7 @@ class SendMessageUseCaseTest {
         coEvery { conversationRepository.updateMessageContentWithThinking(any(), any(), any()) } returns Unit
         coEvery { conversationRepository.setMessageStreaming(any(), any()) } returns Unit
         coEvery { conversationRepository.updateMessageDurations(any(), any(), any()) } returns Unit
-        coEvery { conversationRepository.updateConversationTitle(any(), any()) } returns Unit
-        coEvery { conversationRepository.updateConversationTitleAndIcon(any(), any(), any()) } returns Unit
+        coEvery { conversationRepository.nameUntitledConversation(any(), any(), any()) } returns true
         coEvery { conversationRepository.updateMessageWebSearchMetadata(any(), any()) } returns Unit
         coEvery { conversationRepository.updateMessageMemoryMetadata(any(), any()) } returns Unit
         coEvery { generateConversationTitleUseCase(any(), any(), any()) } returns Result.success("Generated Title")

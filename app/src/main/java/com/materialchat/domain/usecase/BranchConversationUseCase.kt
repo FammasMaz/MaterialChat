@@ -1,7 +1,6 @@
 package com.materialchat.domain.usecase
 
 import com.materialchat.domain.model.Conversation
-import com.materialchat.domain.model.Message
 import com.materialchat.domain.repository.ConversationRepository
 import java.util.UUID
 import javax.inject.Inject
@@ -62,6 +61,7 @@ class BranchConversationUseCase @Inject constructor(
             icon = null, // AI will generate new icon based on branch content
             providerId = sourceConversation.providerId,
             modelName = sourceConversation.modelName,
+            personaId = sourceConversation.personaId,
             isEphemeral = sourceConversation.isEphemeral,
             memoryDisabled = sourceConversation.memoryDisabled,
             isArchived = sourceConversation.isArchived,
@@ -74,16 +74,10 @@ class BranchConversationUseCase @Inject constructor(
 
         // Copy messages with new IDs and new conversation ID
         for (message in messagesToCopy) {
-            val copiedMessage = Message(
+            val copiedMessage = message.copy(
                 id = UUID.randomUUID().toString(),
                 conversationId = newConversationId,
-                role = message.role,
-                content = message.content,
-                thinkingContent = message.thinkingContent,
-                attachments = message.attachments,
-                isStreaming = false, // Never copy streaming state
-                modelName = message.modelName,
-                createdAt = message.createdAt
+                isStreaming = false // Never copy streaming state
             )
             conversationRepository.addMessage(copiedMessage)
         }

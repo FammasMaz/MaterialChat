@@ -8,6 +8,7 @@ import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.repository.LocalModelRepository
 import com.materialchat.domain.repository.ProviderRepository
 import com.materialchat.domain.util.TaskModelAssignmentCodec
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -75,12 +76,15 @@ class GenerateConversationTitleUseCase @Inject constructor(
      * @param conversationId The ID of the conversation to update
      * @param userMessage The user's first message in the conversation
      * @param assistantResponse The AI's first response
+     * @param replaceExisting True when the user asked for a new title; an automatic title never
+     *   replaces one that is already there
      * @return Result containing the generated title or an error
      */
     suspend operator fun invoke(
         conversationId: String,
         userMessage: String,
-        assistantResponse: String
+        assistantResponse: String,
+        replaceExisting: Boolean = false
     ): Result<String> = withContext(Dispatchers.IO) {
         Log.d(TAG, "Starting title generation for conversation: $conversationId")
         try {
@@ -106,10 +110,8 @@ class GenerateConversationTitleUseCase @Inject constructor(
                 else -> conversationProvider
             }
             if (provider == null) {
-                val fallbackTitle = generateFallbackTitle(userMessage)
-                conversationRepository.updateConversationTitle(conversationId, fallbackTitle)
-                return@withContext Result.failure(
-                    IllegalStateException("Title provider not found. Saved fallback title instead.")
+                return@withContext nameAfterMessage(
+                    conversationId, userMessage, IllegalStateException("Title provider not found")
                 )
             }
 
@@ -148,56 +150,74 @@ class GenerateConversationTitleUseCase @Inject constructor(
                 onSuccess = { completion ->
                     val generatedResponse = stripThinkingTags(completion.text)
                     Log.d(TAG, "AI generated response: $generatedResponse")
-                    if (generatedResponse.isBlank() || isGarbageTitle(generatedResponse)) {
+                    val parsed = parseEmojiAndTitle(generatedResponse)
+                    if (parsed.title.isBlank() || isGarbageTitle(generatedResponse)) {
                         Log.w(TAG, "Garbage title detected, using fallback")
-                        val fallbackTitle = generateFallbackTitle(userMessage)
-                        conversationRepository.updateConversationTitle(conversationId, fallbackTitle)
-                        conversationRepository.updateConversationTitleGenerationMetadata(
-                            conversationId = conversationId,
-                            providerId = completion.providerId,
-                            modelName = completion.modelId,
-                            generatedAt = System.currentTimeMillis()
+                        nameAfterMessage(
+                            conversationId, userMessage, IllegalStateException("The model returned no usable title"),
+                            completion.providerId, completion.modelId
                         )
-                        Result.success(fallbackTitle)
                     } else {
-                        val parsed = parseEmojiAndTitle(generatedResponse)
                         Log.d(TAG, "Parsed - icon: ${parsed.icon}, title: ${parsed.title}")
-                        conversationRepository.updateConversationTitleAndIcon(
-                            conversationId,
-                            parsed.title,
-                            parsed.icon
-                        )
-                        conversationRepository.updateConversationTitleGenerationMetadata(
-                            conversationId = conversationId,
-                            providerId = completion.providerId,
-                            modelName = completion.modelId,
-                            generatedAt = System.currentTimeMillis()
-                        )
-                        Result.success(parsed.title)
+                        val saved = if (replaceExisting) {
+                            conversationRepository.updateConversationTitleAndIcon(
+                                conversationId,
+                                parsed.title,
+                                parsed.icon
+                            )
+                            true
+                        } else {
+                            conversationRepository.nameUntitledConversation(conversationId, parsed.title, parsed.icon)
+                        }
+                        if (saved) {
+                            recordTitleSource(conversationId, completion.providerId, completion.modelId)
+                            Result.success(parsed.title)
+                        } else {
+                            Result.failure(IllegalStateException("The chat was named in the meantime"))
+                        }
                     }
                 },
                 onFailure = { error ->
                     Log.e(TAG, "Title generation failed: ${error.message}", error)
-                    val fallbackTitle = generateFallbackTitle(userMessage)
-                    Log.d(TAG, "Using fallback title: $fallbackTitle")
-                    conversationRepository.updateConversationTitle(conversationId, fallbackTitle)
-                    conversationRepository.updateConversationTitleGenerationMetadata(
-                        conversationId = conversationId,
-                        providerId = provider.id,
-                        modelName = modelToUse,
-                        generatedAt = System.currentTimeMillis()
-                    )
-                    Result.success(fallbackTitle)
+                    nameAfterMessage(conversationId, userMessage, error, provider.id, modelToUse)
                 }
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Exception during title generation: ${e.message}", e)
-            val fallbackTitle = generateFallbackTitle(userMessage)
             try {
-                conversationRepository.updateConversationTitle(conversationId, fallbackTitle)
-            } catch (_: Exception) { }
-            Result.success(fallbackTitle)
+                nameAfterMessage(conversationId, userMessage, e)
+            } catch (_: Exception) {
+                Result.failure(e)
+            }
         }
+    }
+
+    /**
+     * What is left when no title could be generated: an untitled chat is named after its first
+     * message, a chat that has a title keeps it and [cause] is reported.
+     */
+    private suspend fun nameAfterMessage(
+        conversationId: String,
+        userMessage: String,
+        cause: Throwable,
+        providerId: String? = null,
+        modelId: String? = null
+    ): Result<String> {
+        val title = generateFallbackTitle(userMessage)
+        if (!conversationRepository.nameUntitledConversation(conversationId, title)) return Result.failure(cause)
+        if (modelId != null) recordTitleSource(conversationId, providerId, modelId)
+        return Result.success(title)
+    }
+
+    private suspend fun recordTitleSource(conversationId: String, providerId: String?, modelId: String) {
+        conversationRepository.updateConversationTitleGenerationMetadata(
+            conversationId = conversationId,
+            providerId = providerId,
+            modelName = modelId,
+            generatedAt = System.currentTimeMillis()
+        )
     }
 
     private suspend fun generateWithPreferredLocalModel(prompt: String): Result<TitleCompletion> {
@@ -324,7 +344,7 @@ class GenerateConversationTitleUseCase @Inject constructor(
             cleaned = cleaned.take(MAX_TITLE_LENGTH - 1) + "\u2026"
         }
 
-        return cleaned.ifBlank { "New Chat" }
+        return cleaned
     }
 
     private fun generateFallbackTitle(content: String): String {

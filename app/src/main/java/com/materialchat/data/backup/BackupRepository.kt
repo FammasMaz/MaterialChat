@@ -371,7 +371,8 @@ class BackupRepository @Inject constructor(
 
     private fun ConversationEntity.toBackup() = BackupConversation(
         id, title, icon, providerId, modelName, isArchived, archiveTime,
-        parentId, branchSourceMessageId, createdAt, personaId, updatedAt, memoryDisabled, isPinned
+        parentId, branchSourceMessageId, createdAt, personaId, updatedAt, memoryDisabled, isPinned,
+        titleGeneratedByProviderId, titleGeneratedByModel, titleGeneratedAt
     )
 
     private fun BackupConversation.toEntity(providerIds: Set<String>): ConversationEntity {
@@ -390,6 +391,9 @@ class BackupRepository @Inject constructor(
             personaId = personaId,
             memoryDisabled = memoryDisabled,
             isPinned = isPinned,
+            titleGeneratedByProviderId = titleGeneratedByProviderId,
+            titleGeneratedByModel = titleGeneratedByModel,
+            titleGeneratedAt = titleGeneratedAt,
             updatedAt = updatedAt
         )
     }
@@ -407,7 +411,9 @@ class BackupRepository @Inject constructor(
         fusionMetadata = fusionMetadata,
         webSearchMetadata = webSearchMetadata,
         memoryMetadata = memoryMetadata,
-        createdAt = createdAt
+        createdAt = createdAt,
+        firstTokenLatencyMs = firstTokenLatencyMs,
+        generatedTokenCount = generatedTokenCount
     )
 
     private fun BackupMessage.toEntity(): MessageEntity {
@@ -421,6 +427,8 @@ class BackupRepository @Inject constructor(
             isStreaming = false,
             thinkingDurationMs = thinkingDurationMs,
             totalDurationMs = totalDurationMs,
+            firstTokenLatencyMs = firstTokenLatencyMs,
+            generatedTokenCount = generatedTokenCount,
             modelName = modelName,
             fusionMetadata = fusionMetadata,
             webSearchMetadata = webSearchMetadata,

@@ -278,22 +278,51 @@ interface MessageDao {
     suspend fun updateMemoryMetadata(messageId: String, metadata: String?)
 
     /**
-     * Search messages by content, excluding system messages.
-     * Returns messages grouped by conversation.
+     * Chats with a non-system message containing [query], by their newest match. Chats, not
+     * messages: with a limit on messages, one chat full of matches hid every other chat.
      *
      * @param query The search query string
-     * @param limit Maximum number of results to return
+     * @param limit Maximum number of chats to return
      */
     @Query("""
-        SELECT m.* FROM messages m
+        SELECT m.conversation_id FROM messages m
         INNER JOIN conversations c ON c.id = m.conversation_id
         WHERE instr(lower(m.content), lower(:query)) > 0
         AND m.role != 'SYSTEM'
         AND c.is_ephemeral = 0
-        ORDER BY m.created_at DESC
+        GROUP BY m.conversation_id
+        ORDER BY MAX(m.created_at) DESC
         LIMIT :limit
     """)
-    suspend fun searchMessageContent(query: String, limit: Int = 50): List<MessageEntity>
+    suspend fun searchConversationIdsByContent(query: String, limit: Int): List<String>
+
+    /** Saved, non-system message texts, newest first. */
+    @Query("""
+        SELECT m.conversation_id AS conversationId, m.content AS content FROM messages m
+        INNER JOIN conversations c ON c.id = m.conversation_id
+        WHERE m.role != 'SYSTEM' AND c.is_ephemeral = 0
+        ORDER BY m.created_at DESC, m.id DESC
+        LIMIT :limit OFFSET :offset
+    """)
+    suspend fun getSearchableMessageTexts(limit: Int, offset: Int): List<SearchableMessageText>
+
+    /**
+     * [searchConversationIdsByContent] for letters SQLite's lower() leaves alone (É, Я), compared
+     * in Kotlin page by page.
+     */
+    suspend fun searchConversationIdsByContentUnicode(query: String, limit: Int): List<String> {
+        val found = LinkedHashSet<String>()
+        val pageSize = 200
+        var offset = 0
+        while (found.size < limit) {
+            val page = getSearchableMessageTexts(pageSize, offset)
+            page.filter { it.conversationId !in found && it.content.contains(query, ignoreCase = true) }
+                .forEach { found.add(it.conversationId) }
+            if (page.size < pageSize) break
+            offset += pageSize
+        }
+        return found.take(limit)
+    }
 
     /**
      * Get all non-system messages for a conversation.
@@ -454,4 +483,10 @@ data class PastMessageHit(
     val role: String,
     val createdAt: Long,
     val excerpt: String
+)
+
+/** One message's text for search. */
+data class SearchableMessageText(
+    val conversationId: String,
+    val content: String
 )

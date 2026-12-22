@@ -103,6 +103,14 @@ interface ConversationRepository {
     suspend fun updateConversationTitleAndIcon(conversationId: String, title: String, icon: String?)
 
     /**
+     * Gives a chat its automatic title, but only while it still has the default one: a name the
+     * user typed in the meantime always wins.
+     *
+     * @return True when the title was set
+     */
+    suspend fun nameUntitledConversation(conversationId: String, title: String, icon: String? = null): Boolean
+
+    /**
      * Records the provider/model that generated the current title.
      */
     suspend fun updateConversationTitleGenerationMetadata(

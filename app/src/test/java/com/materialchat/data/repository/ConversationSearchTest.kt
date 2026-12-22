@@ -27,7 +27,7 @@ class ConversationSearchTest {
         conversationDao = mockk(relaxUnitFun = true)
         messageDao = mockk(relaxUnitFun = true)
         repository = ConversationRepositoryImpl(conversationDao, messageDao, mockk<Context>(relaxed = true))
-        coEvery { messageDao.searchMessageContent(any(), any()) } returns emptyList()
+        coEvery { messageDao.searchConversationIdsByContent(any(), any()) } returns emptyList()
     }
 
     @Test

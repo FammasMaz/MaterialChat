@@ -75,7 +75,10 @@ data class BackupConversation(
     val personaId: String?,
     val updatedAt: Long,
     val memoryDisabled: Boolean = false,
-    val isPinned: Boolean = false
+    val isPinned: Boolean = false,
+    val titleGeneratedByProviderId: String? = null,
+    val titleGeneratedByModel: String? = null,
+    val titleGeneratedAt: Long? = null
 )
 
 @Serializable
@@ -92,7 +95,9 @@ data class BackupMessage(
     val fusionMetadata: String?,
     val webSearchMetadata: String?,
     val memoryMetadata: String? = null,
-    val createdAt: Long
+    val createdAt: Long,
+    val firstTokenLatencyMs: Long? = null,
+    val generatedTokenCount: Int? = null
 )
 
 @Serializable

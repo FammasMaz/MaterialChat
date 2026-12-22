@@ -691,7 +691,7 @@ class SendMessageUseCase @Inject constructor(
             } else {
                 // Fall back to simple truncation
                 val newTitle = generateTitleFromMessage(userContent)
-                conversationRepository.updateConversationTitle(conversation.id, newTitle)
+                conversationRepository.nameUntitledConversation(conversation.id, newTitle)
             }
         }
     }
@@ -750,42 +750,41 @@ class SendMessageUseCase @Inject constructor(
                 val generatedResponse = completion.text
                 if (isGarbageTitleResponse(generatedResponse)) {
                     val fallbackTitle = generateTitleFromMessage(userMessage)
-                    conversationRepository.updateConversationTitle(conversationId, fallbackTitle)
-                    conversationRepository.updateConversationTitleGenerationMetadata(
-                        conversationId = conversationId,
-                        providerId = completion.providerId,
-                        modelName = completion.modelId,
-                        generatedAt = System.currentTimeMillis()
-                    )
+                    if (conversationRepository.nameUntitledConversation(conversationId, fallbackTitle)) {
+                        conversationRepository.updateConversationTitleGenerationMetadata(
+                            conversationId = conversationId,
+                            providerId = completion.providerId,
+                            modelName = completion.modelId,
+                            generatedAt = System.currentTimeMillis()
+                        )
+                    }
                 } else {
                     val parsed = parseBranchTitleResponse(generatedResponse)
-                    conversationRepository.updateConversationTitleAndIcon(
-                        conversationId,
-                        parsed.title,
-                        parsed.icon
-                    )
-                    conversationRepository.updateConversationTitleGenerationMetadata(
-                        conversationId = conversationId,
-                        providerId = completion.providerId,
-                        modelName = completion.modelId,
-                        generatedAt = System.currentTimeMillis()
-                    )
+                    if (conversationRepository.nameUntitledConversation(conversationId, parsed.title, parsed.icon)) {
+                        conversationRepository.updateConversationTitleGenerationMetadata(
+                            conversationId = conversationId,
+                            providerId = completion.providerId,
+                            modelName = completion.modelId,
+                            generatedAt = System.currentTimeMillis()
+                        )
+                    }
                 }
             }.onFailure {
                 // Fall back to simple truncation
                 val fallbackTitle = generateTitleFromMessage(userMessage)
-                conversationRepository.updateConversationTitle(conversationId, fallbackTitle)
-                conversationRepository.updateConversationTitleGenerationMetadata(
-                    conversationId = conversationId,
-                    providerId = provider.id,
-                    modelName = modelToUse,
-                    generatedAt = System.currentTimeMillis()
-                )
+                if (conversationRepository.nameUntitledConversation(conversationId, fallbackTitle)) {
+                    conversationRepository.updateConversationTitleGenerationMetadata(
+                        conversationId = conversationId,
+                        providerId = provider.id,
+                        modelName = modelToUse,
+                        generatedAt = System.currentTimeMillis()
+                    )
+                }
             }
         } catch (e: Exception) {
             val fallbackTitle = generateTitleFromMessage(userMessage)
             try {
-                conversationRepository.updateConversationTitle(conversationId, fallbackTitle)
+                conversationRepository.nameUntitledConversation(conversationId, fallbackTitle)
             } catch (_: Exception) { }
         }
     }
