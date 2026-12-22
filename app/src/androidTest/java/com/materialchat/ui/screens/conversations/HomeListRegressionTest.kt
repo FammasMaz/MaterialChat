@@ -48,7 +48,6 @@ import com.materialchat.ui.screens.search.SearchUiState
 import com.materialchat.ui.theme.MaterialChatTheme
 import java.io.File
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -194,12 +193,15 @@ class HomeListRegressionTest {
             MaterialChatNavBar(currentRoute = TopLevelTab.SETTINGS.route, onTabSelected = {}, onNewChat = {})
         }
         compose.waitForIdle()
+        save("nav-bar-large-font")
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText("Settings", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertFalse("the label is cut off", layouts.single().hasVisualOverflow)
+        // Not hasVisualOverflow: it is always true under a scrolling parent, which gives infinite width.
+        val label = layouts.single()
+        val needed = label.multiParagraph.intrinsics.maxIntrinsicWidth
+        assertTrue("the label is cut off: ${label.size.width} of $needed px", label.size.width >= needed - 1f)
         compose.onNode(hasText("Settings") and hasClickAction()).assertIsSelected()
-        save("nav-bar-large-font")
     }
 
     @Test
