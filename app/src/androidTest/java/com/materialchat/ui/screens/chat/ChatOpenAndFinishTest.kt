@@ -1,21 +1,29 @@
 package com.materialchat.ui.screens.chat
 
+import android.os.Build
+import android.view.View
 import android.webkit.WebView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.materialchat.domain.model.Message
@@ -27,6 +35,7 @@ import com.materialchat.ui.screens.chat.components.SmoothStreamingText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,22 +51,7 @@ class ChatOpenAndFinishTest {
     fun longChatIsAtItsEndTheFirstTimeItIsDrawn() {
         val listState = LazyListState()
         val drawnAwayFromEnd = mutableListOf<Boolean>()
-        val messages = List(40) { index ->
-            Message(
-                id = "m$index",
-                conversationId = "c",
-                role = if (index % 2 == 0) MessageRole.USER else MessageRole.ASSISTANT,
-                content = "Message $index. " + "A few more words to fill the line. ".repeat(12)
-            )
-        }
-        val state = ChatUiState.Success(
-            conversationId = "c",
-            conversationTitle = "Long chat",
-            providerName = "Test",
-            modelName = "model",
-            messages = messages.map { MessageUiItem(message = it, showActions = true) },
-            hapticsEnabled = false
-        )
+        val state = longChat()
         compose.setContent {
             MaterialTheme {
                 Box(
@@ -70,36 +64,7 @@ class ChatOpenAndFinishTest {
                             drawContent()
                         }
                 ) {
-                    ChatContent(
-                        state = state,
-                        paddingValues = PaddingValues(),
-                        listState = listState,
-                        onInputChange = {},
-                        onSendMessage = {},
-                        onGenerateImage = {},
-                        onCancelStreaming = {},
-                        onCopyMessage = {},
-                        onRegenerateResponse = {},
-                        onBranchFromMessage = {},
-                        onRedoWithModel = {},
-                        onBookmarkToggle = {},
-                        onBookmarkLongPress = {},
-                        bookmarkedMessageIds = emptySet(),
-                        onNavigatePrevious = {},
-                        onNavigateNext = {},
-                        onAttachImage = {},
-                        onTakePhoto = {},
-                        onRemoveAttachment = {},
-                        reasoningEffort = ReasoningEffort.HIGH,
-                        onReasoningEffortChange = {},
-                        onConversationStarterSelected = {},
-                        editingMessageId = null,
-                        editingText = "",
-                        onStartEditing = {},
-                        onUpdateEditingText = {},
-                        onSubmitEdit = {},
-                        onCancelEdit = {}
-                    )
+                    Chat(state, listState)
                 }
             }
         }
@@ -108,6 +73,94 @@ class ChatOpenAndFinishTest {
         assertTrue("the chat must have been drawn", drawnAwayFromEnd.isNotEmpty())
         assertFalse("the first frame showed older messages", drawnAwayFromEnd.first())
         assertFalse("the chat must stay at its end", listState.canScrollForward)
+    }
+
+    /** Insets are handed to the page directly, so no real keyboard is needed. */
+    @Test
+    fun composerAndLastMessageRiseWithTheKeyboard() {
+        assumeTrue("keyboard insets can be set from Android 11", Build.VERSION.SDK_INT >= 30)
+        val listState = LazyListState()
+        val state = longChat()
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            MaterialTheme { Chat(state, listState) }
+        }
+        fun showInsets(keyboard: Int) {
+            compose.runOnIdle {
+                ViewCompat.dispatchApplyWindowInsets(
+                    view,
+                    WindowInsetsCompat.Builder()
+                        .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 60))
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
+                        .build()
+                )
+            }
+            compose.waitForIdle()
+        }
+        fun composerBottom() = compose.onNodeWithText("Ask anything").fetchSemanticsNode().boundsInRoot.bottom
+
+        showInsets(keyboard = 0)
+        val resting = composerBottom()
+        showInsets(keyboard = 500)
+        // The composer already stands clear of the navigation bar, which the keyboard covers.
+        assertEquals("the composer rises by the keyboard's height", resting - 440f, composerBottom(), 2f)
+        assertFalse("the last message stays in view", listState.canScrollForward)
+        showInsets(keyboard = 0)
+        assertEquals("the composer comes back down", resting, composerBottom(), 2f)
+    }
+
+    @Composable
+    private fun Chat(state: ChatUiState.Success, listState: LazyListState) {
+        ChatContent(
+            state = state,
+            paddingValues = PaddingValues(),
+            listState = listState,
+            onInputChange = {},
+            onSendMessage = {},
+            onGenerateImage = {},
+            onCancelStreaming = {},
+            onCopyMessage = {},
+            onRegenerateResponse = {},
+            onBranchFromMessage = {},
+            onRedoWithModel = {},
+            onBookmarkToggle = {},
+            onBookmarkLongPress = {},
+            bookmarkedMessageIds = emptySet(),
+            onNavigatePrevious = {},
+            onNavigateNext = {},
+            onAttachImage = {},
+            onTakePhoto = {},
+            onRemoveAttachment = {},
+            reasoningEffort = ReasoningEffort.HIGH,
+            onReasoningEffortChange = {},
+            onConversationStarterSelected = {},
+            editingMessageId = null,
+            editingText = "",
+            onStartEditing = {},
+            onUpdateEditingText = {},
+            onSubmitEdit = {},
+            onCancelEdit = {}
+        )
+    }
+
+    private fun longChat(): ChatUiState.Success {
+        val messages = List(40) { index ->
+            Message(
+                id = "m$index",
+                conversationId = "c",
+                role = if (index % 2 == 0) MessageRole.USER else MessageRole.ASSISTANT,
+                content = "Message $index. " + "A few more words to fill the line. ".repeat(12)
+            )
+        }
+        return ChatUiState.Success(
+            conversationId = "c",
+            conversationTitle = "Long chat",
+            providerName = "Test",
+            modelName = "model",
+            messages = messages.map { MessageUiItem(message = it, showActions = true) },
+            hapticsEnabled = false
+        )
     }
 
     @Test

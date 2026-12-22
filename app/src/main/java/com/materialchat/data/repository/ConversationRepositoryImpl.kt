@@ -241,6 +241,9 @@ class ConversationRepositoryImpl @Inject constructor(
         return messageDao.getMessagesForConversationOnce(conversationId).toMessageDomainList()
     }
 
+    override suspend fun getMessageCount(conversationId: String): Int =
+        messageDao.getMessageCount(conversationId)
+
     override fun observeStreamingConversationIds(): Flow<Set<String>> {
         return messageDao.observeStreamingConversationIds().map { ids -> ids.toSet() }
             .distinctUntilChanged()

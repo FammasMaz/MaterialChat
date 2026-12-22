@@ -151,6 +151,9 @@ interface ConversationRepository {
      */
     suspend fun getMessages(conversationId: String): List<Message>
 
+    /** How many messages a conversation has, without loading them. */
+    suspend fun getMessageCount(conversationId: String): Int
+
     /**
      * Observes conversation IDs that currently contain streaming messages.
      * Used by the home screen to surface in-progress chats.

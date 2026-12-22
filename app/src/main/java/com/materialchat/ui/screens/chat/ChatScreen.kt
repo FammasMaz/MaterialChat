@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
@@ -630,9 +632,9 @@ internal fun ChatContent(
     val haptics = rememberHapticFeedback()
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
-    val imeBottom = WindowInsets.ime.getBottom(density)
-    val navBottom = WindowInsets.navigationBars.getBottom(density)
-    val imePadding = with(density) { (imeBottom - navBottom).coerceAtLeast(0).toDp() }
+    // Read during layout, not here: reading the height in composition recomposed the whole chat
+    // on every frame of the keyboard animation. The composer pads the navigation bar itself.
+    val imePadding = WindowInsets.ime.exclude(WindowInsets.navigationBars).asPaddingValues()
 
     // Open a chat at its end in the very first frame. The list used to start at the oldest
     // message and scroll down afterwards, which showed as a jump. The id is saved, so coming
@@ -871,7 +873,7 @@ internal fun ChatContent(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = imePadding)
+                    .padding(imePadding)
                     .nestedScroll(autoScrollConnection)
             ) {
             // Message list with sibling slide animation
@@ -963,7 +965,8 @@ internal fun ChatContent(
                 phase = arrivalPhase,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = with(density) { inputHeightPx.toDp() } + imePadding)
+                    .padding(imePadding)
+                    .padding(bottom = with(density) { inputHeightPx.toDp() })
                     .padding(horizontal = 24.dp)
             )
 
@@ -994,7 +997,8 @@ internal fun ChatContent(
                 hapticsEnabled = state.hapticsEnabled,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = with(density) { inputHeightPx.toDp() } + imePadding + 16.dp)
+                    .padding(imePadding)
+                    .padding(bottom = with(density) { inputHeightPx.toDp() } + 16.dp)
             )
         }
     }

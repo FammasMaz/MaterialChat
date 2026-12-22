@@ -32,7 +32,6 @@ class GetConversationTreeUseCase @Inject constructor(
 
     private suspend fun buildNode(nodeConversationId: String, currentConversationId: String): ConversationTreeNode? {
         val conversation = conversationRepository.getConversation(nodeConversationId) ?: return null
-        val messages = conversationRepository.getMessages(nodeConversationId)
         val branches = conversationRepository.getBranches(nodeConversationId)
 
         val children = branches.mapNotNull { branch ->
@@ -44,7 +43,7 @@ class GetConversationTreeUseCase @Inject constructor(
             title = conversation.title,
             icon = conversation.icon,
             modelName = conversation.modelName,
-            messageCount = messages.size,
+            messageCount = conversationRepository.getMessageCount(nodeConversationId),
             children = children,
             isCurrentConversation = conversation.id == currentConversationId
         )
