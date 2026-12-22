@@ -205,7 +205,10 @@ def follow_up(tag):
     sh(f"input tap {p[0]} {p[1]}" if p else f"input tap {int(w * .92)} {int(h * .94)}")
     step(f"{tag}-long-stopped", 2.5)
 
-adb("root"); time.sleep(3); adb("wait-for-device")
+for _ in range(10):  # the first call can arrive before the emulator accepts connections
+    adb("wait-for-device"); adb("root", check=False); time.sleep(4); adb("wait-for-device")
+    if sh("id -u", check=False).strip() == "0": break
+else: sys.exit("no root")
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 11434), Fake).serve_forever, daemon=True).start()
 adb("install", "apks/new.apk"); start(); time.sleep(4)
 assert find("Welcome to Material", 40)
