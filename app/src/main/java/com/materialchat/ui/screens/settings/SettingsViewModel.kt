@@ -215,9 +215,10 @@ class SettingsViewModel @Inject constructor(
                         appPreferences.controlShapeStyle,
                         combine(
                             appPreferences.pitchBlackDark,
-                            appPreferences.neuralExpressive
-                        ) { pitchBlackDark, neuralExpressive ->
-                            pitchBlackDark to neuralExpressive
+                            appPreferences.neuralExpressive,
+                            appPreferences.plainReplies
+                        ) { pitchBlackDark, neuralExpressive, plainReplies ->
+                            Triple(pitchBlackDark, neuralExpressive, plainReplies)
                         }
                     ) { dynamicColorEnabled, themePalette, chatBubbleStyle, controlShapeStyle, surfaceFlags ->
                         AppearancePrefs(
@@ -226,7 +227,8 @@ class SettingsViewModel @Inject constructor(
                             chatBubbleStyle,
                             controlShapeStyle,
                             surfaceFlags.first,
-                            surfaceFlags.second
+                            surfaceFlags.second,
+                            surfaceFlags.third
                         )
                     },
                     combine(
@@ -285,6 +287,7 @@ class SettingsViewModel @Inject constructor(
                         controlShapeStyle = appearancePrefs.controlShapeStyle,
                         pitchBlackDark = appearancePrefs.pitchBlackDark,
                         neuralExpressive = appearancePrefs.neuralExpressive,
+                        plainReplies = appearancePrefs.plainReplies,
                         hapticsEnabled = toggles.haptics,
                         notificationsEnabled = toggles.notifications,
                         aiGeneratedTitlesEnabled = toggles.aiTitles,
@@ -382,6 +385,7 @@ class SettingsViewModel @Inject constructor(
                         controlShapeStyle = data.controlShapeStyle,
                         pitchBlackDark = data.pitchBlackDark,
                         neuralExpressive = data.neuralExpressive,
+                        plainReplies = data.plainReplies,
                         dynamicColorEnabled = data.dynamicColorEnabled,
                         isDynamicColorSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                         hapticsEnabled = data.hapticsEnabled,
@@ -988,6 +992,21 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
+     * Shows replies without a bubble, or puts the bubble back.
+     */
+    fun updatePlainReplies(enabled: Boolean) {
+        viewModelScope.launch {
+            try {
+                appPreferences.setPlainReplies(enabled)
+            } catch (e: Exception) {
+                _events.emit(SettingsEvent.ShowSnackbar(
+                    message = CopyRules.failureLine("save the reply style")
+                ))
+            }
+        }
+    }
+
+    /**
      * Updates Material Expressive control shape intensity.
      */
     fun updateControlShapeStyle(style: AppPreferences.ControlShapeStyle) {
@@ -1504,6 +1523,7 @@ class SettingsViewModel @Inject constructor(
         val controlShapeStyle: AppPreferences.ControlShapeStyle,
         val pitchBlackDark: Boolean = false,
         val neuralExpressive: Boolean = AppPreferences.DEFAULT_NEURAL_EXPRESSIVE,
+        val plainReplies: Boolean = AppPreferences.DEFAULT_PLAIN_REPLIES,
         val hapticsEnabled: Boolean,
         val notificationsEnabled: Boolean,
         val aiGeneratedTitlesEnabled: Boolean,
@@ -1547,7 +1567,8 @@ class SettingsViewModel @Inject constructor(
         val chatBubbleStyle: AppPreferences.ChatBubbleStyle,
         val controlShapeStyle: AppPreferences.ControlShapeStyle,
         val pitchBlackDark: Boolean,
-        val neuralExpressive: Boolean
+        val neuralExpressive: Boolean,
+        val plainReplies: Boolean
     )
 
     /**

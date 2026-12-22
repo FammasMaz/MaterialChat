@@ -160,6 +160,39 @@ class ConversationsViewModelTest {
     }
 
     /** Built inside the test body so the ViewModel shares the test scheduler. */
+    @Test
+    fun `pinned chats come first and each part keeps its order`() = runTest {
+        val viewModel = createViewModel()
+        conversations.value = listOf(
+            conversation("newest"),
+            conversation("pinned-newer").copy(isPinned = true),
+            conversation("middle"),
+            conversation("pinned-older").copy(isPinned = true)
+        )
+        // Archived chats keep their archive order even when they were pinned before.
+        archived.value = listOf(
+            conversation("archived-new").copy(isArchived = true),
+            conversation("archived-pinned").copy(isArchived = true, isPinned = true)
+        )
+        runCurrent()
+
+        assertEquals(listOf("pinned-newer", "pinned-older", "newest", "middle"), visible(viewModel))
+        val state = viewModel.uiState.value as ConversationsUiState.Success
+        assertEquals(visible(viewModel), state.conversationGroups.map { it.parent.conversation.id })
+        assertEquals(listOf("archived-new", "archived-pinned"), state.archivedConversations.map { it.conversation.id })
+    }
+
+    @Test
+    fun `toggling a pin flips the stored flag`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.togglePinned(conversation("a"))
+        viewModel.togglePinned(conversation("b").copy(isPinned = true))
+        runCurrent()
+
+        coVerify(exactly = 1) { repository.setConversationPinned("a", true) }
+        coVerify(exactly = 1) { repository.setConversationPinned("b", false) }
+    }
+
     private fun TestScope.createViewModel(): ConversationsViewModel {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         return ConversationsViewModel(

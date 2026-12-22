@@ -58,7 +58,7 @@ import com.materialchat.data.local.database.entity.WorkflowStepEntity
         MemorySnippetEntity::class,
         MessageFtsEntity::class
     ],
-    version = 24,
+    version = 25,
     exportSchema = true
 )
 abstract class MaterialChatDatabase : RoomDatabase() {
@@ -157,6 +157,12 @@ abstract class MaterialChatDatabase : RoomDatabase() {
     }
 
     /** Per-chat "without memory" flag (long-press New chat). */
+    internal val MIGRATION_24_25 = object : Migration(24, 25) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE conversations ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
     internal val MIGRATION_23_24 = object : Migration(23, 24) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE conversations ADD COLUMN memory_disabled INTEGER NOT NULL DEFAULT 0")
@@ -578,7 +584,8 @@ abstract class MaterialChatDatabase : RoomDatabase() {
             MIGRATION_20_21,
             MIGRATION_21_22,
             MIGRATION_22_23,
-            MIGRATION_23_24
+            MIGRATION_23_24,
+            MIGRATION_24_25
         )
 
         /**

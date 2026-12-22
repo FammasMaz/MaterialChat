@@ -81,6 +81,11 @@ interface ConversationRepository {
     suspend fun unarchiveConversation(conversationId: String)
 
     /**
+     * Pins [conversationId] to the top of the home list, or unpins it.
+     */
+    suspend fun setConversationPinned(conversationId: String, pinned: Boolean)
+
+    /**
      * Updates the title of a conversation.
      *
      * @param conversationId The ID of the conversation

@@ -141,6 +141,9 @@ class MainActivity : ComponentActivity() {
             val chatBubbleStyle by appPreferences.chatBubbleStyle.collectAsState(
                 initial = AppPreferences.DEFAULT_CHAT_BUBBLE_STYLE
             )
+            val plainReplies by appPreferences.plainReplies.collectAsState(
+                initial = AppPreferences.DEFAULT_PLAIN_REPLIES
+            )
             val controlShapeStyle by appPreferences.controlShapeStyle.collectAsState(
                 initial = AppPreferences.DEFAULT_CONTROL_SHAPE_STYLE
             )
@@ -175,6 +178,7 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = dynamicColorEnabled && isDynamicColorSupported(),
                 themePalette = themePalette,
                 chatBubbleStyle = chatBubbleStyle,
+                plainReplies = plainReplies,
                 controlShapeStyle = controlShapeStyle,
                 mainButtonShape = mainButtonShape,
                 chatButtonShape = chatButtonShape,

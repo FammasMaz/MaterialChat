@@ -61,10 +61,10 @@ class ChatContrastTest {
 
     @Test fun everyResolvedPairMeetsWcagAaInEveryThemeAndBubbleFamily() {
         val failures = buildList {
-            for (theme in themes) for (family in families) {
-                val palette = ChatSurfacePalette.resolve(theme.scheme, family)
+            for (theme in themes) for (family in families) for (plain in listOf(false, true)) {
+                val palette = ChatSurfacePalette.resolve(theme.scheme, family, plainReplies = plain)
                 for (pair in palette.pairs()) if (!pair.passes) {
-                    add("${theme.name} / $family: ${pair.name} ${pair.ratio.fmt()} < ${pair.minimum}")
+                    add("${theme.name} / $family / plain=$plain: ${pair.name} ${pair.ratio.fmt()} < ${pair.minimum}")
                 }
             }
         }

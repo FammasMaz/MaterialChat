@@ -223,6 +223,8 @@ fun ConversationItem(
                         )
                     }
 
+                    if (conversationItem.conversation.isPinned) RowPinnedIcon()
+
                     // Time rides the metadata line so the title gets the full row width; as a
                     // sibling of the title it clipped names that had room to spare. No weighted
                     // spacer here: it would halve the model name's share of the slack.

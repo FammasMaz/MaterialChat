@@ -74,7 +74,8 @@ data class BackupConversation(
     val createdAt: Long,
     val personaId: String?,
     val updatedAt: Long,
-    val memoryDisabled: Boolean = false
+    val memoryDisabled: Boolean = false,
+    val isPinned: Boolean = false
 )
 
 @Serializable

@@ -73,6 +73,9 @@ data class ConversationEntity(
     @ColumnInfo(name = "memory_disabled", defaultValue = "0")
     val memoryDisabled: Boolean = false,
 
+    @ColumnInfo(name = "is_pinned", defaultValue = "0")
+    val isPinned: Boolean = false,
+
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
 

@@ -10,6 +10,7 @@ import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.ui.theme.ContrastSlot
 import com.materialchat.ui.theme.ContrastSlotSet
 import com.materialchat.ui.theme.LocalChatBubbleStyle
+import com.materialchat.ui.theme.LocalPlainReplies
 import com.materialchat.ui.theme.ThemeContrast
 import com.materialchat.ui.theme.ThemeContrastPair
 import com.materialchat.ui.theme.componentContrastPairs
@@ -72,9 +73,11 @@ internal object ChatContrast {
         lerp(scheme.surfaceContainer, scheme.tertiaryContainer, 0.62f)
 
     /** MarkdownText: the fenced code block / math block container. */
-    fun codeBlockFill(scheme: ColorScheme): Color =
-        if (ThemeContrast.relativeLuminance(scheme.background) < 0.5) scheme.surfaceContainerHighest
-        else scheme.surfaceContainerLow
+    fun codeBlockFill(scheme: ColorScheme, onPage: Boolean = false): Color = when {
+        ThemeContrast.relativeLuminance(scheme.background) < 0.5 -> scheme.surfaceContainerHighest
+        onPage -> scheme.surfaceContainerLowest
+        else -> scheme.surfaceContainerLow
+    }
 }
 
 /** A painted container and the content colour resolved to read on it. */
@@ -319,7 +322,12 @@ internal data class ChatSurfacePalette(
     }
 
     companion object {
-        fun resolve(scheme: ColorScheme, family: AppPreferences.ChatBubbleStyle): ChatSurfacePalette {
+        /** [plainReplies]: replies are drawn on the list background instead of in a bubble. */
+        fun resolve(
+            scheme: ColorScheme,
+            family: AppPreferences.ChatBubbleStyle,
+            plainReplies: Boolean = false
+        ): ChatSurfacePalette {
             val body = ChatContrast.BODY_TEXT
             val icon = ChatContrast.ICON
             val onSurfaceOrInverse = listOf(scheme.onSurface, scheme.inverseOnSurface)
@@ -342,10 +350,12 @@ internal data class ChatSurfacePalette(
             val headerFill = scheme.surfaceContainer
             val ephemeralFill = scheme.tertiaryContainer
             val userFill = ChatContrast.userBubbleFill(scheme, family)
-            val assistantFill = ChatContrast.assistantBubbleFill(scheme, family)
-            val erroredFill = ChatContrast.assistantErroredFill(scheme, family)
+            val assistantFill =
+                if (plainReplies) listBackground else ChatContrast.assistantBubbleFill(scheme, family)
+            val erroredFill =
+                if (plainReplies) listBackground else ChatContrast.assistantErroredFill(scheme, family)
             val systemFill = ChatContrast.systemBubbleFill(scheme)
-            val codeFill = ChatContrast.codeBlockFill(scheme)
+            val codeFill = ChatContrast.codeBlockFill(scheme, onPage = plainReplies)
 
             val assistant = tonal(assistantFill, scheme.onSurface, body)
             val user = tonal(userFill, scheme.onPrimaryContainer, body)
@@ -499,5 +509,6 @@ internal data class ChatSurfacePalette(
 internal fun rememberChatSurfacePalette(): ChatSurfacePalette {
     val scheme = MaterialTheme.colorScheme
     val family = LocalChatBubbleStyle.current
-    return remember(scheme, family) { ChatSurfacePalette.resolve(scheme, family) }
+    val plainReplies = LocalPlainReplies.current
+    return remember(scheme, family, plainReplies) { ChatSurfacePalette.resolve(scheme, family, plainReplies) }
 }

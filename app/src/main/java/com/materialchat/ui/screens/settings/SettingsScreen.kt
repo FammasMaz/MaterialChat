@@ -347,6 +347,7 @@ fun SettingsScreen(
     val onThemeModeChange = remember(viewModel) { { mode: AppPreferences.ThemeMode -> viewModel.updateThemeMode(mode) } }
     val onThemePaletteChange = remember(viewModel) { { palette: AppPreferences.ThemePalette -> viewModel.updateThemePalette(palette) } }
     val onChatBubbleStyleChange = remember(viewModel) { { style: AppPreferences.ChatBubbleStyle -> viewModel.updateChatBubbleStyle(style) } }
+    val onPlainRepliesChange = remember(viewModel) { { enabled: Boolean -> viewModel.updatePlainReplies(enabled) } }
     val onControlShapeStyleChange = remember(viewModel) { { style: AppPreferences.ControlShapeStyle -> viewModel.updateControlShapeStyle(style) } }
     val onDynamicColorChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateDynamicColorEnabled(enabled) } }
     val onPitchBlackChange = remember(viewModel) { { enabled: Boolean -> viewModel.updatePitchBlackDark(enabled) } }
@@ -476,6 +477,7 @@ fun SettingsScreen(
             onThemeModeChange = onThemeModeChange,
             onThemePaletteChange = onThemePaletteChange,
             onChatBubbleStyleChange = onChatBubbleStyleChange,
+            onPlainRepliesChange = onPlainRepliesChange,
             onControlShapeStyleChange = onControlShapeStyleChange,
             onDynamicColorChange = onDynamicColorChange,
             onPitchBlackChange = onPitchBlackChange,
@@ -678,6 +680,7 @@ private fun SettingsContent(
     onThemeModeChange: (AppPreferences.ThemeMode) -> Unit,
     onThemePaletteChange: (AppPreferences.ThemePalette) -> Unit,
     onChatBubbleStyleChange: (AppPreferences.ChatBubbleStyle) -> Unit,
+    onPlainRepliesChange: (Boolean) -> Unit,
     onControlShapeStyleChange: (AppPreferences.ControlShapeStyle) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onPitchBlackChange: (Boolean) -> Unit,
@@ -754,6 +757,7 @@ private fun SettingsContent(
                     onThemeModeChange = onThemeModeChange,
                     onThemePaletteChange = onThemePaletteChange,
                     onChatBubbleStyleChange = onChatBubbleStyleChange,
+                    onPlainRepliesChange = onPlainRepliesChange,
                     onControlShapeStyleChange = onControlShapeStyleChange,
                     onDynamicColorChange = onDynamicColorChange,
                     onPitchBlackChange = onPitchBlackChange,
@@ -840,6 +844,7 @@ private fun SuccessContent(
     onThemeModeChange: (AppPreferences.ThemeMode) -> Unit,
     onThemePaletteChange: (AppPreferences.ThemePalette) -> Unit,
     onChatBubbleStyleChange: (AppPreferences.ChatBubbleStyle) -> Unit,
+    onPlainRepliesChange: (Boolean) -> Unit,
     onControlShapeStyleChange: (AppPreferences.ControlShapeStyle) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onPitchBlackChange: (Boolean) -> Unit,
@@ -1004,6 +1009,20 @@ private fun SuccessContent(
                 selectedStyle = uiState.chatBubbleStyle,
                 onStyleSelected = onChatBubbleStyleChange
             )
+        }
+
+        item {
+            SettingsGroup {
+                SettingsToggleRow(
+                    index = 0,
+                    count = 1,
+                    title = "Replies without bubbles",
+                    supporting = "Only your messages sit in a bubble",
+                    icon = Icons.AutoMirrored.Outlined.Chat,
+                    checked = uiState.plainReplies,
+                    onCheckedChange = onPlainRepliesChange
+                )
+            }
         }
 
         item {

@@ -28,7 +28,7 @@ class AutoArchiveConnectionChecksUseCase @Inject constructor(
     suspend fun onReplyCompleted(conversationId: String): Boolean {
         if (!appPreferences.autoArchiveConnectionChecks.first()) return false
         val conversation = conversationRepository.getConversation(conversationId) ?: return false
-        if (!isEligibleThread(conversation) || conversation.isArchived) return false
+        if (!isEligibleThread(conversation) || conversation.isArchived || conversation.isPinned) return false
         val messages = conversationRepository.getMessages(conversationId)
         val replied = messages.any { it.role == MessageRole.ASSISTANT && it.content.isNotBlank() }
         if (!replied || !ConnectionCheckDetector.isConnectionCheckConversation(messages)) return false

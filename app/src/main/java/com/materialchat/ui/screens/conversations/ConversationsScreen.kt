@@ -330,6 +330,10 @@ fun ConversationsScreen(
     metadataConversation?.let { item ->
         ConversationMetadataDialog(
             item = item,
+            onTogglePinned = {
+                viewModel.togglePinned(item.conversation)
+                metadataConversation = null
+            }.takeIf { uiState.canPin(item.conversation) },
             onDismiss = { metadataConversation = null }
         )
     }
@@ -382,6 +386,19 @@ fun ConversationsScreen(
                         Text("Delete")
                     }
                     val conv = renameConversation
+                    if (conv != null && uiState.canPin(conv)) {
+                        TextButton(
+                            colors = dialogActionButtonColors(),
+                            onClick = {
+                                dialogHaptics.perform(HapticPattern.CLICK)
+                                viewModel.togglePinned(conv)
+                                showRenameDialog = false
+                                renameConversation = null
+                            }
+                        ) {
+                            Text(if (conv.isPinned) "Unpin" else "Pin to top")
+                        }
+                    }
                     if (conv != null) {
                         TextButton(
                             onClick = {
@@ -744,6 +761,11 @@ private fun homeStatusText(uiState: ConversationsUiState): String? = when (uiSta
     else -> null
 }
 
+/** Rows of the main list can be pinned; branches nested under a chat and archived chats cannot. */
+private fun ConversationsUiState.canPin(conversation: com.materialchat.domain.model.Conversation): Boolean =
+    this is ConversationsUiState.Success &&
+        conversationGroups.any { it.parent.conversation.id == conversation.id }
+
 private fun Modifier.shrinkWidth(factor: Float): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     val width = (placeable.width * factor.coerceIn(0f, 1f)).roundToInt()
@@ -865,8 +887,9 @@ private fun ConversationsContent(
 }
 
 @Composable
-private fun ConversationMetadataDialog(
+internal fun ConversationMetadataDialog(
     item: ConversationUiItem,
+    onTogglePinned: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val conversation = item.conversation
@@ -911,6 +934,13 @@ private fun ConversationMetadataDialog(
         confirmButton = {
             TextButton(onClick = onDismiss, colors = dialogActionButtonColors()) {
                 Text("Done")
+            }
+        },
+        dismissButton = onTogglePinned?.let { toggle ->
+            {
+                TextButton(onClick = toggle, colors = dialogActionButtonColors()) {
+                    Text(if (conversation.isPinned) "Unpin" else "Pin to top")
+                }
             }
         }
     )
@@ -1221,7 +1251,7 @@ private fun ConversationList(
  * Uses M3 Expressive animations for expand/collapse.
  */
 @Composable
-private fun GroupedConversationList(
+internal fun GroupedConversationList(
     groups: List<ConversationGroupUiItem>,
     listState: androidx.compose.foundation.lazy.LazyListState,
     onConversationClick: (String) -> Unit,
@@ -1253,8 +1283,12 @@ private fun GroupedConversationList(
                 key = { _, group -> group.parent.conversation.id },
                 contentType = { _, group -> group.parent.conversation.isArchived }
             ) { index, group ->
-            val isFirst = index == 0
-            val isLast = index == groups.lastIndex
+            // Pinned chats form their own stack above the rest (the archive keeps one stack).
+            fun pinnedAt(i: Int) =
+                groups.getOrNull(i)?.parent?.conversation?.let { it.isPinned && !it.isArchived } ?: false
+            val startsUnpinned = !pinnedAt(index) && pinnedAt(index - 1)
+            val isFirst = index == 0 || startsUnpinned
+            val isLast = index == groups.lastIndex || (pinnedAt(index) && !pinnedAt(index + 1))
 
             ExpandableConversationGroup(
                 group = group,
@@ -1280,6 +1314,7 @@ private fun GroupedConversationList(
                         fadeOutSpec = ExpressiveMotion.ListItem.FadeOut,
                         placementSpec = ExpressiveMotion.ListItem.Placement
                     )
+                    .padding(top = if (startsUnpinned) 12.dp else 0.dp)
             )
             }
         }

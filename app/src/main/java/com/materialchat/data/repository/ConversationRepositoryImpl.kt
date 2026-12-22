@@ -163,6 +163,10 @@ class ConversationRepositoryImpl @Inject constructor(
         )
     }
 
+    override suspend fun setConversationPinned(conversationId: String, pinned: Boolean) {
+        conversationDao.updatePinned(conversationId, pinned)
+    }
+
     override suspend fun updateConversationTitle(conversationId: String, title: String) {
         conversationDao.updateTitle(
             conversationId = conversationId,

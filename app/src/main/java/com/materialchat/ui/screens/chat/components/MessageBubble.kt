@@ -79,6 +79,8 @@ import com.materialchat.ui.components.ExpressiveButtonStyle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import com.materialchat.ui.components.LocalMarkdownOnPage
+import com.materialchat.ui.components.TallSurface
 import com.materialchat.ui.components.tapThroughScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -99,6 +101,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -137,6 +140,8 @@ import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.theme.ExpressiveSizes
 import com.materialchat.ui.theme.LocalChatBubbleStyle
+import com.materialchat.ui.theme.LocalPlainReplies
+import androidx.compose.runtime.CompositionLocalProvider
 import com.materialchat.ui.theme.MaterialChatMotion
 import com.materialchat.ui.theme.MessageBubbleShapes
 import com.materialchat.util.GeneratedImageActions
@@ -383,13 +388,11 @@ fun MessageBubble(
                 )
         ) {
             Box {
-                Surface(
+                // Not a Surface: its touch clip fails far down a tall bubble, which froze tables
+                // and buttons at the end of long replies (see drawClip).
+                TallSurface(
                     shape = bubbleStyle.shape,
                     color = bubbleStyle.backgroundColor,
-                    // M3 Expressive: prefer tonal elevation. Hard drop shadows clip against
-                    // LazyColumn edges and look cut off under rounded bubbles.
-                    tonalElevation = if (isUser) 2.dp else 1.dp,
-                    shadowElevation = 0.dp,
                     modifier = Modifier
                         // Arrival / stream-end settle layer. Kept on the Surface (not the outer
                         // Box) so the bookmark burst still overflows on API 26, where a
@@ -759,14 +762,16 @@ private fun MessageContent(
     }
 
     if (isAssistant && displayContent.isNotEmpty()) {
-        SmoothStreamingText(
-            rawText = displayContent,
-            isStreaming = isStreaming,
-            textColor = textColor,
-            style = chatStyle,
-            hapticsEnabled = hapticsEnabled,
-            onOpenCanvas = onOpenCanvas
-        )
+        CompositionLocalProvider(LocalMarkdownOnPage provides LocalPlainReplies.current) {
+            SmoothStreamingText(
+                rawText = displayContent,
+                isStreaming = isStreaming,
+                textColor = textColor,
+                style = chatStyle,
+                hapticsEnabled = hapticsEnabled,
+                onOpenCanvas = onOpenCanvas
+            )
+        }
     } else if (displayContent.isNotEmpty()) {
         // Parse and render quoted content visually for user messages
         val (quotedLines, bodyLines) = remember(displayContent) {
@@ -886,6 +891,15 @@ private fun getBubbleStyle(
     val verticalPadding = if (bubbleFamily == AppPreferences.ChatBubbleStyle.COMPACT) 8.dp else 12.dp
 
     return when {
+        // "Replies without bubbles": the reply sits on the chat background at full width.
+        isAssistant && LocalPlainReplies.current -> BubbleStyle(
+            shape = RectangleShape,
+            backgroundColor = Color.Transparent,
+            textColor = MaterialTheme.colorScheme.onSurface,
+            maxWidth = maxAssistantWidth,
+            horizontalPadding = 2.dp,
+            verticalPadding = 4.dp
+        )
         isUser -> BubbleStyle(
             shape = bubbleShapeFor(
                 style = bubbleFamily,

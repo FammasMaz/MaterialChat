@@ -39,11 +39,14 @@ class AutoArchiveConnectionChecksUseCaseTest {
     }
 
     @Test
-    fun `real chat, branch, ephemeral, unanswered, or disabled is not archived`() = runTest {
+    fun `real chat, branch, pinned, ephemeral, unanswered, or disabled is not archived`() = runTest {
         stub(conversation(), messages("u up?" to "Yes", "explain monads" to "Sure"))
         assertFalse(useCase.onReplyCompleted("c"))
 
         stub(conversation(parentId = "root"), messages("test" to "ok"))
+        assertFalse(useCase.onReplyCompleted("c"))
+
+        stub(conversation().copy(isPinned = true), messages("test" to "ok"))
         assertFalse(useCase.onReplyCompleted("c"))
 
         stub(conversation(isEphemeral = true), messages("test" to "ok"))

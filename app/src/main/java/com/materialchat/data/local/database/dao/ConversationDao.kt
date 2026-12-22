@@ -128,6 +128,10 @@ interface ConversationDao {
         updatedAt: Long
     )
 
+    /** Pins or unpins a conversation without counting as activity (`updated_at` is untouched). */
+    @Query("UPDATE conversations SET is_pinned = :pinned WHERE id = :conversationId")
+    suspend fun updatePinned(conversationId: String, pinned: Boolean)
+
     /**
      * Get a conversation by ID.
      */
@@ -273,6 +277,7 @@ interface ConversationDao {
         SELECT c.id FROM conversations c
         WHERE c.is_ephemeral = 0
         AND c.is_archived = 0
+        AND c.is_pinned = 0
         AND c.parent_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM conversations b WHERE b.parent_id = c.id)
         AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.role = 'ASSISTANT')

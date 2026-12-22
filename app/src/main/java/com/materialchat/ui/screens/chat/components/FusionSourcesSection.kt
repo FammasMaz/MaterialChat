@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.materialchat.domain.model.FusionMetadata
 import com.materialchat.ui.components.MarkdownText
+import com.materialchat.ui.components.TallSurface
 
 /**
  * Expandable section showing individual model responses for a fused message.
@@ -119,7 +120,7 @@ private fun SourceResponseCard(
     durationMs: Long?,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    TallSurface(
         modifier = modifier.fillMaxWidth(),
         // A content block inside the bubble body, same contour as code/table/math blocks.
         shape = ExpressiveShapes.ContentBlock,
