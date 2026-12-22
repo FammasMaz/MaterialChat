@@ -167,7 +167,7 @@ class ConversationsViewModelTest {
         conversations.value = listOf(
             parent,
             conversation("branch").copy(parentId = "parent"),
-            conversation("branch-of-branch").copy(parentId = "branch"),
+            conversation("second-branch").copy(parentId = "parent"),
             conversation("other")
         )
         runCurrent()
