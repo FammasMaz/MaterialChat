@@ -86,6 +86,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -212,6 +214,10 @@ fun MessageBubble(
     }
     val displayContent = normalizedText.content
     val displayThinkingContent = normalizedText.thinkingContent
+
+    // True once this reply was on screen while it was still being written.
+    var finishedHere by rememberSaveable(message.id) { mutableStateOf(message.isStreaming) }
+    if (message.isStreaming && !finishedHere) finishedHere = true
 
     // Context menu state for user messages (long-press floating bar)
     var showUserContextMenu by remember { mutableStateOf(false) }
@@ -537,7 +543,8 @@ fun MessageBubble(
                         WebSearchSourcesCarousel(
                             metadata = webSearchMeta,
                             messageId = message.id,
-                            initiallyExpanded = false
+                            tapRouter = tapRouter,
+                            hapticsEnabled = hapticsEnabled
                         )
                     }
 
@@ -628,7 +635,9 @@ fun MessageBubble(
                 // few seconds, then collapses into the bolt toggle in the action
                 // row below. Tapping the bolt re-expands it.
                 var statsExpanded by remember(message.id) { mutableStateOf(false) }
-                var statsSeen by remember(message.id) { mutableStateOf(false) }
+                // Only a reply that finished here announces its speed. An older one used to pop
+                // its pill open each time the chat was opened or the reply scrolled into view.
+                var statsSeen by rememberSaveable(message.id) { mutableStateOf(!finishedHere) }
                 val hasStats = messageItem.generationStats != null &&
                         (messageItem.generationStats.lastTps != null ||
                                 messageItem.generationStats.lastTtftMs != null)
@@ -1062,14 +1071,18 @@ private fun ThinkingSection(
     // can arrive after a past conversation's bubbles have already composed, and the user can
     // flip it while a chat is open. Without the key a completed message kept the initial
     // (false) value and never expanded on its own.
-    var isExpanded by remember(isThinkingPhase, isStreaming, alwaysShowThinking) {
-        mutableStateOf(
-            when {
-                isThinkingPhase -> true              // Still thinking only — expanded
-                isStreaming -> false                   // Content started streaming — auto-collapse
-                else -> alwaysShowThinking            // Done — respect user setting
-            }
-        )
+    // Saveable, so a block the user opened is still open after scrolling away and back. key()
+    // gives each phase its own saved value: one from "thinking" never reopens a finished reply.
+    var isExpanded by key(isThinkingPhase, isStreaming, alwaysShowThinking) {
+        rememberSaveable {
+            mutableStateOf(
+                when {
+                    isThinkingPhase -> true              // Still thinking only — expanded
+                    isStreaming -> false                   // Content started streaming — auto-collapse
+                    else -> alwaysShowThinking            // Done — respect user setting
+                }
+            )
+        }
     }
 
     val headerText = when {
@@ -1222,12 +1235,26 @@ private fun ModelSiblingRow(
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // Model name and count
-        Text(
-            text = "$displayName (${siblingInfo.currentIndex + 1}/${siblingInfo.totalCount})",
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.metaLabel
-        )
+        // Model name and count. A long name shortens; it used to push the next button off screen.
+        Row(
+            modifier = Modifier.weight(1f, fill = false),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = displayName,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.metaLabel,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            Text(
+                text = "(${siblingInfo.currentIndex + 1}/${siblingInfo.totalCount})",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.metaLabel,
+                maxLines = 1
+            )
+        }
 
         ExpressiveFilledIconButton(
             onClick = { haptics.perform(HapticPattern.CLICK); onNavigateNext?.invoke() },
@@ -1252,7 +1279,7 @@ private fun MemoryDisclosure(
     hapticsEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val haptics = rememberHapticFeedback()
     val palette = rememberChatSurfacePalette()
 

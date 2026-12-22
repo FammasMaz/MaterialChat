@@ -56,6 +56,14 @@ class StreamingMarkdownParserTest {
     }
 
     @Test
+    fun `blank lines around a block are not drawn as text`() {
+        val blocks = full("\n\n  Intro\n\nMore\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nAfter\n\n```\nx\n```\n\nEnd\n")
+        val texts = blocks.filterIsInstance<MarkdownElement.TextBlock>().map { it.source }
+        assertEquals(listOf("  Intro\n\nMore", "After", "End"), texts)
+        assertEquals(5, blocks.size)
+    }
+
+    @Test
     fun `an opener that is still waiting keeps later blocks open`() {
         val text = "Price is ${'$'}${'$'} here\n```\ncode\n```\nand ${'$'}${'$'} there"
         val parser = StreamingMarkdownParser()

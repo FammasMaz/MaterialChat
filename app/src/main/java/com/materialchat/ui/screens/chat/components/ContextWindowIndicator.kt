@@ -2,7 +2,6 @@ package com.materialchat.ui.screens.chat.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +36,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.materialchat.ui.screens.chat.ContextWindowLevel
 import com.materialchat.ui.screens.chat.ContextWindowUsage
+import com.materialchat.ui.components.HapticPattern
+import com.materialchat.ui.components.rememberHapticFeedback
+import com.materialchat.ui.theme.CustomShapes
 import com.materialchat.ui.theme.ExpressiveMotion
 import java.util.Locale
 import kotlin.math.PI
@@ -52,9 +54,15 @@ fun ContextWindowIndicator(
     val label = ContextWindowLabels.tokenLabel(usage.usedTokens, usage.maxTokens)
     val detail = ContextWindowLabels.detailLabel(usage.modelName, usage.maxTokens, usage.isApproximate)
     var expanded by remember { mutableStateOf(false) }
+    val haptics = rememberHapticFeedback()
 
     Box(modifier = modifier) {
+        // onClick on the Surface itself: the ripple follows the circle instead of a square.
         Surface(
+            onClick = {
+                haptics.perform(HapticPattern.CLICK)
+                expanded = true
+            },
             shape = CircleShape,
             color = indicatorColors.container,
             contentColor = indicatorColors.content,
@@ -62,7 +70,6 @@ fun ContextWindowIndicator(
             modifier = Modifier
                 .size(48.dp)
                 .semantics { contentDescription = "Context window usage, tap for details" }
-                .clickable { expanded = true }
         ) {
             Box(contentAlignment = Alignment.Center) {
                 WavyContextRing(
@@ -78,7 +85,8 @@ fun ContextWindowIndicator(
 
         DropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = { expanded = false },
+            shape = CustomShapes.Dropdown
         ) {
             // Fixed width: the popup sits against the screen's end edge, and a width that
             // depended on leftover space let the token label wrap to one glyph per line.
@@ -95,7 +103,7 @@ fun ContextWindowIndicator(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     WavyContextRing(
-                        progress = usage.fractionUsed ?: 0.12f,
+                        progress = usage.fractionUsed ?: 0f,
                         progressColor = indicatorColors.progress,
                         trackColor = indicatorColors.content.copy(alpha = 0.16f),
                         modifier = Modifier.size(24.dp)
@@ -146,18 +154,22 @@ private fun WavyContextRing(
         val center = Offset(size.width / 2f, size.height / 2f)
         drawArc(
             color = trackColor,
-            startAngle = 128f,
-            sweepAngle = 284f,
+            startAngle = RING_START_DEGREES,
+            sweepAngle = RING_SWEEP_DEGREES,
             useCenter = false,
             style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
         )
+        // Nothing used: a zero-length arc with round caps would still leave a dot on the ring.
+        if (animatedProgress <= 0f) return@Canvas
         drawPath(
             path = wavyArcPath(
                 path = path,
                 center = center,
                 radius = radius,
-                startDegrees = -92f,
-                sweepDegrees = 284f * animatedProgress,
+                // Fills the track from its own start; it used to start at the top and run
+                // through the gap at the bottom as the window filled up.
+                startDegrees = RING_START_DEGREES,
+                sweepDegrees = RING_SWEEP_DEGREES * animatedProgress,
                 waveAmplitude = strokeWidth * 0.24f
             ),
             color = progressColor,
@@ -165,6 +177,10 @@ private fun WavyContextRing(
         )
     }
 }
+
+/** The ring is open at the bottom: it starts lower left and ends lower right. */
+private const val RING_START_DEGREES = 128f
+private const val RING_SWEEP_DEGREES = 284f
 
 private fun wavyArcPath(
     path: Path,

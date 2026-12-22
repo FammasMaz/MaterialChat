@@ -27,11 +27,15 @@ import com.materialchat.domain.model.MemoryMessageMetadata
 import com.materialchat.domain.model.MemoryReference
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
+import com.materialchat.domain.model.WebSearchMetadata
+import com.materialchat.domain.model.WebSearchProvider
+import com.materialchat.domain.model.WebSearchResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,7 +55,8 @@ class MessageListDisclosureTouchTest {
 
     private enum class Control(val text: String, val expandedDescription: String) {
         Memory("Memory saved", "Hide memory details"),
-        Thinking("Thought", "Collapse thinking")
+        Thinking("Thought", "Collapse thinking"),
+        Sources("Sources (1)", "Hide web search sources")
     }
 
     private enum class ScrollCondition { Still, AfterFling, MidScroll }
@@ -62,7 +67,24 @@ class MessageListDisclosureTouchTest {
         )
     )
 
-    private fun items(): List<MessageUiItem> = (0 until 60).map { index ->
+    private val sourcesJson = Json.encodeToString(
+        WebSearchMetadata(
+            query = "touch",
+            provider = WebSearchProvider.EXA,
+            results = listOf(
+                WebSearchResult(
+                    index = 1,
+                    url = "https://example.invalid/page",
+                    title = "Trace source",
+                    snippet = "",
+                    imageUrl = "https://example.invalid/image.png",
+                    domain = "example.invalid"
+                )
+            )
+        )
+    )
+
+    private fun items(withSources: Boolean): List<MessageUiItem> = (0 until 60).map { index ->
         val assistant = index % 2 == 1
         MessageUiItem(
             message = Message(
@@ -72,6 +94,7 @@ class MessageListDisclosureTouchTest {
                 content = if (assistant) "Reply $index" else "Question $index",
                 thinkingContent = if (assistant) "Reasoning $index.\n\nDetails for response $index." else null,
                 memoryMetadata = if (assistant) memoryJson else null,
+                webSearchMetadata = if (assistant && withSources) sourcesJson else null,
                 isStreaming = false
             ),
             isLastAssistantMessage = index == 59,
@@ -79,9 +102,9 @@ class MessageListDisclosureTouchTest {
         )
     }
 
-    private fun setRealList(state: LazyListState): () -> CoroutineScope {
+    private fun setRealList(state: LazyListState, withSources: Boolean = false): () -> CoroutineScope {
         lateinit var scope: CoroutineScope
-        val messages = items()
+        val messages = items(withSources)
         compose.setContent {
             scope = rememberCoroutineScope()
             MaterialTheme {
@@ -138,7 +161,7 @@ class MessageListDisclosureTouchTest {
 
     private fun exercise(control: Control, condition: ScrollCondition) {
         val state = LazyListState(firstVisibleItemIndex = if (condition == ScrollCondition.AfterFling) 0 else 30)
-        val scope = setRealList(state)
+        val scope = setRealList(state, withSources = control == Control.Sources)
         compose.waitForIdle()
         var scrollJob: Job? = null
         try {
@@ -178,6 +201,47 @@ class MessageListDisclosureTouchTest {
             scrollJob?.cancel()
             compose.mainClock.autoAdvance = true
         }
+    }
+
+    @Test
+    fun sourcesHeaderAcceptsRootTouchWhenStill() {
+        exercise(Control.Sources, ScrollCondition.Still)
+    }
+
+    @Test
+    fun sourcesHeaderAcceptsRootTouchAfterFling() {
+        exercise(Control.Sources, ScrollCondition.AfterFling)
+    }
+
+    @Test
+    fun sourcesHeaderAcceptsRootTouchMidScroll() {
+        exercise(Control.Sources, ScrollCondition.MidScroll)
+    }
+
+    @Test
+    fun openedThinkingIsStillOpenAfterScrollingAwayAndBack() = staysOpen(Control.Thinking, "Details for response")
+
+    @Test
+    fun openedMemoryIsStillOpenAfterScrollingAwayAndBack() = staysOpen(Control.Memory, "Device trace memory")
+
+    private fun staysOpen(control: Control, openedText: String) {
+        val state = LazyListState(firstVisibleItemIndex = 30)
+        val scope = setRealList(state)
+        compose.waitForIdle()
+        fun opened() = compose.onAllNodesWithText(openedText, substring = true).fetchSemanticsNodes().size
+        assertEquals("nothing is open at first", 0, opened())
+        injectDisclosureTap(control)
+        compose.waitForIdle()
+        assertEquals("the tap opens one panel", 1, opened())
+        val index = state.firstVisibleItemIndex
+        val offset = state.firstVisibleItemScrollOffset
+
+        compose.runOnIdle { scope().launch { state.scrollToItem(0) } }
+        compose.waitForIdle()
+        assertEquals("the open panel has left the screen", 0, opened())
+        compose.runOnIdle { scope().launch { state.scrollToItem(index, offset) } }
+        compose.waitForIdle()
+        assertEquals("the panel is still open", 1, opened())
     }
 
     @Test

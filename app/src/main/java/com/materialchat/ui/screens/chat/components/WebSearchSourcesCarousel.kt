@@ -36,6 +36,10 @@ import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.materialchat.ui.components.tapThroughScroll
+import com.materialchat.ui.components.rememberHapticFeedback
+import com.materialchat.ui.components.HapticPattern
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,7 +71,8 @@ fun WebSearchSourcesCarousel(
     metadata: WebSearchMetadata,
     modifier: Modifier = Modifier,
     messageId: String? = null,
-    initiallyExpanded: Boolean = false
+    tapRouter: BubbleTapRouter = remember { BubbleTapRouter() },
+    hapticsEnabled: Boolean = true
 ) {
     if (metadata.results.isEmpty()) return
 
@@ -77,7 +82,15 @@ fun WebSearchSourcesCarousel(
         metadata.query,
         metadata.provider,
         metadata.results.size
-    ) { mutableStateOf(initiallyExpanded) }
+    ) { mutableStateOf(false) }
+    val haptics = rememberHapticFeedback()
+    val toggle = {
+        haptics.perform(HapticPattern.CLICK, hapticsEnabled)
+        expanded = !expanded
+    }
+    // Same three tap paths as the thinking header and the memory chips (see BubbleTapRouter):
+    // a plain clickable misses the tap while a long chat is still settling after a scroll.
+    val deliver = tapRouter.delivering(toggle)
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = com.materialchat.ui.theme.ExpressiveMotion.Spatial.default(),
@@ -100,7 +113,9 @@ fun WebSearchSourcesCarousel(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(containerShape)
-                .clickable { expanded = !expanded },
+                .clickable(role = Role.Button, onClick = deliver)
+                .tapThroughScroll(onClick = deliver)
+                .bubbleTapTarget(tapRouter, "web-sources", toggle),
             shape = containerShape,
             color = if (expanded) {
                 MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
@@ -217,7 +232,8 @@ fun WebSearchSourcesCarousel(
                         count = metadata.results.size,
                         onClick = {
                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(result.url))
-                            context.startActivity(intent)
+                            // A phone without a browser must not close the app.
+                            runCatching { context.startActivity(intent) }
                         },
                         modifier = Modifier.maskClip(cardShape)
                     )

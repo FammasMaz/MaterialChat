@@ -487,7 +487,7 @@ private fun MarkdownContent(
                 is MarkdownElement.Blockquote -> {
                     Row(
                         modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier)
-                            .padding(vertical = 2.dp)
+                            .padding(vertical = 8.dp)
                             .height(IntrinsicSize.Min)
                     ) {
                         Box(
@@ -1011,7 +1011,7 @@ private fun MathBlockView(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
+            .padding(vertical = 8.dp)
             .clipToBounds()
             // Same outer container as code blocks and tables: one shape language per block.
             .clip(MarkdownBlockOuterShape)
@@ -1056,7 +1056,7 @@ private fun NativeMathBlockView(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
+            .padding(vertical = 8.dp)
             .clip(MarkdownBlockOuterShape)
             .background(backgroundColor.copy(alpha = 0.5f))
     ) {
@@ -2152,7 +2152,12 @@ private fun parseTextWithTables(
 
     fun flushTextBuffer() {
         if (textBuffer.isNotEmpty()) {
-            val joined = textBuffer.joinToString("\n")
+            // Blank lines next to a table, code block or quote only separate the two in Markdown;
+            // the block brings its own spacing. Kept, they drew an empty line above every block.
+            val joined = textBuffer
+                .dropWhile(String::isBlank)
+                .dropLastWhile(String::isBlank)
+                .joinToString("\n")
             if (joined.isNotBlank()) {
                 val parsedInline = parseInlineMarkdown(joined, baseColor, codeColor, linkColor)
                 elements.add(
