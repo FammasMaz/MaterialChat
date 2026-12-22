@@ -8,14 +8,14 @@ import androidx.compose.runtime.setValue
  * The pending route an assistant launch intent asks `MainActivity` to take, kept apart from the
  * activity so the rule is a plain JVM unit: no `Intent`, no Robolectric (`AssistantLaunchRouteTest`).
  *
- * [ACTION_OPEN_CHAT] carries an optional conversation id that the nav host reads once when it is
- * first composed. [ACTION_OPEN_SETTINGS] sets a one-shot flag that survives until the nav host has
- * navigated to Settings and calls [settingsHandled]; a later OPEN_SETTINGS launch (onNewIntent)
- * raises it again. Any other action, or a null intent on a system restart, changes nothing.
+ * [ACTION_OPEN_CHAT] carries an optional conversation id and [ACTION_OPEN_SETTINGS] a flag. Each is
+ * Compose state that lasts until the nav host has gone there and calls [chatHandled] or
+ * [settingsHandled], so a later launch (onNewIntent) is seen too, also for the same chat. Any other
+ * action, or a null intent on a system restart, changes nothing.
  */
 class AssistantLaunchRoute {
-    /** Conversation to open from an OPEN_CHAT launch; null when none was requested. */
-    var pendingConversationId: String? = null
+    /** Conversation an OPEN_CHAT launch asks for, until the nav host reports it has opened it. */
+    var pendingConversationId: String? by mutableStateOf(null)
         private set
 
     /** True from an OPEN_SETTINGS launch until the nav host reports it has routed there. */
@@ -37,6 +37,11 @@ class AssistantLaunchRoute {
             true
         }
         else -> false
+    }
+
+    /** The nav host has opened the chat; it is cleared so it opens only once. */
+    fun chatHandled() {
+        pendingConversationId = null
     }
 
     /** The nav host has navigated to Settings; the flag is cleared so it routes only once. */

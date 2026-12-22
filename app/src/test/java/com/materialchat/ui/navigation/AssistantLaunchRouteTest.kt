@@ -1,5 +1,7 @@
 package com.materialchat.ui.navigation
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -42,6 +44,23 @@ class AssistantLaunchRouteTest {
         // A chat launch without an id (assistant opened a brand-new chat) clears the previous one.
         assertTrue(route.accept(AssistantLaunchRoute.ACTION_OPEN_CHAT, null))
         assertNull(route.pendingConversationId)
+    }
+
+    @Test
+    fun `a second chat launch reaches the running app, also for the same chat`() {
+        val route = AssistantLaunchRoute()
+        // Reads the route the way the screen does: only Compose state makes it look again.
+        val seen by derivedStateOf { route.pendingConversationId }
+        assertNull(seen)
+
+        route.accept(AssistantLaunchRoute.ACTION_OPEN_CHAT, "conv-1")
+        assertEquals("conv-1", seen)
+
+        route.chatHandled()
+        assertNull("opened once, not again later", seen)
+
+        route.accept(AssistantLaunchRoute.ACTION_OPEN_CHAT, "conv-1")
+        assertEquals("conv-1", seen)
     }
 
     @Test

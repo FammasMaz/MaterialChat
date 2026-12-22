@@ -212,7 +212,8 @@ class MainActivity : ComponentActivity() {
                         SideEffect { isReady = true }
                         MaterialChatApp(
                             updateManager = updateManager,
-                            initialConversationId = assistantRoute.pendingConversationId,
+                            openConversationId = assistantRoute.pendingConversationId,
+                            onOpenConversationHandled = assistantRoute::chatHandled,
                             openSettings = assistantRoute.pendingOpenSettings,
                             onOpenSettingsHandled = assistantRoute::settingsHandled,
                             startDestination = firstScreen
@@ -267,14 +268,15 @@ private const val WHATS_NEW_DELAY_MS = 700L
  * Includes update banner overlay for non-blocking update notifications.
  *
  * @param updateManager Manager for app updates
- * @param initialConversationId Optional conversation ID to navigate to on launch (from assistant)
+ * @param openConversationId Chat the assistant or a notification asks for; opened once, then [onOpenConversationHandled] clears it
  * @param openSettings True when the assistant asked for the Settings screen; routed once, then [onOpenSettingsHandled] clears it
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MaterialChatApp(
     updateManager: UpdateManager? = null,
-    initialConversationId: String? = null,
+    openConversationId: String? = null,
+    onOpenConversationHandled: () -> Unit = {},
     openSettings: Boolean = false,
     onOpenSettingsHandled: () -> Unit = {},
     startDestination: String = Screen.startDestination
@@ -295,15 +297,22 @@ fun MaterialChatApp(
         }
     }
 
-    // Navigate to chat if launched from assistant with a conversation ID
-    LaunchedEffect(initialConversationId) {
-        if (initialConversationId != null) {
-            navController.navigate(Screen.Chat.createRoute(initialConversationId)) {
-                // Pop up to conversations so back button goes there
-                popUpTo(Screen.Conversations.route) {
-                    inclusive = false
+    // Navigate to the chat the assistant or a notification asked for
+    LaunchedEffect(openConversationId) {
+        if (openConversationId != null) {
+            val current = navController.currentBackStackEntry
+            val alreadyOpen = current?.destination?.route == Screen.Chat.route &&
+                current.arguments?.getString(Screen.Chat.ARG_CONVERSATION_ID) == openConversationId
+            // Opening it again would drop a half-written message.
+            if (!alreadyOpen) {
+                navController.navigate(Screen.Chat.createRoute(openConversationId)) {
+                    // Pop up to conversations so back button goes there
+                    popUpTo(Screen.Conversations.route) {
+                        inclusive = false
+                    }
                 }
             }
+            onOpenConversationHandled()
         }
     }
 
