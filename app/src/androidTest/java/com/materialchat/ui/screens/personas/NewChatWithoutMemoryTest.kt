@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
@@ -20,11 +21,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.materialchat.data.local.database.MaterialChatDatabase
 import com.materialchat.data.local.database.entity.ConversationEntity
+import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.domain.model.Persona
 import com.materialchat.ui.screens.chat.ContextWindowUsage
 import com.materialchat.ui.screens.chat.components.ChatTopBar
 import com.materialchat.ui.screens.personas.components.PersonaPickerSheet
 import com.materialchat.ui.screens.personas.components.personaColor
+import com.materialchat.ui.theme.MaterialChatTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -72,7 +75,7 @@ class NewChatWithoutMemoryTest {
     fun noPersonaStartsAPlainChat() {
         val started = mutableListOf<String>()
         compose.setContent {
-            MaterialTheme {
+            MaterialChatTheme(themeMode = AppPreferences.ThemeMode.DARK, dynamicColor = false) {
                 PersonaPickerSheet(
                     personas = listOf(Persona(name = "Pirate", systemPrompt = "Arr", description = "Talks like one")),
                     isVisible = true,
@@ -158,10 +161,8 @@ class NewChatWithoutMemoryTest {
     }
 
     private fun saveScreenshot(name: String) {
-        // The bottom sheet is its own window, so there can be two roots; capture the visible one.
-        val roots = compose.onAllNodes(isRoot())
-        val index = roots.fetchSemanticsNodes().withIndex().maxBy { it.value.size.width * it.value.size.height }.index
-        val bitmap = roots[index].captureToImage().asAndroidBitmap()
+        // A bottom sheet is its own window, so its root comes after the one of the page behind it.
+        val bitmap = compose.onAllNodes(isRoot()).onLast().captureToImage().asAndroidBitmap()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         val directory = if (output != null) File(output, "new-chat-without-memory")
