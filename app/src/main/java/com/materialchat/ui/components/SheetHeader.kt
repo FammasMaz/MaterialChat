@@ -3,7 +3,6 @@ package com.materialchat.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
@@ -14,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.materialchat.ui.theme.ExpressiveSpacing
 
 /**
@@ -29,6 +27,8 @@ val SheetGutter: Dp = ExpressiveSpacing.SheetGutter
  * the trailing edge. One composable for every sheet in the app so sheets read as a single
  * family regardless of which screen opened them.
  *
+ * No space above: the drag handle already brings its own.
+ *
  * Pass `onClose = null` for a sheet that only dismisses through its drag handle or scrim.
  */
 @Composable
@@ -39,9 +39,7 @@ fun SheetHeader(
 ) {
     val haptics = rememberHapticFeedback()
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
