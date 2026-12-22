@@ -1,5 +1,13 @@
 package com.materialchat.ui.screens.conversations
 
+import androidx.compose.runtime.key
+import java.time.ZonedDateTime
+import java.time.Duration
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.materialchat.ui.components.LoadErrorContent
 import com.materialchat.ui.components.ErrorContent
 
@@ -172,23 +180,43 @@ fun ConversationsScreen(
     val coroutineScope = rememberCoroutineScope()
 
     // Shared list state for scroll detection (M3 Expressive FAB behavior)
-    val conversationListState = rememberLazyListState()
+    val chatsListState = rememberLazyListState()
+    val archiveListState = rememberLazyListState()
 
     // Search state
-    var isSearchActive by remember { mutableStateOf(false) }
+    var isSearchActive by rememberSaveable { mutableStateOf(false) }
     val searchQuery by searchViewModel.searchQuery.collectAsStateWithLifecycle()
     val searchUiState by searchViewModel.uiState.collectAsStateWithLifecycle()
 
     // Rename dialog state
-    var showRenameDialog by remember { mutableStateOf(false) }
-    var renameConversation by remember { mutableStateOf<com.materialchat.domain.model.Conversation?>(null) }
-    var renameText by remember { mutableStateOf("") }
+    // The id, not the chat itself, so the dialog always shows the chat as it is now.
+    var renameConversationId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renameText by rememberSaveable { mutableStateOf("") }
     var metadataConversation by remember { mutableStateOf<ConversationUiItem?>(null) }
 
     // Handle back gesture when search is active
     BackHandler(enabled = isSearchActive) {
         searchViewModel.clearSearch()
         isSearchActive = false
+    }
+
+    // Date labels depend on today's date, the time zone and the language.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                viewModel.refreshDateLabels()
+                val now = ZonedDateTime.now()
+                val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+                delay(Duration.between(now, midnight).toMillis() + 1)
+            }
+        }
+    }
+
+    // A chat stays recoverable while its Undo is on screen. Leaving the app ends that, so the
+    // deletion is final before the system can kill the process and bring the chat back.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        snackbarHostState.currentSnackbarData?.dismiss()
     }
 
     // Handle events
@@ -202,18 +230,23 @@ fun ConversationsScreen(
                     onNavigateToSettings()
                 }
                 is ConversationsEvent.ShowSnackbar -> {
+                    // Snackbars queue: an Undo must not wait behind the previous one.
+                    if (event.actionLabel != null) snackbarHostState.currentSnackbarData?.dismiss()
                     coroutineScope.launch {
-                        val result = snackbarHostState.showSnackbar(
-                            message = event.message,
-                            actionLabel = event.actionLabel,
-                            duration = if (event.actionLabel != null) {
-                                SnackbarDuration.Long
-                            } else {
-                                SnackbarDuration.Short
-                            }
-                        )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            event.onAction?.invoke()
+                        var actionTaken = false
+                        try {
+                            actionTaken = snackbarHostState.showSnackbar(
+                                message = event.message,
+                                actionLabel = event.actionLabel,
+                                duration = if (event.actionLabel != null) {
+                                    SnackbarDuration.Long
+                                } else {
+                                    SnackbarDuration.Short
+                                }
+                            ) == SnackbarResult.ActionPerformed
+                        } finally {
+                            // Also reached when the screen, and the snackbar with it, goes away.
+                            if (actionTaken) event.onAction?.invoke() else event.onDismissed?.invoke()
                         }
                     }
                 }
@@ -301,7 +334,8 @@ fun ConversationsScreen(
             ConversationsContent(
                 uiState = uiState,
                 paddingValues = paddingValues,
-                listState = conversationListState,
+                chatsListState = chatsListState,
+                archiveListState = archiveListState,
                 onConversationClick = { viewModel.openConversation(it) },
                 onConversationLongClick = { metadataConversation = it },
                 onConversationDelete = { viewModel.deleteConversation(it) },
@@ -313,11 +347,9 @@ fun ConversationsScreen(
                     }
                 },
                 onSelectFilter = { viewModel.selectFilter(it) },
-
                 onConversationSwipeRight = { conversation ->
-                    renameConversation = conversation
+                    renameConversationId = conversation.id
                     renameText = conversation.title
-                    showRenameDialog = true
                 },
                 onCreateConversation = { viewModel.createNewConversation() },
                 onRetry = { viewModel.retry() },
@@ -339,12 +371,11 @@ fun ConversationsScreen(
     }
 
     // Rename dialog
-    if (showRenameDialog && renameConversation != null) {
+    renameConversationId?.let(uiState::findConversation)?.let { conv ->
         val dialogHaptics = rememberHapticFeedback()
         AlertDialog(
             onDismissRequest = {
-                showRenameDialog = false
-                renameConversation = null
+                renameConversationId = null
             },
             modifier = Modifier.dialogEntrance(),
             shape = ExpressiveShapes.Dialog,
@@ -363,11 +394,8 @@ fun ConversationsScreen(
                         colors = dialogActionButtonColors(),
                         onClick = {
                             dialogHaptics.perform(HapticPattern.CLICK)
-                            renameConversation?.let { conv ->
-                                viewModel.retryTitleGeneration(conv)
-                            }
-                            showRenameDialog = false
-                            renameConversation = null
+                            viewModel.retryTitleGeneration(conv)
+                            renameConversationId = null
                         }
                     ) {
                         Text("Try again with AI")
@@ -376,47 +404,37 @@ fun ConversationsScreen(
                         colors = dialogDestructiveButtonColors(),
                         onClick = {
                             dialogHaptics.perform(HapticPattern.CONFIRM)
-                            renameConversation?.let { conv ->
-                                viewModel.deleteConversation(conv)
-                            }
-                            showRenameDialog = false
-                            renameConversation = null
+                            viewModel.deleteConversation(conv)
+                            renameConversationId = null
                         }
                     ) {
                         Text("Delete")
                     }
-                    val conv = renameConversation
-                    if (conv != null && uiState.canPin(conv)) {
+                    if (uiState.canPin(conv)) {
                         TextButton(
                             colors = dialogActionButtonColors(),
                             onClick = {
                                 dialogHaptics.perform(HapticPattern.CLICK)
                                 viewModel.togglePinned(conv)
-                                showRenameDialog = false
-                                renameConversation = null
+                                renameConversationId = null
                             }
                         ) {
                             Text(if (conv.isPinned) "Unpin" else "Pin to top")
                         }
                     }
-                    if (conv != null) {
-                        TextButton(
-                            onClick = {
-                                dialogHaptics.perform(HapticPattern.CLICK)
-                                if (conv.isArchived) {
-                                    viewModel.unarchiveConversation(conv)
-                                } else {
-                                    viewModel.archiveConversation(conv)
-                                }
-                                showRenameDialog = false
-                                renameConversation = null
+                    TextButton(
+                        colors = dialogActionButtonColors(),
+                        onClick = {
+                            dialogHaptics.perform(HapticPattern.CLICK)
+                            if (conv.isArchived) {
+                                viewModel.unarchiveConversation(conv)
+                            } else {
+                                viewModel.archiveConversation(conv)
                             }
-                        ) {
-                            Text(
-                                if (conv.isArchived) "Unarchive" else "Archive",
-                                color = MaterialTheme.colorScheme.secondary
-                            )
+                            renameConversationId = null
                         }
+                    ) {
+                        Text(if (conv.isArchived) "Restore" else "Archive")
                     }
                 }
             },
@@ -425,13 +443,10 @@ fun ConversationsScreen(
                     colors = dialogActionButtonColors(),
                     onClick = {
                         dialogHaptics.perform(HapticPattern.CLICK)
-                        renameConversation?.let { conv ->
-                            if (renameText.isNotBlank()) {
-                                viewModel.renameConversation(conv.id, renameText.trim())
-                            }
+                        if (renameText.isNotBlank()) {
+                            viewModel.renameConversation(conv.id, renameText.trim())
                         }
-                        showRenameDialog = false
-                        renameConversation = null
+                        renameConversationId = null
                     }
                 ) {
                     Text("Save")
@@ -442,8 +457,7 @@ fun ConversationsScreen(
                     colors = dialogActionButtonColors(),
                     onClick = {
                         dialogHaptics.perform(HapticPattern.CLICK)
-                        showRenameDialog = false
-                        renameConversation = null
+                        renameConversationId = null
                     }
                 ) {
                     Text("Cancel")
@@ -542,14 +556,13 @@ private fun ConversationsTopBar(
                 val motion = rememberParticleMotionGate().motionAllowed
 
                 val gears = if (motion) rememberInfiniteTransition(label = "bannerGears") else null
-                val gearLarge = if (gears != null) {
-                    gears.animateFloat(
-                        initialValue = 0f,
-                        targetValue = 360f,
-                        animationSpec = ExpressiveMotion.Spatial.decorativeSpin(),
-                        label = "gearLarge"
-                    ).value
-                } else 0f
+                // Read only while drawing: reading it here recomposed the whole bar every frame.
+                val gearLarge = gears?.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 360f,
+                    animationSpec = ExpressiveMotion.Spatial.decorativeSpin(),
+                    label = "gearLarge"
+                )
 
                 // Staggered spring pop-in
                 @Composable
@@ -582,7 +595,7 @@ private fun ConversationsTopBar(
                                 translationX = tilt.roll * -1.0f
                                 translationY = tilt.pitch * -0.5f
                                 translationX += kotlin.math.sin(shakeEnergy.value * 19f) * shakeEnergy.value * 14f
-                                rotationZ = gearLarge + tilt.roll * 0.35f
+                                rotationZ = (gearLarge?.value ?: 0f) + tilt.roll * 0.35f
                                 scaleX = popGearLarge.value
                                 scaleY = popGearLarge.value
                             }
@@ -766,6 +779,15 @@ private fun ConversationsUiState.canPin(conversation: com.materialchat.domain.mo
     this is ConversationsUiState.Success &&
         conversationGroups.any { it.parent.conversation.id == conversation.id }
 
+/** The chat with this [id] as the list shows it now, among chats, archived chats and their branches. */
+private fun ConversationsUiState.findConversation(id: String): com.materialchat.domain.model.Conversation? {
+    if (this !is ConversationsUiState.Success) return null
+    return (conversationGroups + archivedConversationGroups)
+        .flatMap { it.branches + it.parent }
+        .find { it.conversation.id == id }
+        ?.conversation
+}
+
 private fun Modifier.shrinkWidth(factor: Float): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     val width = (placeable.width * factor.coerceIn(0f, 1f)).roundToInt()
@@ -778,7 +800,8 @@ private fun Modifier.shrinkWidth(factor: Float): Modifier = layout { measurable,
 private fun ConversationsContent(
     uiState: ConversationsUiState,
     paddingValues: PaddingValues,
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    chatsListState: androidx.compose.foundation.lazy.LazyListState,
+    archiveListState: androidx.compose.foundation.lazy.LazyListState,
     onConversationClick: (String) -> Unit,
     onConversationLongClick: (ConversationUiItem) -> Unit = {},
     onConversationDelete: (com.materialchat.domain.model.Conversation) -> Unit,
@@ -816,6 +839,7 @@ private fun ConversationsContent(
                 }
                 is ConversationsUiState.Success -> {
                     val showingArchived = uiState.selectedFilter == ConversationListFilter.ARCHIVED
+                    val listState = if (showingArchived) archiveListState else chatsListState
                     val displayedGroups = if (showingArchived) {
                         uiState.archivedConversationGroups
                     } else {
@@ -1247,6 +1271,24 @@ private fun ConversationList(
 }
 
 /**
+ * Shows a chat that becomes the first row (pinned, restored, just answered) to a reader who is at
+ * the top. A keyed list otherwise stays on the row that used to be first, hiding the new one above.
+ */
+@Composable
+private fun KeepListAtTop(listState: androidx.compose.foundation.lazy.LazyListState, firstId: String?) {
+    val shownFirst = remember(listState) { arrayOf(firstId) }
+    // After composition but before the list is measured, which is when it would move away.
+    SideEffect {
+        if (shownFirst[0] != firstId) {
+            shownFirst[0] = firstId
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+                listState.requestScrollToItem(0)
+            }
+        }
+    }
+}
+
+/**
  * Displays a grouped list of conversations with expandable branch sections.
  * Uses M3 Expressive animations for expand/collapse.
  */
@@ -1265,6 +1307,7 @@ internal fun GroupedConversationList(
 ) {
     val entrance = rememberStaggeredEntranceState()
     ConversationScrollHaptics(listState = listState, hapticsEnabled = hapticsEnabled)
+    KeepListAtTop(listState = listState, firstId = groups.firstOrNull()?.parent?.conversation?.id)
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -1319,19 +1362,22 @@ internal fun GroupedConversationList(
             }
         }
 
-        ExpressiveFastScrollBar(
-            listState = listState,
-            dragLabelProvider = { index ->
-                groups.getOrNull(index)?.parent?.conversation?.updatedAt?.let { fastScrollDateLabel(it) }
-            },
-            dragLabelMinWidth = 124.dp,
-            dragLabelMaxWidth = 228.dp,
-            dragLabelMinHeight = 64.dp,
-            hapticsEnabled = hapticsEnabled,
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(top = 16.dp, bottom = listBottomClearance(), end = 2.dp)
-        )
+        // Chats and Archive scroll separately; the bar follows one list for its whole life.
+        key(listState) {
+            ExpressiveFastScrollBar(
+                listState = listState,
+                dragLabelProvider = { index ->
+                    groups.getOrNull(index)?.parent?.conversation?.updatedAt?.let { fastScrollDateLabel(it) }
+                },
+                dragLabelMinWidth = 124.dp,
+                dragLabelMaxWidth = 228.dp,
+                dragLabelMinHeight = 64.dp,
+                hapticsEnabled = hapticsEnabled,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(top = 16.dp, bottom = listBottomClearance(), end = 2.dp)
+            )
+        }
     }
 }
 

@@ -6,6 +6,8 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -72,6 +74,37 @@ class SearchViewModelTest {
         val viewModel = SearchViewModel(useCase)
         viewModel.onQueryChange("a")
         viewModel.retry()
+        advanceUntilIdle()
+
+        assertEquals(SearchUiState.Idle, viewModel.uiState.value)
+    }
+
+    @Test
+    fun `typing a letter and deleting it again still ends the search`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        coEvery { useCase(any(), any()) } returns emptyList()
+
+        val viewModel = SearchViewModel(useCase)
+        viewModel.onQueryChange("ab")
+        advanceUntilIdle()
+        viewModel.onQueryChange("abc")
+        advanceTimeBy(100)
+        viewModel.onQueryChange("ab")
+        assertEquals(SearchUiState.Loading, viewModel.uiState.value)
+        advanceUntilIdle()
+
+        assertEquals(SearchUiState.Empty("ab"), viewModel.uiState.value)
+    }
+
+    @Test
+    fun `closing search while it is running is not an error`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        coEvery { useCase("slow", any()) } coAnswers { awaitCancellation() }
+
+        val viewModel = SearchViewModel(useCase)
+        viewModel.onQueryChange("slow")
+        advanceUntilIdle()
+        viewModel.clearSearch()
         advanceUntilIdle()
 
         assertEquals(SearchUiState.Idle, viewModel.uiState.value)

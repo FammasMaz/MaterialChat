@@ -1,5 +1,7 @@
 package com.materialchat.ui.navigation
 
+import androidx.navigation.NavController
+import androidx.navigation.NavBackStackEntry
 import com.materialchat.ui.theme.LocalChatHapticsEnabled
 import com.materialchat.ui.theme.LocalHapticsEnabled
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -142,16 +144,16 @@ fun MaterialChatNavHost(
         }
 
         // Conversations list screen (home)
-        composable(route = Screen.Conversations.route) {
+        composable(route = Screen.Conversations.route) { entry ->
             CompositionLocalProvider(
                 LocalAnimatedVisibilityScope provides this@composable
             ) {
                 ConversationsScreen(
                     onNavigateToChat = { conversationId ->
-                        navController.navigate(Screen.Chat.createRoute(conversationId))
+                        navController.navigateFrom(entry, Screen.Chat.createRoute(conversationId))
                     },
                     onNavigateToSettings = {
-                        navController.navigate(Screen.Settings.route)
+                        navController.navigateFrom(entry, Screen.Settings.route)
                     }
                 )
             }
@@ -174,8 +176,8 @@ fun MaterialChatNavHost(
                     defaultValue = null
                 }
             )
-        ) { backStackEntry ->
-            val conversationId = backStackEntry.arguments?.getString(Screen.Chat.ARG_CONVERSATION_ID)
+        ) { entry ->
+            val conversationId = entry.arguments?.getString(Screen.Chat.ARG_CONVERSATION_ID)
                 ?: return@composable
 
             CompositionLocalProvider(
@@ -183,102 +185,101 @@ fun MaterialChatNavHost(
                 LocalHapticsEnabled provides LocalChatHapticsEnabled.current
             ) {
                 ChatScreen(
-                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateBack = { navController.popFrom(entry) },
                     onNavigateToBranch = { newId, autoSend, overrideModel ->
-                        navController.popBackStack()
-                        navController.navigate(Screen.Chat.createRoute(newId, autoSend, overrideModel))
+                        navController.replaceFrom(entry, Screen.Chat.createRoute(newId, autoSend, overrideModel))
                     },
                     onNavigateToCanvas = { artifact ->
                         val artifactData = "${artifact.type.name}:::${artifact.language ?: ""}:::${artifact.code}"
-                        navController.navigate(Screen.Canvas.createRoute(artifactData))
+                        navController.navigateFrom(entry, Screen.Canvas.createRoute(artifactData))
                     },
                     onNavigateToMindMap = { conversationId ->
-                        navController.navigate(Screen.MindMap.createRoute(conversationId))
+                        navController.navigateFrom(entry, Screen.MindMap.createRoute(conversationId))
                     }
                 )
             }
         }
 
         // Settings screen
-        composable(route = Screen.Settings.route) {
+        composable(route = Screen.Settings.route) { entry ->
             SettingsScreen(
                 onNavigateToInteractionSettings = {
-                    navController.navigate(Screen.InteractionSettings.route)
+                    navController.navigateFrom(entry, Screen.InteractionSettings.route)
                 },
                 onNavigateToModelAssignments = {
-                    navController.navigate(Screen.ModelAssignments.route)
+                    navController.navigateFrom(entry, Screen.ModelAssignments.route)
                 },
                 onNavigateToOnDeviceModels = {
-                    navController.navigate(Screen.OnDeviceModels.route)
+                    navController.navigateFrom(entry, Screen.OnDeviceModels.route)
                 },
                 onNavigateToMemories = {
-                    navController.navigate(Screen.Memories.route)
+                    navController.navigateFrom(entry, Screen.Memories.route)
                 }
             )
         }
 
-        composable(route = Screen.InteractionSettings.route) {
+        composable(route = Screen.InteractionSettings.route) { entry ->
             InteractionSettingsScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
-        composable(route = Screen.OnDeviceModels.route) {
+        composable(route = Screen.OnDeviceModels.route) { entry ->
             OnDeviceModelsScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
-        composable(route = Screen.ModelAssignments.route) {
+        composable(route = Screen.ModelAssignments.route) { entry ->
             ModelAssignmentsScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
         // Arena mode screen
-        composable(route = Screen.Arena.route) {
+        composable(route = Screen.Arena.route) { entry ->
             ArenaScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navController.popFrom(entry) },
                 onNavigateToLeaderboard = {
-                    navController.navigate(Screen.ArenaLeaderboard.route)
+                    navController.navigateFrom(entry, Screen.ArenaLeaderboard.route)
                 }
             )
         }
 
         // Arena leaderboard screen
-        composable(route = Screen.ArenaLeaderboard.route) {
+        composable(route = Screen.ArenaLeaderboard.route) { entry ->
             ArenaLeaderboard(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
         // Insights dashboard screen
-        composable(route = Screen.Insights.route) {
+        composable(route = Screen.Insights.route) { entry ->
             InsightsScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
         // Persona studio screen
-        composable(route = Screen.PersonaStudio.route) {
+        composable(route = Screen.PersonaStudio.route) { entry ->
             PersonaStudioScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
         // Bookmarks knowledge base screen
-        composable(route = Screen.Bookmarks.route) {
+        composable(route = Screen.Bookmarks.route) { entry ->
             BookmarksScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navController.popFrom(entry) },
                 onNavigateToConversation = { conversationId ->
-                    navController.navigate(Screen.Chat.createRoute(conversationId))
+                    navController.navigateFrom(entry, Screen.Chat.createRoute(conversationId))
                 }
             )
         }
 
-        composable(route = Screen.Memories.route) {
+        composable(route = Screen.Memories.route) { entry ->
             MemoriesScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
@@ -290,9 +291,9 @@ fun MaterialChatNavHost(
                     type = NavType.StringType
                 }
             )
-        ) {
+        ) { entry ->
             SmartCanvasScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
@@ -304,25 +305,24 @@ fun MaterialChatNavHost(
                     type = NavType.StringType
                 }
             )
-        ) {
+        ) { entry ->
             MindMapScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navController.popFrom(entry) },
                 onNavigateToConversation = { conversationId ->
-                    navController.popBackStack()
-                    navController.navigate(Screen.Chat.createRoute(conversationId))
+                    navController.replaceFrom(entry, Screen.Chat.createRoute(conversationId))
                 }
             )
         }
 
         // Workflows list screen
-        composable(route = Screen.Workflows.route) {
+        composable(route = Screen.Workflows.route) { entry ->
             WorkflowsScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navController.popFrom(entry) },
                 onNavigateToBuilder = { workflowId ->
-                    navController.navigate(Screen.WorkflowBuilder.createRoute(workflowId))
+                    navController.navigateFrom(entry, Screen.WorkflowBuilder.createRoute(workflowId))
                 },
                 onNavigateToExecution = { workflowId ->
-                    navController.navigate(Screen.WorkflowExecution.createRoute(workflowId))
+                    navController.navigateFrom(entry, Screen.WorkflowExecution.createRoute(workflowId))
                 }
             )
         }
@@ -335,9 +335,9 @@ fun MaterialChatNavHost(
                     type = NavType.StringType
                 }
             )
-        ) {
+        ) { entry ->
             WorkflowBuilderScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
@@ -349,44 +349,66 @@ fun MaterialChatNavHost(
                     type = NavType.StringType
                 }
             )
-        ) {
+        ) { entry ->
             WorkflowExecutionScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
         // Generated image library
-        composable(route = Screen.GeneratedImages.route) {
+        composable(route = Screen.GeneratedImages.route) { entry ->
             GeneratedImagesScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navController.popFrom(entry) },
                 onNavigateToConversation = { conversationId ->
-                    navController.navigate(Screen.Chat.createRoute(conversationId))
+                    navController.navigateFrom(entry, Screen.Chat.createRoute(conversationId))
                 }
             )
         }
 
         // Explore hub screen
-        composable(route = Screen.Explore.route) {
+        composable(route = Screen.Explore.route) { entry ->
             ExploreScreen(
                 onNavigateToArena = {
-                    navController.navigate(Screen.Arena.route)
+                    navController.navigateFrom(entry, Screen.Arena.route)
                 },
                 onNavigateToInsights = {
-                    navController.navigate(Screen.Insights.route)
+                    navController.navigateFrom(entry, Screen.Insights.route)
                 },
                 onNavigateToBookmarks = {
-                    navController.navigate(Screen.Bookmarks.route)
+                    navController.navigateFrom(entry, Screen.Bookmarks.route)
                 },
                 onNavigateToGeneratedImages = {
-                    navController.navigate(Screen.GeneratedImages.route)
+                    navController.navigateFrom(entry, Screen.GeneratedImages.route)
                 },
                 onNavigateToWorkflows = {
-                    navController.navigate(Screen.Workflows.route)
+                    navController.navigateFrom(entry, Screen.Workflows.route)
                 },
                 onNavigateToPersonas = {
-                    navController.navigate(Screen.PersonaStudio.route)
+                    navController.navigateFrom(entry, Screen.PersonaStudio.route)
                 }
             )
         }
         }
+}
+
+/**
+ * Navigation that acts only while [from] is still the current screen. A leaving screen keeps
+ * handling touches until its transition ends, so without this a second quick tap on Back also
+ * closes the screen underneath, and a second tap on a row opens it twice.
+ */
+internal fun NavController.navigateFrom(from: NavBackStackEntry, route: String) {
+    if (currentBackStackEntry?.id == from.id) navigate(route)
+}
+
+/** [navigateFrom] for going back. */
+internal fun NavController.popFrom(from: NavBackStackEntry) {
+    if (currentBackStackEntry?.id == from.id) popBackStack()
+}
+
+/** [navigateFrom] for opening [route] in place of the current screen. */
+internal fun NavController.replaceFrom(from: NavBackStackEntry, route: String) {
+    if (currentBackStackEntry?.id == from.id) {
+        popBackStack()
+        navigate(route)
+    }
 }

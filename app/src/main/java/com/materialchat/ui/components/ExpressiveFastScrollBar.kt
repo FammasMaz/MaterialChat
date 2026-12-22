@@ -1,5 +1,6 @@
 package com.materialchat.ui.components
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -142,6 +143,9 @@ fun ExpressiveFastScrollBar(
     ) {
         val constraintsMaxWidth = maxWidth
         val maxHeightPx = with(density) { maxHeight.toPx() }
+        // The drag gesture outlives height changes (the title bar collapsing), so metrics() must not
+        // keep the first height it saw.
+        val currentMaxHeightPx by rememberUpdatedState(maxHeightPx)
         val minHeightPx = with(density) { minHeight.toPx() }
         val coarseJumpThresholdPx = with(density) { 16.dp.toPx() }
         val smoothJumpMinDistancePx = with(density) { 10.dp.toPx() }
@@ -174,7 +178,7 @@ fun ExpressiveFastScrollBar(
                 !listState.canScrollForward -> 1f
                 else -> (currentOffset / maxScrollIndex).coerceIn(0f, 0.999f)
             }
-            val scrollableHeight = (maxHeightPx - minHeightPx).coerceAtLeast(1f)
+            val scrollableHeight = (currentMaxHeightPx - minHeightPx).coerceAtLeast(1f)
 
             return FastScrollMetrics(
                 progress = progress,

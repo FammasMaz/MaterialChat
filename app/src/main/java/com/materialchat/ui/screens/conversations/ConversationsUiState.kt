@@ -100,11 +100,13 @@ sealed interface ConversationsEvent {
      * @property message The message to display
      * @property actionLabel Optional action button label
      * @property onAction Optional action to perform when button is clicked
+     * @property onDismissed Runs when the snackbar goes away without its action, for whatever reason
      */
     data class ShowSnackbar(
         val message: String,
         val actionLabel: String? = null,
-        val onAction: (() -> Unit)? = null
+        val onAction: (() -> Unit)? = null,
+        val onDismissed: (() -> Unit)? = null
     ) : ConversationsEvent
 
     /**

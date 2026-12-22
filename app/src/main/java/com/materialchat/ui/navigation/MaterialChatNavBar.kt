@@ -1,5 +1,7 @@
 package com.materialchat.ui.navigation
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
@@ -149,7 +151,10 @@ fun MaterialChatNavBar(
             FloatingToolbarDefaults.VibrantFloatingActionButton(
                 onClick = { haptics.perform(HapticPattern.CLICK, navigationHapticsEnabled); onNewChat() },
                 interactionSource = fabInteractionSource,
-                modifier = fabModifier.pointerInput(onNewChatLongPress) {
+                modifier = fabModifier.semantics {
+                    // The long press below is a raw gesture, which a screen reader cannot see.
+                    onLongClick(label = "Choose a persona") { onNewChatLongPress(); true }
+                }.pointerInput(onNewChatLongPress) {
                     awaitEachGesture {
                         // Observe down at Initial pass (parent first) without consuming
                         val first = awaitPointerEvent(PointerEventPass.Initial)
