@@ -67,7 +67,7 @@ import com.materialchat.ui.theme.CustomShapes
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WebSearchSourcesCarousel(
+internal fun WebSearchSourcesCarousel(
     metadata: WebSearchMetadata,
     modifier: Modifier = Modifier,
     messageId: String? = null,
