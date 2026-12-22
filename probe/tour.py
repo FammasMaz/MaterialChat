@@ -186,7 +186,7 @@ def chat(tag):
     sh("input keyevent 111", check=False); time.sleep(1)
     if go("Redo with different", f"{tag}-redo", 5): back()
     sh("input swipe 540 900 540 1700 250"); step(f"{tag}-reply-middle")
-    sh("input swipe 540 700 540 1800 200"); step(f"{tag}-reply-top")
+    sh("input swipe 540 700 540 1800 200"); time.sleep(1); sh("input swipe 540 900 540 1700 200"); step(f"{tag}-reply-top")
     go("Thought", f"{tag}-thinking-open", 4)
     for label, name in (("Meta", "provider-picker"), ("Llama3.2", "model-picker"), ("Context window", "context"), ("Reasoning", "reasoning"), ("Image actions", "plus")):
         if go(label, f"{tag}-{name}", 5): back()
@@ -227,7 +227,7 @@ run(home, "light"); run(chat, "light"); run(follow_up, "light")
 sh("cmd uimode night yes"); run(home, "dark"); run(chat, "dark")
 sh("cmd uimode night no"); sh("settings put system font_scale 1.5"); run(home, "bigtext"); run(chat, "bigtext")
 sh("settings put system font_scale 1.0")
-sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); fresh(); step("landscape-home"); go("Phone comparison", "landscape-chat", 6)
+sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); fresh(); step("landscape-home"); sh("input swipe 1200 900 1200 350 300"); time.sleep(1); step("landscape-home-scrolled"); go("Phone comparison", "landscape-chat", 6)
 sh("settings put system user_rotation 0")
 log = adb("logcat", "-d"); open(f"{OUT}/logcat.txt", "w").write(log)
 crash = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or f"ANR in {PKG}" in l or "StrictMode" in l and PKG in l]

@@ -100,7 +100,7 @@ def seed():
 
 def measure(name):
     result = {"compile": compile_like_the_store()}
-    result["cold_start_ms"] = cold_starts(15)
+    result["cold_start_ms"] = cold_starts(10)
     if not find("Long reference chat"): shot(name + "-no-chats"); sys.exit(f"{name}: chats missing")
     shot(name + "-home")
     time.sleep(3); gfx_reset(); time.sleep(6)
@@ -132,34 +132,31 @@ def crashes(name):
     if "FATAL EXCEPTION" in log and PKG in log[log.index("FATAL EXCEPTION"):][:600]:
         print(log[log.index("FATAL EXCEPTION") - 200:][:4000]); sys.exit(f"{name}: crashed")
 
-adb("root"); time.sleep(3); adb("wait-for-device"); sh("settings put global window_animation_scale 1")
-adb("install", "apks/old.apk"); start(); time.sleep(4)
-assert find("Welcome to Material", 40)
-for _ in range(5):  # the button is below the fold
-    if find("Skip and explore the app", 1): break
-    sh("input swipe 540 1700 540 600 300"); time.sleep(1)
-time.sleep(1); tap("Skip and explore the app"); time.sleep(4); seed()
-adb("logcat", "-c", check=False)
-results = {"old": measure("old")}; crashes("old")
-json.dump(results, open(f"{OUT}/results.json", "w"), indent=1)
+for _ in range(10):  # the first call can arrive before the emulator accepts connections
+    adb("wait-for-device"); adb("root", check=False); time.sleep(4); adb("wait-for-device")
+    if sh("id -u", check=False).strip() == "0": break
+else: sys.exit("no root")
+sh("settings put global window_animation_scale 1")
 
-adb("logcat", "-c", check=False); sh(f"am force-stop {PKG}")
-print(adb("install", "-r", "apks/new.apk"))
-results["first_start_after_update_ms"] = int(re.search(r"TotalTime: (\d+)", start())[1])
-time.sleep(4); shot("new-after-update")
-sheet = tap("Got it", 15, required=False)
-results["whats_new_shown"] = bool(sheet); time.sleep(2); shot("new-after-got-it")
-results["new"] = measure("new"); crashes("new")
-results["whats_new_shown_again"] = bool(find("Got it", 2))
-version = subprocess.run(["true"]) and None
-sh(f"am force-stop {PKG}")
-for s in ("", "-wal", "-shm"): adb("pull", DB + s, "after" + s, check=False)
-c = sqlite3.connect("after")
-results["after_update"] = dict(user_version=c.execute("pragma user_version").fetchone()[0],
-    chats=c.execute("select count(*) from conversations where id like 'seed-%'").fetchone()[0],
-    messages=c.execute("select count(*) from messages where id like 'seed-%'").fetchone()[0])
-json.dump(results, open(f"{OUT}/results.json", "w"), indent=1)
-for n in ("old", "new"):
-    t = results[n]["cold_start_ms"]; print(n, "cold start median", statistics.median(t), t)
-print(json.dumps(results, indent=1))
-assert results["after_update"] == dict(user_version=26, chats=300, messages=299 * 40 + 80), results["after_update"]
+def block(version, turn):
+    """A clean install with the same history, so no version profits from what ran before it."""
+    adb("uninstall", PKG, check=False); adb("logcat", "-c", check=False)
+    adb("install", f"apks/{version}.apk"); start(); time.sleep(4)
+    assert find("Welcome to Material", 40)
+    for _ in range(5):  # the button is below the fold
+        if find("Skip and explore the app", 1): break
+        sh("input swipe 540 1700 540 600 300"); time.sleep(1)
+    time.sleep(1); tap("Skip and explore the app"); time.sleep(4); seed()
+    start(); time.sleep(4); tap("Got it", 3, required=False)
+    r = measure(f"{version}{turn}"); crashes(f"{version}{turn}")
+    print(version, turn, json.dumps(r), flush=True)
+    return r
+
+block("old", 0)  # warm-up, thrown away
+results = {"old": [], "new": []}
+for turn, version in enumerate(("new", "old", "old", "new", "new", "old"), 1):
+    results[version].append(block(version, turn))
+    json.dump(results, open(f"{OUT}/results.json", "w"), indent=1)
+for v, rs in results.items():
+    starts = [t for r in rs for t in r["cold_start_ms"]]
+    print(v, "cold start median", statistics.median(starts), "per turn", [statistics.median(r["cold_start_ms"]) for r in rs], flush=True)
