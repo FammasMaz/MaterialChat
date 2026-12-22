@@ -286,7 +286,7 @@ fun ChatScreen(
                         }
 
                         context.startActivity(
-                            Intent.createChooser(shareIntent, "Export conversation")
+                            Intent.createChooser(shareIntent, "Export chat")
                         )
                     } catch (_: Exception) {
                         coroutineScope.launch {

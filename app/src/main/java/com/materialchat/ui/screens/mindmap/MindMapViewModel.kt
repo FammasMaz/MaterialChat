@@ -84,6 +84,6 @@ class MindMapViewModel @Inject constructor(
 
     companion object {
         /** Supporting line of the full-screen error state; the headline is the screen's. */
-        const val TREE_UNAVAILABLE = "Something went wrong while building the conversation tree"
+        const val TREE_UNAVAILABLE = "Something went wrong while building the chat tree"
     }
 }

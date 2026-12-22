@@ -96,7 +96,7 @@ class MainViewModel @Inject constructor(
             } catch (e: IllegalStateException) {
                 _showError.emit(MainError("No provider configured", offerSettings = true))
             } catch (e: Exception) {
-                _showError.emit(MainError(CopyRules.failureLine("create the conversation")))
+                _showError.emit(MainError(CopyRules.failureLine("create the chat")))
             }
         }
     }
@@ -109,7 +109,7 @@ class MainViewModel @Inject constructor(
             } catch (e: IllegalStateException) {
                 _showError.emit(MainError("No provider configured", offerSettings = true))
             } catch (e: Exception) {
-                _showError.emit(MainError(CopyRules.failureLine("create a temporary conversation")))
+                _showError.emit(MainError(CopyRules.failureLine("create a temporary chat")))
             }
         }
     }
@@ -122,7 +122,7 @@ class MainViewModel @Inject constructor(
             } catch (e: IllegalStateException) {
                 _showError.emit(MainError("No provider configured", offerSettings = true))
             } catch (e: Exception) {
-                _showError.emit(MainError(CopyRules.failureLine("create the conversation")))
+                _showError.emit(MainError(CopyRules.failureLine("create the chat")))
             }
             _showPersonaPicker.value = false
         }
@@ -136,7 +136,7 @@ class MainViewModel @Inject constructor(
             } catch (e: IllegalStateException) {
                 _showError.emit(MainError("No provider configured", offerSettings = true))
             } catch (e: Exception) {
-                _showError.emit(MainError(CopyRules.failureLine("create the conversation")))
+                _showError.emit(MainError(CopyRules.failureLine("create the chat")))
             }
             _showPersonaPicker.value = false
         }

@@ -249,7 +249,7 @@ private fun EmptyBookmarksContent(hasFilters: Boolean) {
             message = if (hasFilters) {
                 "Try a different search, tag or category"
             } else {
-                "Bookmark messages from any conversation to build your knowledge base"
+                "Bookmark messages from any chat to build your knowledge base"
             }
         )
     }
