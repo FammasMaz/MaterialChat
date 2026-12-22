@@ -238,10 +238,13 @@ class ChatOpenAndFinishTest {
     @Test
     fun equationGrowsWithTheTextSizeAndSitsInTheMiddle() {
         lateinit var root: View
+        var textSize = 0f
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.5f)) {
                     root = LocalView.current
+                    // Android scales large text less than small text: 16sp is 23dp here, not 24dp.
+                    textSize = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.fontSize.toDp().value }
                     MarkdownText(markdown = "So:\n\n\$\$c = \\frac{699}{26} \\approx 26.9\$\$\n\nDone.")
                 }
             }
@@ -273,7 +276,8 @@ class ChatOpenAndFinishTest {
             found.isNotEmpty() && found.split(' ').drop(1).map(String::toFloat).let { (top, bottom) -> top >= 7f && bottom >= 7f }
         }
         val (size, top, bottom) = found.split(' ')
-        assertEquals("24px", size)
+        assertTrue("test precondition: large text", textSize > 20f)
+        assertEquals("the equation is not the size of the text", textSize, size.removeSuffix("px").toFloat(), 0.1f)
         assertEquals("the equation is not centred: $found", top.toFloat(), bottom.toFloat(), 2f)
     }
 }
