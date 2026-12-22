@@ -26,6 +26,12 @@ class AppInitializer @Inject constructor(
     private val getBuiltinPersonasUseCase: GetBuiltinPersonasUseCase,
     private val appPreferences: AppPreferences
 ) {
+    private var temporaryChatsCleared = false
+
+    /** True on a first launch or the first launch after an old version, when setup must finish first. */
+    suspend fun needsSetup(): Boolean =
+        !appPreferences.firstLaunchComplete.first() || !appPreferences.onboardingPreferenceSet.first()
+
     /**
      * Initializes the app on first launch.
      *
@@ -43,7 +49,12 @@ class AppInitializer @Inject constructor(
             appPreferences.setOnboardingComplete(true)
         }
 
-        conversationRepository.deleteEphemeralConversations()
+        // Once per process: this also runs when the activity is recreated, and rotating the phone
+        // must not erase the temporary chat on screen.
+        if (!temporaryChatsCleared) {
+            conversationRepository.deleteEphemeralConversations()
+            temporaryChatsCleared = true
+        }
 
         // Seed built-in personas/providers if missing (covers fresh installs AND upgrades)
         seedBuiltinPersonasIfNeeded()
@@ -77,7 +88,9 @@ class AppInitializer @Inject constructor(
         }
     }
 
+    /** Adds the on-device providers once; one the user deletes afterwards stays deleted. */
     private suspend fun seedOnDeviceProvidersIfNeeded() {
+        if (appPreferences.onDeviceProvidersSeeded.first()) return
         val providers = providerRepository.getProviders()
         if (providers.none { it.id == "local-litert-lm" }) {
             providerRepository.addProvider(Provider.liteRtLocalTemplate())
@@ -85,6 +98,7 @@ class AppInitializer @Inject constructor(
         if (providers.none { it.id == "local-gemini-nano" }) {
             providerRepository.addProvider(Provider.geminiNanoTemplate())
         }
+        appPreferences.setOnDeviceProvidersSeeded()
     }
 
     /**

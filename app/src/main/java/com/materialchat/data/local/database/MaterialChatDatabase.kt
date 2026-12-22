@@ -58,7 +58,7 @@ import com.materialchat.data.local.database.entity.WorkflowStepEntity
         MemorySnippetEntity::class,
         MessageFtsEntity::class
     ],
-    version = 25,
+    version = 26,
     exportSchema = true
 )
 abstract class MaterialChatDatabase : RoomDatabase() {
@@ -129,10 +129,12 @@ abstract class MaterialChatDatabase : RoomDatabase() {
 
         /**
          * Migration from version 4 to 5: Add parent_id column for conversation branching.
+         * The REFERENCES clause is required: the entity declares this foreign key, no later
+         * migration rebuilds the table, and Room refuses to open a database without it.
          */
         private val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE conversations ADD COLUMN parent_id TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE conversations ADD COLUMN parent_id TEXT DEFAULT NULL REFERENCES conversations(id) ON DELETE CASCADE")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_conversations_parent_id ON conversations(parent_id)")
             }
         }
@@ -156,13 +158,21 @@ abstract class MaterialChatDatabase : RoomDatabase() {
         }
     }
 
-    /** Per-chat "without memory" flag (long-press New chat). */
+    /** Finds streaming messages without reading every message's text (startup, home list). */
+    internal val MIGRATION_25_26 = object : Migration(25, 26) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_messages_is_streaming_conversation_id` ON `messages` (`is_streaming`, `conversation_id`)")
+        }
+    }
+
+    /** Pinned chats. */
     internal val MIGRATION_24_25 = object : Migration(24, 25) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE conversations ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0")
         }
     }
 
+    /** Per-chat "without memory" flag (long-press New chat). */
     internal val MIGRATION_23_24 = object : Migration(23, 24) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE conversations ADD COLUMN memory_disabled INTEGER NOT NULL DEFAULT 0")
@@ -585,7 +595,8 @@ abstract class MaterialChatDatabase : RoomDatabase() {
             MIGRATION_21_22,
             MIGRATION_22_23,
             MIGRATION_23_24,
-            MIGRATION_24_25
+            MIGRATION_24_25,
+            MIGRATION_25_26
         )
 
         /**

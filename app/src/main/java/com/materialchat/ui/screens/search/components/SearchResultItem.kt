@@ -2,6 +2,7 @@ package com.materialchat.ui.screens.search.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -45,6 +46,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.materialchat.domain.model.MatchType
+import com.materialchat.ui.screens.conversations.components.SegmentedRowShapes
+import com.materialchat.ui.screens.conversations.components.SwipeCornerSpec
+import com.materialchat.ui.screens.conversations.components.pressMorphShape
 import com.materialchat.ui.screens.search.MessageSnippet
 import com.materialchat.ui.screens.search.SearchResultUiItem
 import com.materialchat.ui.components.HomeSettingsSlot
@@ -54,6 +58,7 @@ import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.theme.ExpressiveSizes
 import com.materialchat.ui.theme.MaterialChatMotion
+import com.materialchat.ui.theme.SquircleShape
 
 /**
  * A single search result item displaying a conversation with matching messages.
@@ -62,12 +67,14 @@ import com.materialchat.ui.theme.MaterialChatMotion
  * with matching messages shown branched underneath.
  *
  * @param item The search result to display
+ * @param corners Resting corners for the row's place in the stack
  * @param onClick Callback when the item is clicked
  * @param modifier Modifier for the item
  */
 @Composable
 fun SearchResultItem(
     item: SearchResultUiItem,
+    corners: SwipeCornerSpec,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -86,17 +93,23 @@ fun SearchResultItem(
         targetValue = if (isPressed) {
             MaterialTheme.colorScheme.surfaceContainerHighest
         } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+            MaterialTheme.colorScheme.surfaceContainer
         },
         animationSpec = ExpressiveMotion.Press.Tint,
         label = "backgroundColor"
+    )
+    val rowShape = pressMorphShape(resting = corners, pressed = SegmentedRowShapes.Pressed, isPressed = isPressed)
+    val tileCorner by animateDpAsState(
+        targetValue = if (isPressed) ExpressiveShapes.RowTile.Pressed else ExpressiveShapes.RowTile.Resting,
+        animationSpec = ExpressiveMotion.Press.Shape,
+        label = "tileCorner"
     )
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .scale(scale)
-            .clip(CustomShapes.ConversationItem)
+            .clip(rowShape)
             .background(backgroundColor)
             .clickable(
                 interactionSource = interactionSource,
@@ -114,7 +127,7 @@ fun SearchResultItem(
             Box(
                 modifier = Modifier
                     .size(ExpressiveSizes.Tile)
-                    .clip(ExpressiveShapes.Tile)
+                    .clip(SquircleShape(tileCorner.coerceAtLeast(0.dp)))
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
@@ -280,19 +293,18 @@ private fun MessageSnippetItem(
 /**
  * Creates an AnnotatedString with the query match highlighted using theme-aware colors.
  */
-private fun highlightMatch(
+internal fun highlightMatch(
     text: String,
     query: String,
     highlightColor: Color,
     highlightContentColor: Color
 ): AnnotatedString {
     return buildAnnotatedString {
-        val lowerText = text.lowercase()
-        val lowerQuery = query.lowercase()
         var currentIndex = 0
 
         while (currentIndex < text.length) {
-            val matchIndex = lowerText.indexOf(lowerQuery, currentIndex)
+            // Not on a lowercased copy: lowercasing can change the length ("\u0130"), and the positions with it.
+            val matchIndex = text.indexOf(query, currentIndex, ignoreCase = true)
             if (matchIndex == -1) {
                 // No more matches, append the rest
                 append(text.substring(currentIndex))

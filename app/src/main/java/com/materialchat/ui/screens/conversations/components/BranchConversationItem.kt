@@ -64,6 +64,7 @@ import com.materialchat.ui.components.rememberHomeSettingsPalette
  * @param isLast Whether this is the last branch in the list
  * @param isOnly Whether this is the only branch
  * @param showConnector Whether to show the branch connector line
+ * @param accessibilityActions Row actions for screen readers, placed on the clickable node
  * @param modifier Modifier for the item
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -76,6 +77,7 @@ fun BranchConversationItem(
     isLast: Boolean = false,
     isOnly: Boolean = false,
     showConnector: Boolean = true,
+    accessibilityActions: Modifier = Modifier,
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -133,10 +135,12 @@ fun BranchConversationItem(
                 .scale(scale)
                 .clip(RoundedCornerShape(cornerRadius))
                 .background(backgroundColor)
+                .then(accessibilityActions)
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = ripple(),
                     onClick = onClick,
+                    onLongClickLabel = "Chat info",
                     onLongClick = onLongClick
                 )
         ) {

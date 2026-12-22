@@ -7,13 +7,13 @@ import com.materialchat.domain.model.MessageMatch
 import com.materialchat.domain.model.SearchResult
 import com.materialchat.domain.usecase.SearchConversationsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -47,8 +47,9 @@ class SearchViewModel @Inject constructor(
     @OptIn(FlowPreview::class)
     private fun observeSearchQuery() {
         _searchQuery
+            // No distinctUntilChanged: typing a letter and deleting it again shows the spinner, so
+            // the same query has to run again to take it away.
             .debounce(DEBOUNCE_MS)
-            .distinctUntilChanged()
             .onEach { query ->
                 if (query.length < MIN_QUERY_LENGTH) {
                     _uiState.value = SearchUiState.Idle
@@ -66,6 +67,8 @@ class SearchViewModel @Inject constructor(
         _searchQuery.value = query
         if (query.length >= MIN_QUERY_LENGTH) {
             _uiState.value = SearchUiState.Loading
+        } else {
+            searchJob?.cancel()
         }
     }
 
@@ -113,6 +116,8 @@ class SearchViewModel @Inject constructor(
                         totalResults = results.size
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e // Search was closed or replaced, it did not fail.
             } catch (e: Exception) {
                 // Fixed copy: exception text never reaches the search sheet (W5 ruling).
                 _uiState.value = SearchUiState.Error(message = SEARCH_UNAVAILABLE)

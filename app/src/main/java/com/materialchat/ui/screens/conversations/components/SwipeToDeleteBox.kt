@@ -1,5 +1,9 @@
 package com.materialchat.ui.screens.conversations.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -43,6 +47,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -86,10 +92,14 @@ fun SwipeToDeleteBox(
     content: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = rememberHapticFeedback()
     // The dedicated "Gestures and swipes" preference gates the gesture-family
     // patterns; the list-level flag still governs plain taps/reveals.
     val gestureHapticsEnabled = com.materialchat.ui.theme.LocalGestureHapticsEnabled.current && hapticsEnabled
+    // The gesture below outlives recompositions, so it must not keep the first callbacks it saw.
+    val currentOnDelete by rememberUpdatedState(onDelete)
+    val currentOnSwipeRight by rememberUpdatedState(onSwipeRight)
 
     var offsetX by remember { mutableFloatStateOf(0f) }
     var containerWidthPx by remember { mutableFloatStateOf(0f) }
@@ -335,7 +345,7 @@ fun SwipeToDeleteBox(
                 .offset { IntOffset(animatedOffsetX.roundToInt(), 0) }
                 .fillMaxWidth()
                 .clip(currentShape)
-                .pointerInput(enabled, isOpen, actionRevealPx, deleteThresholdPx, maxLeftSwipePx) {
+                .pointerInput(enabled, isOpen, isRtl, actionRevealPx, deleteThresholdPx, maxLeftSwipePx) {
                     if (!enabled) return@pointerInput
 
                     detectHorizontalDragGestures(
@@ -351,15 +361,15 @@ fun SwipeToDeleteBox(
                                 offsetX <= -deleteThresholdPx -> {
                                     haptics.perform(HapticPattern.CONFIRM, gestureHapticsEnabled)
                                     closeActions()
-                                    onDelete()
+                                    currentOnDelete()
                                 }
                                 offsetX < -revealThresholdPx -> {
                                     isOpen = true
                                     offsetX = -actionRevealPx
                                 }
-                                offsetX > rightActionThresholdPx && onSwipeRight != null && !isOpen -> {
+                                offsetX > rightActionThresholdPx && currentOnSwipeRight != null && !isOpen -> {
                                     closeActions()
-                                    onSwipeRight()
+                                    currentOnSwipeRight?.invoke()
                                 }
                                 else -> closeActions()
                             }
@@ -370,10 +380,11 @@ fun SwipeToDeleteBox(
                         },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
-                            val newOffset = offsetX + dragAmount
+                            // offset() mirrors in right-to-left layouts, the finger does not.
+                            val newOffset = offsetX + if (isRtl) -dragAmount else dragAmount
                             offsetX = when {
                                 isOpen || newOffset <= 0f -> newOffset.coerceIn(-maxLeftSwipePx, 0f)
-                                onSwipeRight != null -> newOffset.coerceIn(0f, maxRightSwipePx)
+                                currentOnSwipeRight != null -> newOffset.coerceIn(0f, maxRightSwipePx)
                                 else -> 0f
                             }
                         }
@@ -393,6 +404,23 @@ fun SwipeToDeleteBox(
             }
         }
     }
+}
+
+/**
+ * The swipe actions for screen readers, which cannot swipe. Belongs on the row's own clickable
+ * node: that is the one a screen reader focuses.
+ */
+internal fun Modifier.rowAccessibilityActions(
+    isArchived: Boolean,
+    onArchiveToggle: () -> Unit,
+    onDelete: () -> Unit,
+    onRename: () -> Unit
+): Modifier = semantics {
+    customActions = listOf(
+        CustomAccessibilityAction(if (isArchived) "Restore" else "Archive") { onArchiveToggle(); true },
+        CustomAccessibilityAction("Delete") { onDelete(); true },
+        CustomAccessibilityAction("Edit title") { onRename(); true }
+    )
 }
 
 @Composable
@@ -451,7 +479,8 @@ private fun SwipeActionButton(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = label,
+                // The text below already says it.
+                contentDescription = if (width >= 72.dp) null else label,
                 tint = contentColor,
                 modifier = Modifier
                     .size(22.dp)

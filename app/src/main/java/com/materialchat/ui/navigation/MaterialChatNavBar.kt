@@ -1,5 +1,9 @@
 package com.materialchat.ui.navigation
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
@@ -27,7 +31,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Settings
@@ -49,6 +53,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.materialchat.ui.theme.ExpressiveMotion
@@ -91,6 +97,7 @@ fun MaterialChatNavBar(
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val endMarginPx = with(density) { 32.dp.toPx() } // Slightly inset from M3 ScreenOffset
 
     // Spatial spring for smooth FAB repositioning on collapse
@@ -108,7 +115,7 @@ fun MaterialChatNavBar(
                 // Aligns with M3 standard FAB placement (ScreenOffset from end edge)
                 val endAlignShift = (screenWidthPx / 2f - endMarginPx - size.width / 2f)
                     .coerceAtLeast(0f)
-                translationX = endAlignShift * collapseProgress
+                translationX = endAlignShift * collapseProgress * if (isRtl) -1f else 1f
             },
         colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
         floatingActionButton = {
@@ -149,7 +156,10 @@ fun MaterialChatNavBar(
             FloatingToolbarDefaults.VibrantFloatingActionButton(
                 onClick = { haptics.perform(HapticPattern.CLICK, navigationHapticsEnabled); onNewChat() },
                 interactionSource = fabInteractionSource,
-                modifier = fabModifier.pointerInput(onNewChatLongPress) {
+                modifier = fabModifier.semantics {
+                    // The long press below is a raw gesture, which a screen reader cannot see.
+                    onLongClick(label = "Choose a persona") { onNewChatLongPress(); true }
+                }.pointerInput(onNewChatLongPress) {
                     awaitEachGesture {
                         // Observe down at Initial pass (parent first) without consuming
                         val first = awaitPointerEvent(PointerEventPass.Initial)
@@ -181,7 +191,7 @@ fun MaterialChatNavBar(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Add,
-                    contentDescription = "New Chat"
+                    contentDescription = "New chat"
                 )
             }
         },
@@ -244,6 +254,7 @@ private fun ToolbarDestinationPill(
     )
 
     Surface(
+        selected = selected,
         onClick = {
             haptics.perform(
                 if (selected) HapticPattern.MORPH_TRANSITION else HapticPattern.CLICK,
@@ -252,7 +263,9 @@ private fun ToolbarDestinationPill(
             onClick()
         },
         modifier = Modifier
-            .width(pillWidth)
+            .semantics { role = Role.Tab }
+            // A minimum, so the label still fits at large font sizes.
+            .widthIn(min = pillWidth)
             .defaultMinSize(minHeight = ExpressiveSizes.Target)
             .graphicsLayer {
                 scaleX = scale
@@ -278,7 +291,7 @@ private fun ToolbarDestinationPill(
             ) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = tab.label,
+                    contentDescription = if (selected && expanded) null else tab.label,
                     tint = iconTint,
                     modifier = Modifier.size(ExpressiveSizes.IconLarge)
                 )
@@ -320,9 +333,10 @@ private fun selectedIndicatorColors(tab: TopLevelTab): ToolbarIndicatorColors {
             container = scheme.tertiaryContainer,
             content = scheme.onTertiaryContainer
         )
+        // M3's selected colours for a vibrant toolbar; primaryContainer is the toolbar itself.
         TopLevelTab.SETTINGS -> ToolbarIndicatorColors(
-            container = scheme.primaryContainer,
-            content = scheme.onPrimaryContainer
+            container = scheme.surfaceContainer,
+            content = scheme.onSurface
         )
     }
 }

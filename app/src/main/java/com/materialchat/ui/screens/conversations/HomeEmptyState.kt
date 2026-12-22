@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -22,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,7 +86,9 @@ fun HomeEmptyState(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(32.dp),
+            // Scrollable even when it fits, so a swipe still brings a collapsed toolbar back.
+            .verticalScroll(rememberScrollState())
+            .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = listBottomClearance()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -158,16 +161,14 @@ private fun EmptyStateShapeCluster(
     // is in power saver, or animations are switched off.
     val gate = rememberParticleMotionGate()
     val backdropSpin = if (gate.motionAllowed) {
-        val drift = rememberInfiniteTransition(label = "emptyClusterDrift")
-        val spin by drift.animateFloat(
+        rememberInfiniteTransition(label = "emptyClusterDrift").animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = ExpressiveMotion.Spatial.decorativeSpin(MaterialChatMotion.Durations.BackdropSpin),
             label = "backdropSpin"
         )
-        spin
     } else {
-        0f
+        null
     }
 
     Box(modifier = Modifier.size(width = 200.dp, height = 164.dp)) {
@@ -178,7 +179,7 @@ private fun EmptyStateShapeCluster(
                 .size(108.dp)
                 .graphicsLayer {
                     val pop = backdropPop.value
-                    rotationZ = backdropSpin
+                    rotationZ = backdropSpin?.value ?: 0f
                     scaleX = pop
                     scaleY = pop
                     alpha = pop.coerceIn(0f, 1f)

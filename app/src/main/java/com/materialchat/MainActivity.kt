@@ -1,5 +1,18 @@
 package com.materialchat
 
+import kotlinx.coroutines.flow.collectLatest
+import com.materialchat.ui.screens.conversations.LocalAdBannerHeight
+import com.materialchat.ui.components.ExpressiveSnackbar
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.SideEffect
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -96,32 +109,33 @@ class MainActivity : ComponentActivity() {
 
         super.onCreate(savedInstanceState)
 
-        // Handle assistant navigation intent
-        handleAssistantIntent(intent)
+        // Handle assistant navigation intent, once: a recreated activity (rotation) still holds the
+        // intent it was first opened with.
+        if (savedInstanceState == null) handleAssistantIntent(intent)
 
-        // Keep splash screen visible while initializing
-        var isInitialized = false
-        splashScreen.setKeepOnScreenCondition { !isInitialized }
+        // Keep the splash screen until there is something to show
+        var isReady = false
+        splashScreen.setKeepOnScreenCondition { !isReady }
 
         // Enable edge-to-edge display
         enableEdgeToEdge()
 
         setContent {
-            // Track initialization state
-            var initComplete by remember { mutableStateOf(false) }
             var startDestination by remember { mutableStateOf<String?>(null) }
 
             // Perform first-launch initialization and check for updates
             LaunchedEffect(Unit) {
-                appInitializer.initializeIfNeeded()
+                // A first launch or an upgrade must finish setting up before the first screen.
+                // Every other launch needs only the onboarding flag; the upkeep follows it.
+                val needsSetup = appInitializer.needsSetup()
+                if (needsSetup) appInitializer.initializeIfNeeded()
                 val onboardingComplete = appPreferences.onboardingComplete.first()
                 startDestination = if (onboardingComplete) {
                     Screen.Conversations.route
                 } else {
                     Screen.Onboarding.route
                 }
-                initComplete = true
-                isInitialized = true
+                if (!needsSetup) appInitializer.initializeIfNeeded()
 
                 // Check for GitHub APK updates only in non-Play distribution builds.
                 if (BuildConfig.EXTERNAL_UPDATES_ENABLED) {
@@ -129,15 +143,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val themeMode by appPreferences.themeMode.collectAsState(
-                initial = AppPreferences.ThemeMode.SYSTEM
-            )
-            val dynamicColorEnabled by appPreferences.dynamicColorEnabled.collectAsState(
-                initial = isDynamicColorSupported()
-            )
-            val themePalette by appPreferences.themePalette.collectAsState(
-                initial = AppPreferences.DEFAULT_THEME_PALETTE
-            )
+            // The colour settings start as null: the first screen waits for them, or it would
+            // flash in the default colours.
+            val themeMode by appPreferences.themeMode.collectAsState(initial = null)
+            val dynamicColorEnabled by appPreferences.dynamicColorEnabled.collectAsState(initial = null)
+            val themePalette by appPreferences.themePalette.collectAsState(initial = null)
             val chatBubbleStyle by appPreferences.chatBubbleStyle.collectAsState(
                 initial = AppPreferences.DEFAULT_CHAT_BUBBLE_STYLE
             )
@@ -166,17 +176,15 @@ class MainActivity : ComponentActivity() {
             val chatFontSizeScale by appPreferences.fontSizeScale.collectAsState(
                 initial = AppPreferences.DEFAULT_FONT_SIZE_SCALE_VALUE
             )
-            val pitchBlackDark by appPreferences.pitchBlackDark.collectAsState(
-                initial = AppPreferences.DEFAULT_PITCH_BLACK_DARK
-            )
+            val pitchBlackDark by appPreferences.pitchBlackDark.collectAsState(initial = null)
             val neuralExpressive by appPreferences.neuralExpressive.collectAsState(
                 initial = AppPreferences.DEFAULT_NEURAL_EXPRESSIVE
             )
 
             MaterialChatTheme(
-                themeMode = themeMode,
-                dynamicColor = dynamicColorEnabled && isDynamicColorSupported(),
-                themePalette = themePalette,
+                themeMode = themeMode ?: AppPreferences.ThemeMode.SYSTEM,
+                dynamicColor = (dynamicColorEnabled ?: true) && isDynamicColorSupported(),
+                themePalette = themePalette ?: AppPreferences.DEFAULT_THEME_PALETTE,
                 chatBubbleStyle = chatBubbleStyle,
                 plainReplies = plainReplies,
                 controlShapeStyle = controlShapeStyle,
@@ -186,21 +194,25 @@ class MainActivity : ComponentActivity() {
                 chatHapticsEnabled = chatHapticsEnabled,
                 navigationHapticsEnabled = hapticsEnabled && navigationHapticsEnabled,
                 gestureHapticsEnabled = hapticsEnabled && gestureHapticsEnabled,
-                pitchBlack = pitchBlackDark,
+                pitchBlack = pitchBlackDark ?: AppPreferences.DEFAULT_PITCH_BLACK_DARK,
                 neuralExpressive = neuralExpressive
             ) {
                 // Provide chat-specific font size via CompositionLocal
                 CompositionLocalProvider(
                     LocalChatFontSizeScale provides chatFontSizeScale
                 ) {
-                    // Only show the app after initialization is complete
-                    if (initComplete && startDestination != null) {
+                    // Only show the app once the first screen and the user's colours are known
+                    val firstScreen = startDestination
+                    if (firstScreen != null && themeMode != null && dynamicColorEnabled != null &&
+                        themePalette != null && pitchBlackDark != null
+                    ) {
+                        SideEffect { isReady = true }
                         MaterialChatApp(
                             updateManager = updateManager,
                             initialConversationId = assistantRoute.pendingConversationId,
                             openSettings = assistantRoute.pendingOpenSettings,
                             onOpenSettingsHandled = assistantRoute::settingsHandled,
-                            startDestination = startDestination ?: Screen.Conversations.route
+                            startDestination = firstScreen
                         )
                     }
                 }
@@ -302,6 +314,21 @@ fun MaterialChatApp(
         }
     }
 
+    // Errors of the floating toolbar's own actions
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) {
+        mainViewModel.showError.collectLatest { error ->
+            val result = snackbarHostState.showSnackbar(
+                message = error.message,
+                actionLabel = if (error.offerSettings) "Settings" else null,
+                duration = if (error.offerSettings) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                navController.navigate(Screen.Settings.route) { launchSingleTop = true }
+            }
+        }
+    }
+
     // Handle MainViewModel navigation events (New Chat FAB in floating toolbar)
     LaunchedEffect(Unit) {
         mainViewModel.navigateToChat.collect { conversationId ->
@@ -324,6 +351,9 @@ fun MaterialChatApp(
         derivedStateOf { currentRoute in topLevelRoutes }
     }
 
+    // A collapsed toolbar only comes back on a scroll, and the next screen may have nothing to scroll.
+    LaunchedEffect(currentRoute) { isToolbarExpanded = true }
+
     // Persona picker state
     val showPersonaPicker by mainViewModel.showPersonaPicker.collectAsStateWithLifecycle()
     val personas by mainViewModel.personas.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -333,21 +363,28 @@ fun MaterialChatApp(
         ?: remember { mutableStateOf(UpdateState.Idle) }
     val premiumState by mainViewModel.premiumState.collectAsStateWithLifecycle()
 
+    // The screens keep their lists and snackbars clear of the ad.
+    val density = LocalDensity.current
+    val showAds = premiumState.shouldShowAds && currentRoute in topLevelRoutes
+    var adHeight by remember { mutableStateOf(0.dp) }
+
     SharedTransitionLayout {
     CompositionLocalProvider(LocalSharedTransitionScope provides this@SharedTransitionLayout) {
     Box(modifier = Modifier.fillMaxSize()) {
         // Main content - each screen handles its own Scaffold and insets
-        MaterialChatNavHost(
-            navController = navController,
-            startDestination = startDestination,
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(toolbarNestedScrollConnection)
-        )
+        CompositionLocalProvider(LocalAdBannerHeight provides if (showAds) adHeight else 0.dp) {
+            MaterialChatNavHost(
+                navController = navController,
+                startDestination = startDestination,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(toolbarNestedScrollConnection)
+            )
+        }
 
         // Ad-supported Play builds show a compact banner above the floating toolbar.
         AnimatedVisibility(
-            visible = premiumState.shouldShowAds && currentRoute in topLevelRoutes,
+            visible = showAds,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -368,7 +405,9 @@ fun MaterialChatApp(
         ) {
             AdMobBannerAd(
                 adUnitId = BuildConfig.ADMOB_BANNER_AD_UNIT_ID,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { adHeight = with(density) { it.height.toDp() } }
             )
         }
 
@@ -421,6 +460,20 @@ fun MaterialChatApp(
                 )
             }
             }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(
+                    bottom = HomeListInsets.snackbarClearance(
+                        navigationBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                        adHeight = if (showAds) adHeight else 0.dp
+                    )
+                )
+        ) { snackbarData ->
+            ExpressiveSnackbar(snackbarData = snackbarData)
         }
 
         // Persona picker bottom sheet

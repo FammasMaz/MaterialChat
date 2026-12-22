@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.conversations.components
 
+import androidx.compose.runtime.key
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
@@ -187,6 +188,12 @@ fun ExpandableConversationGroup(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .rowAccessibilityActions(
+                                isArchived = group.parent.conversation.isArchived,
+                                onArchiveToggle = { onArchiveToggle(group.parent.conversation) },
+                                onDelete = { onDelete(group.parent.conversation) },
+                                onRename = { onSwipeRight(group.parent.conversation) }
+                            )
                             .combinedClickable(
                                 interactionSource = parentInteractionSource,
                                 indication = ripple(),
@@ -194,6 +201,7 @@ fun ExpandableConversationGroup(
                                     haptics.perform(HapticPattern.CLICK, hapticsEnabled)
                                     onParentClick(group.parent.conversation.id)
                                 },
+                                onLongClickLabel = "Chat info",
                                 onLongClick = { onParentLongClick(group.parent) }
                             )
                             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -329,7 +337,11 @@ fun ExpandableConversationGroup(
                                     Icon(
                                         imageVector = Icons.Filled.ExpandMore,
                                         contentDescription = if (group.isExpanded) "Collapse branches" else "Expand branches",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (group.isExpanded) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         modifier = Modifier
                                             .size(20.dp)
                                             .graphicsLayer {
@@ -386,29 +398,38 @@ fun ExpandableConversationGroup(
                     val branchIsLast = index == group.branches.lastIndex
                     val branchIsOnly = group.branches.size == 1
 
-                    SwipeToDeleteBox(
-                        onDelete = { onDelete(branch.conversation) },
-                        hapticsEnabled = hapticsEnabled,
-                        onArchive = { onArchiveToggle(branch.conversation) },
-                        isArchived = branch.conversation.isArchived,
-                        onSwipeRight = { onSwipeRight(branch.conversation) },
-                        baseCorners = SwipeCornerSpec(12.dp, 12.dp, 12.dp, 12.dp),
-                        activeCorners = SwipeCornerSpec(16.dp, 16.dp, 16.dp, 16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        BranchConversationItem(
-                            conversationItem = branch,
-                            onClick = {
-                                haptics.perform(HapticPattern.CLICK, hapticsEnabled)
-                                onBranchClick(branch.conversation.id)
-                            },
-                            onLongClick = { onBranchLongClick(branch) },
-                            isFirst = branchIsFirst,
-                            isLast = branchIsLast,
-                            isOnly = branchIsOnly,
-                            showConnector = true,
+                    // Keyed so a row that moves up never inherits the swipe of the one it replaced.
+                    key(branch.conversation.id) {
+                        SwipeToDeleteBox(
+                            onDelete = { onDelete(branch.conversation) },
+                            hapticsEnabled = hapticsEnabled,
+                            onArchive = { onArchiveToggle(branch.conversation) },
+                            isArchived = branch.conversation.isArchived,
+                            onSwipeRight = { onSwipeRight(branch.conversation) },
+                            baseCorners = SwipeCornerSpec(12.dp, 12.dp, 12.dp, 12.dp),
+                            activeCorners = SwipeCornerSpec(16.dp, 16.dp, 16.dp, 16.dp),
                             modifier = Modifier.fillMaxWidth()
-                        )
+                        ) {
+                            BranchConversationItem(
+                                conversationItem = branch,
+                                onClick = {
+                                    haptics.perform(HapticPattern.CLICK, hapticsEnabled)
+                                    onBranchClick(branch.conversation.id)
+                                },
+                                onLongClick = { onBranchLongClick(branch) },
+                                isFirst = branchIsFirst,
+                                isLast = branchIsLast,
+                                isOnly = branchIsOnly,
+                                showConnector = true,
+                                accessibilityActions = Modifier.rowAccessibilityActions(
+                                    isArchived = branch.conversation.isArchived,
+                                    onArchiveToggle = { onArchiveToggle(branch.conversation) },
+                                    onDelete = { onDelete(branch.conversation) },
+                                    onRename = { onSwipeRight(branch.conversation) }
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }

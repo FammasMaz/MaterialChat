@@ -531,7 +531,7 @@ fun SettingsScreen(
     if (showCreateBackupDialog) {
         BackupPasswordDialog(
             title = "Create encrypted backup",
-            description = "Choose a password for this backup. You will need it to restore on any device.",
+            description = "Choose a password for this backup. You will need it to restore on any device. Images are not included.",
             passphrase = backupPassphrase,
             isBusy = isBackupBusy,
             confirmText = "Choose location",
@@ -1377,7 +1377,7 @@ private fun BackupRestoreSection(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Save chats to any folder or Google Drive via the system picker. API keys are not included.",
+                        text = "Save chats to any folder or Google Drive via the system picker. Images and API keys are not included.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2823,7 +2823,7 @@ private fun RestoreBackupConfirmationDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Restore merges providers, custom personas, conversations, messages, and bookmarks. Matching conversation IDs are replaced. API keys are not restored.",
+                    text = "Restore merges providers, custom personas, conversations, messages, and bookmarks. Matching conversation IDs are replaced. API keys and images are not restored.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

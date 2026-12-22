@@ -48,12 +48,6 @@ interface ConversationDao {
     @Query("DELETE FROM conversations WHERE id = :conversationId")
     suspend fun deleteById(conversationId: String)
 
-    /**
-     * Delete all ephemeral conversations.
-     */
-    @Query("DELETE FROM conversations WHERE is_ephemeral = 1")
-    suspend fun deleteEphemeralConversations()
-
     @Query("SELECT id FROM conversations WHERE is_ephemeral = 1")
     suspend fun getEphemeralConversationIds(): List<String>
 
@@ -107,6 +101,7 @@ interface ConversationDao {
 
     /**
      * Updates the archived state for a conversation tree rooted at [rootConversationId].
+     * Not activity: `updated_at` is untouched, so a restored chat returns to its own place.
      */
     @Query("""
         WITH RECURSIVE conversation_tree(id) AS (
@@ -117,15 +112,13 @@ interface ConversationDao {
         )
         UPDATE conversations
         SET is_archived = :archived,
-            archive_time = :archiveTime,
-            updated_at = :updatedAt
+            archive_time = :archiveTime
         WHERE id IN (SELECT id FROM conversation_tree)
     """)
     suspend fun updateArchivedStateForTree(
         rootConversationId: String,
         archived: Boolean,
-        archiveTime: Long?,
-        updatedAt: Long
+        archiveTime: Long?
     )
 
     /** Pins or unpins a conversation without counting as activity (`updated_at` is untouched). */
@@ -151,16 +144,24 @@ interface ConversationDao {
     fun getConversationsByProvider(providerId: String): Flow<List<ConversationEntity>>
 
     /**
-     * Update the title of a conversation.
+     * Update the title of a conversation. Not activity: `updated_at` is untouched.
      */
-    @Query("UPDATE conversations SET title = :title, updated_at = :updatedAt WHERE id = :conversationId")
-    suspend fun updateTitle(conversationId: String, title: String, updatedAt: Long)
+    @Query("UPDATE conversations SET title = :title WHERE id = :conversationId")
+    suspend fun updateTitle(conversationId: String, title: String)
 
     /**
-     * Update the title and icon of a conversation.
+     * Update the title and icon of a conversation. Not activity: `updated_at` is untouched.
      */
-    @Query("UPDATE conversations SET title = :title, icon = :icon, updated_at = :updatedAt WHERE id = :conversationId")
-    suspend fun updateTitleAndIcon(conversationId: String, title: String, icon: String?, updatedAt: Long)
+    @Query("UPDATE conversations SET title = :title, icon = :icon WHERE id = :conversationId")
+    suspend fun updateTitleAndIcon(conversationId: String, title: String, icon: String?)
+
+    /**
+     * Update the title and icon only while the title is still one of [defaultTitles].
+     *
+     * @return The number of rows changed: 0 when the chat was named in the meantime
+     */
+    @Query("UPDATE conversations SET title = :title, icon = :icon WHERE id = :conversationId AND title IN (:defaultTitles)")
+    suspend fun updateTitleIfDefault(conversationId: String, title: String, icon: String?, defaultTitles: List<String>): Int
 
     /**
      * Record which model generated the current title.
@@ -227,6 +228,15 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations WHERE is_ephemeral = 0 AND instr(lower(title), lower(:query)) > 0 ORDER BY updated_at DESC LIMIT :limit")
     suspend fun searchConversationsByTitle(query: String, limit: Int): List<ConversationEntity>
 
+    /**
+     * [searchConversationsByTitle] for letters SQLite's lower() leaves alone (É, Я), compared in Kotlin.
+     */
+    suspend fun searchConversationsByTitleUnicode(query: String, limit: Int): List<ConversationEntity> =
+        getAllConversationsForBackup()
+            .filter { it.title.contains(query, ignoreCase = true) }
+            .sortedByDescending { it.updatedAt }
+            .take(limit)
+
     // ========== Branch Operations ==========
 
     /**
@@ -292,7 +302,7 @@ interface ConversationDao {
 
     /**
      * Main-list conversations for chat-history context, by when the user last wrote in them
-     * (renames, model switches and archive toggles bump `updated_at` but are not activity).
+     * (model switches bump `updated_at` but are not activity).
      * Not temporary, not archived (which also keeps auto-archived "u up?" chats out), root
      * threads only, excluding [excludeId], last user message after [after]. Newest first.
      */

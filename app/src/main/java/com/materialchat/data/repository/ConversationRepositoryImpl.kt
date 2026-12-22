@@ -131,8 +131,11 @@ class ConversationRepositoryImpl @Inject constructor(
                 collectBranchIds(id, ids)
             }
         }
-        val entities = if (ids.isEmpty()) emptyList() else messageDao.getMessagesForConversations(ids)
-        conversationDao.deleteEphemeralConversations()
+        if (ids.isEmpty()) return
+        val entities = messageDao.getMessagesForConversations(ids)
+        // Only the chats found above: this runs behind the first screen, where a new temporary
+        // chat may already have been opened.
+        ids.forEach { conversationDao.deleteById(it) }
         deleteAttachmentFiles(entities)
     }
 
@@ -144,12 +147,10 @@ class ConversationRepositoryImpl @Inject constructor(
 
     override suspend fun archiveConversation(conversationId: String) {
         val rootConversationId = resolveThreadRootId(conversationId) ?: return
-        val now = System.currentTimeMillis()
         conversationDao.updateArchivedStateForTree(
             rootConversationId = rootConversationId,
             archived = true,
-            archiveTime = now,
-            updatedAt = now
+            archiveTime = System.currentTimeMillis()
         )
     }
 
@@ -158,8 +159,7 @@ class ConversationRepositoryImpl @Inject constructor(
         conversationDao.updateArchivedStateForTree(
             rootConversationId = rootConversationId,
             archived = false,
-            archiveTime = null,
-            updatedAt = System.currentTimeMillis()
+            archiveTime = null
         )
     }
 
@@ -168,11 +168,7 @@ class ConversationRepositoryImpl @Inject constructor(
     }
 
     override suspend fun updateConversationTitle(conversationId: String, title: String) {
-        conversationDao.updateTitle(
-            conversationId = conversationId,
-            title = title,
-            updatedAt = System.currentTimeMillis()
-        )
+        conversationDao.updateTitle(conversationId = conversationId, title = title)
     }
 
     override suspend fun updateConversationTitleAndIcon(
@@ -183,10 +179,20 @@ class ConversationRepositoryImpl @Inject constructor(
         conversationDao.updateTitleAndIcon(
             conversationId = conversationId,
             title = title,
-            icon = icon,
-            updatedAt = System.currentTimeMillis()
+            icon = icon
         )
     }
+
+    override suspend fun nameUntitledConversation(
+        conversationId: String,
+        title: String,
+        icon: String?
+    ): Boolean = title.isNotBlank() && conversationDao.updateTitleIfDefault(
+        conversationId = conversationId,
+        title = title,
+        icon = icon,
+        defaultTitles = listOf(Conversation.generateDefaultTitle(), Conversation.generateDefaultBranchTitle())
+    ) > 0
 
     override suspend fun updateConversationTitleGenerationMetadata(
         conversationId: String,
@@ -398,13 +404,19 @@ class ConversationRepositoryImpl @Inject constructor(
 
     // ========== Search Operations ==========
 
-    override suspend fun searchConversations(query: SearchQuery): List<SearchResult> {
+    override suspend fun searchConversations(query: SearchQuery): List<SearchResult> = withContext(Dispatchers.IO) {
+        // SQLite only folds the case of ASCII letters; "école" must still find "École".
+        val asciiOnly = query.text.all { it.code < 128 }
         val results = mutableListOf<SearchResult>()
         val processedConversationIds = mutableSetOf<String>()
 
         // Step 1: Search by title first (title-first approach)
         if (query.searchInTitles) {
-            val titleMatches = conversationDao.searchConversationsByTitle(query.text, query.limit)
+            val titleMatches = if (asciiOnly) {
+                conversationDao.searchConversationsByTitle(query.text, query.limit)
+            } else {
+                conversationDao.searchConversationsByTitleUnicode(query.text, query.limit)
+            }
 
             for (entity in titleMatches) {
                 val conversation = entity.toDomain()
@@ -432,28 +444,22 @@ class ConversationRepositoryImpl @Inject constructor(
 
         // Step 2: Search in message content for conversations not already matched by title
         if (query.searchInContent && results.size < query.limit) {
-            val remainingLimit = query.limit - results.size
-            val contentMatches = messageDao.searchMessageContent(query.text, limit = remainingLimit * 3)
-                .toMessageDomainList()
+            // The full limit leaves enough even when every title match shows up here again.
+            val contentMatches = if (asciiOnly) {
+                messageDao.searchConversationIdsByContent(query.text, query.limit)
+            } else {
+                messageDao.searchConversationIdsByContentUnicode(query.text, query.limit)
+            }
 
-            // Group messages by conversation
-            val messagesByConversation = contentMatches
-                .filter { it.conversationId !in processedConversationIds }
-                .groupBy { it.conversationId }
-
-            for ((conversationId, messages) in messagesByConversation) {
+            for (conversationId in contentMatches) {
                 if (results.size >= query.limit) break
+                if (conversationId in processedConversationIds) continue
 
                 val conversationEntity = conversationDao.getConversationById(conversationId) ?: continue
                 val conversation = conversationEntity.toDomain()
                 if (conversation.isEphemeral) continue
 
-                val matchingMessages = messages.take(3).map { message ->
-                    MessageMatch(
-                        message = message,
-                        contextSnippet = extractContextSnippet(message.content, query.text)
-                    )
-                }
+                val matchingMessages = getMatchingMessagesForConversation(conversationId, query.text)
 
                 results.add(
                     SearchResult(
@@ -466,7 +472,7 @@ class ConversationRepositoryImpl @Inject constructor(
             }
         }
 
-        return results.take(query.limit)
+        results.take(query.limit)
     }
 
     /**

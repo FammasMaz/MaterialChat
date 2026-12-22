@@ -1,0 +1,255 @@
+package com.materialchat.ui.screens.conversations
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.materialchat.domain.model.Conversation
+import com.materialchat.domain.model.MatchType
+import com.materialchat.ui.navigation.MaterialChatNavBar
+import com.materialchat.ui.navigation.TopLevelTab
+import com.materialchat.ui.navigation.navigateFrom
+import com.materialchat.ui.navigation.popFrom
+import com.materialchat.ui.screens.search.MessageSnippet
+import com.materialchat.ui.screens.search.SearchResultUiItem
+import com.materialchat.ui.screens.search.SearchUiState
+import com.materialchat.ui.theme.MaterialChatTheme
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Home list gestures always act on what is on screen now, and quick taps never leave it blank. */
+@RunWith(AndroidJUnit4::class)
+class HomeListRegressionTest {
+    @get:Rule val compose = createComposeRule()
+
+    private fun item(id: String, title: String, parentId: String? = null) = ConversationUiItem(
+        conversation = Conversation(id = id, title = title, providerId = "p", modelName = "gpt-5", parentId = parentId),
+        providerName = "OpenAI",
+        relativeTime = "2h",
+        messagePreview = null
+    )
+
+    private fun group(parent: ConversationUiItem, branches: List<ConversationUiItem> = emptyList()) =
+        ConversationGroupUiItem(parent = parent, branches = branches, isExpanded = branches.isNotEmpty())
+
+    private var groups by mutableStateOf<List<ConversationGroupUiItem>>(emptyList())
+    private val listState = LazyListState()
+    private val deleted = mutableListOf<String>()
+    private val renamed = mutableListOf<String>()
+
+    /** Hosted emulators are only 320 dp wide; everything here is checked at phone width. */
+    private fun show(fontScale: Float = 1f, direction: LayoutDirection = LayoutDirection.Ltr, content: @Composable () -> Unit) =
+        compose.setContent {
+            MaterialChatTheme(dynamicColor = false) {
+                val pixels = LocalContext.current.resources.displayMetrics.widthPixels
+                CompositionLocalProvider(
+                    LocalDensity provides Density(pixels / 412f, fontScale),
+                    LocalLayoutDirection provides direction,
+                    content = content
+                )
+            }
+        }
+
+    private fun showList(direction: LayoutDirection = LayoutDirection.Ltr) = show(direction = direction) {
+        GroupedConversationList(
+            groups = groups,
+            listState = listState,
+            onConversationClick = {},
+            onConversationDelete = { chat ->
+                deleted += chat.id
+                groups = groups.map { g -> g.copy(branches = g.branches.filterNot { it.conversation.id == chat.id }) }
+            },
+            onConversationArchiveToggle = {},
+            onConversationSwipeRight = { renamed += it.title },
+            onToggleGroupExpanded = {},
+            hapticsEnabled = false
+        )
+    }
+
+    private fun row(title: String) = compose.onNode(hasText(title, substring = true) and hasClickAction())
+
+    @Test
+    fun swipingBranchesAwayDeletesTheOneUnderTheFinger() {
+        groups = listOf(
+            group(
+                item("parent", "Trip to Lisbon"),
+                listOf(item("b1", "Hotels", "parent"), item("b2", "Museums", "parent"), item("b3", "Food", "parent"))
+            )
+        )
+        showList()
+
+        row("Hotels").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        row("Museums").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+
+        compose.runOnIdle { assertEquals(listOf("b1", "b2"), deleted) }
+        row("Food").assertIsDisplayed()
+    }
+
+    @Test
+    fun swipingRightAfterARenameOffersTheNewTitle() {
+        groups = listOf(group(item("a", "Old title")))
+        showList()
+        row("Old title").performTouchInput { swipeRight() }
+        compose.runOnIdle { groups = listOf(group(item("a", "New title"))) }
+        row("New title").performTouchInput { swipeRight() }
+
+        compose.runOnIdle { assertEquals(listOf("Old title", "New title"), renamed) }
+    }
+
+    @Test
+    fun aChatThatMovesToTheTopStaysInView() {
+        val chats = (1..30).map { group(item("$it", "Chat number $it")) }
+        groups = chats
+        showList()
+        compose.waitForIdle()
+        compose.runOnIdle { groups = listOf(chats.last()) + chats.dropLast(1) }
+
+        compose.onNodeWithText("Chat number 30", useUnmergedTree = true).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, listState.firstVisibleItemIndex) }
+    }
+
+    @Test
+    fun screenReadersGetTheSwipeActions() {
+        groups = listOf(group(item("a", "Trip to Lisbon")))
+        showList()
+        fun actions() = row("Trip to Lisbon").fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+        assertEquals(listOf("Archive", "Delete", "Edit title"), actions().map { it.label })
+        val delete = actions().first { it.label == "Delete" }
+        compose.runOnIdle { delete.action() }
+        compose.runOnIdle { assertEquals(listOf("a"), deleted) }
+    }
+
+    @Test
+    fun quickDoubleTapsOpenAndCloseAChatOnce() {
+        lateinit var nav: NavHostController
+        compose.setContent {
+            nav = rememberNavController()
+            NavHost(nav, startDestination = "home") {
+                composable("home") { Text("home") }
+                composable("chat") { Text("chat") }
+            }
+        }
+        compose.runOnIdle {
+            val home = nav.currentBackStackEntry!!
+            repeat(2) { nav.navigateFrom(home, "chat") }
+            val chat = nav.currentBackStackEntry!!
+            assertEquals("chat", chat.destination.route)
+            repeat(2) { nav.popFrom(chat) }
+            assertEquals("home", nav.currentDestination?.route)
+        }
+    }
+
+    @Test
+    fun rightToLeftSwipesFollowTheFinger() {
+        groups = listOf(group(item("a", "Trip to Lisbon")))
+        showList(LayoutDirection.Rtl)
+        row("Trip to Lisbon").performTouchInput { swipeLeft() }
+        compose.runOnIdle { assertEquals("the leading swipe edits", listOf("Trip to Lisbon"), renamed) }
+        row("Trip to Lisbon").performTouchInput { swipeRight() }
+        compose.runOnIdle { assertEquals(listOf("a"), deleted) }
+    }
+
+    @Test
+    fun navigationLabelFitsAtLargeFontsAndTheTabReportsItself() {
+        show(fontScale = 1.5f) {
+            MaterialChatNavBar(currentRoute = TopLevelTab.SETTINGS.route, onTabSelected = {}, onNewChat = {})
+        }
+        compose.waitForIdle()
+        save("nav-bar-large-font")
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Settings", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        // Not hasVisualOverflow: it is always true under a scrolling parent, which gives infinite width.
+        val label = layouts.single()
+        val needed = label.multiParagraph.intrinsics.maxIntrinsicWidth
+        assertTrue("the label is cut off: ${label.size.width} of $needed px", label.size.width >= needed - 1f)
+        val tab = compose.onNode(hasText("Settings") and hasClickAction())
+        tab.assertIsSelected()
+        val image = tab.captureToImage().asAndroidBitmap()
+        val dp = image.height / 48f
+        // Inside the highlight above the icon, and in the gap between highlight and label.
+        assertNotEquals(
+            "the selected tab has no visible highlight",
+            image.getPixel((24 * dp).toInt(), (7 * dp).toInt()),
+            image.getPixel((49 * dp).toInt(), (24 * dp).toInt())
+        )
+    }
+
+    @Test
+    fun searchStatesRender() {
+        fun hit(id: String, title: String, icon: String?, type: MatchType, vararg snippets: String) = SearchResultUiItem(
+            id = id, conversationId = id, title = title, icon = icon, matchType = type,
+            matchingMessages = snippets.mapIndexed { i, text -> MessageSnippet("$id$i", if (i == 0) "user" else "assistant", text, "lisbon") },
+            timestamp = "2h", modelName = "gpt-5"
+        )
+        var state by mutableStateOf<SearchUiState>(
+            SearchUiState.Results(
+                query = "lisbon",
+                results = listOf(
+                    hit("1", "Trip to Lisbon", "\uD83C\uDDF5\uD83C\uDDF9", MatchType.BOTH, "Plan three days in Lisbon", "Lisbon is best on foot"),
+                    hit("2", "Lisbon hotels", null, MatchType.TITLE),
+                    hit("3", "Cheap flights", null, MatchType.CONTENT, "Is Lisbon cheaper than Porto?")
+                ),
+                totalResults = 3
+            )
+        )
+        show { SearchContent(searchState = state, paddingValues = PaddingValues(), onResultClick = {}, onRetry = {}) }
+        compose.waitForIdle()
+        save("search-results")
+        fun row(title: String) = compose.onNode(hasText(title) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        val gap = row("Lisbon hotels").top - row("Trip to Lisbon").bottom
+        assertTrue("rows form one stack, gap was $gap px", gap < 12f)
+
+        compose.runOnIdle { state = SearchUiState.Empty("lisbon") }
+        compose.onNodeWithText("No results found").assertIsDisplayed()
+        save("search-empty")
+    }
+
+    private fun save(name: String) {
+        val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+        val directory = if (output != null) File(output, "home-look")
+        else File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "home-look")
+        check(directory.isDirectory || directory.mkdirs())
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        File(directory, "$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+}

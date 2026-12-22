@@ -13,8 +13,10 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -29,7 +31,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -54,6 +55,7 @@ class ConversationsViewModelTest {
     private val createConversation = mockk<CreateConversationUseCase>(relaxed = true)
     private val manageProviders = mockk<ManageProvidersUseCase>(relaxed = true)
     private val preferences = mockk<AppPreferences>(relaxed = true)
+    private val applicationScope = CoroutineScope(SupervisorJob())
 
     @Before
     fun setUp() {
@@ -92,36 +94,98 @@ class ConversationsViewModelTest {
     }
 
     @Test
-    fun `undo prevents the delayed delete from removing the conversation`() = runTest {
+    fun `undo works for as long as the snackbar is on screen`() = runTest {
         val viewModel = createViewModel()
         val conversation = conversation("survivor")
         conversations.value = listOf(conversation)
         runCurrent()
 
-        viewModel.deleteConversation(conversation)
-        runCurrent()
-        viewModel.undoDelete(conversation.id)
-        advanceUntilIdle()
+        viewModel.events.test {
+            viewModel.deleteConversation(conversation)
+            runCurrent()
+            val shown = awaitItem() as ConversationsEvent.ShowSnackbar
+            // Accessibility settings can keep a snackbar up for minutes.
+            advanceTimeBy(120_000)
+            coVerify(exactly = 0) { getConversations.deleteConversation(any()) }
+            shown.onAction?.invoke()
+            shown.onDismissed?.invoke()
+            advanceUntilIdle()
+            assertEquals("Deletion cancelled", (awaitItem() as ConversationsEvent.ShowSnackbar).message)
+        }
 
         coVerify(exactly = 0) { getConversations.deleteConversation(conversation.id) }
         assertEquals(listOf(conversation.id), visible(viewModel))
     }
 
     @Test
-    fun `deletion without undo commits after the delay`() = runTest {
+    fun `deletion commits when the snackbar goes and undo then claims nothing`() = runTest {
         val viewModel = createViewModel()
         val conversation = conversation("gone")
-        conversations.value = listOf(conversation)
+        conversations.value = listOf(conversation, conversation("other"))
+        coEvery { getConversations.deleteConversation("gone") } answers {
+            conversations.value = conversations.value.filterNot { it.id == "gone" }
+        }
         runCurrent()
 
-        viewModel.deleteConversation(conversation)
-        advanceTimeBy(UNDO_DELAY_MS + 1)
-        advanceUntilIdle()
+        viewModel.events.test {
+            viewModel.deleteConversation(conversation)
+            runCurrent()
+            val shown = awaitItem() as ConversationsEvent.ShowSnackbar
+            shown.onDismissed?.invoke()
+            advanceUntilIdle()
+            shown.onAction?.invoke()
+            advanceUntilIdle()
+            expectNoEvents()
+        }
 
-        coVerify(exactly = 1) { getConversations.deleteConversation(conversation.id) }
-        // The repository mock does not drop the row, so only the pending-hide
-        // tracking is asserted here; visibility is covered by the undo tests.
-        assertTrue(viewModel.uiState.value is ConversationsUiState.Success)
+        coVerify(exactly = 1) { getConversations.deleteConversation("gone") }
+        assertEquals(listOf("other"), visible(viewModel))
+    }
+
+    @Test
+    fun `a failed delete brings the chat back and says so`() = runTest {
+        val viewModel = createViewModel()
+        val conversation = conversation("stuck")
+        conversations.value = listOf(conversation)
+        coEvery { getConversations.deleteConversation("stuck") } throws IllegalStateException("disk full")
+        runCurrent()
+
+        viewModel.events.test {
+            viewModel.deleteConversation(conversation)
+            runCurrent()
+            (awaitItem() as ConversationsEvent.ShowSnackbar).onDismissed?.invoke()
+            advanceUntilIdle()
+            assertEquals(null, (awaitItem() as ConversationsEvent.ShowSnackbar).actionLabel)
+        }
+        assertEquals(listOf("stuck"), visible(viewModel))
+    }
+
+    @Test
+    fun `deleting a chat hides and counts the branches that go with it`() = runTest {
+        val viewModel = createViewModel()
+        val parent = conversation("parent")
+        conversations.value = listOf(
+            parent,
+            conversation("branch").copy(parentId = "parent"),
+            conversation("second-branch").copy(parentId = "parent"),
+            conversation("other")
+        )
+        runCurrent()
+
+        viewModel.events.test {
+            viewModel.deleteConversation(parent)
+            runCurrent()
+            val shown = awaitItem() as ConversationsEvent.ShowSnackbar
+            assertEquals("Chat and 2 branches deleted", shown.message)
+            val state = viewModel.uiState.value as ConversationsUiState.Success
+            assertEquals("branches must not turn into chats", listOf("other"), state.conversationGroups.map { it.parent.conversation.id })
+
+            shown.onAction?.invoke()
+            runCurrent()
+            cancelAndIgnoreRemainingEvents()
+        }
+        val state = viewModel.uiState.value as ConversationsUiState.Success
+        assertEquals(setOf("parent", "other"), state.conversationGroups.map { it.parent.conversation.id }.toSet())
     }
 
     @Test
@@ -153,7 +217,8 @@ class ConversationsViewModelTest {
             manageProvidersUseCase = manageProviders,
             conversationRepository = repository,
             appPreferences = preferences,
-            generateConversationTitleUseCase = mockk(relaxed = true)
+            generateConversationTitleUseCase = mockk(relaxed = true),
+            applicationScope = applicationScope
         )
         runCurrent()
         assertEquals(listOf("startup"), visible(viewModel))
@@ -201,7 +266,8 @@ class ConversationsViewModelTest {
             manageProvidersUseCase = manageProviders,
             conversationRepository = repository,
             appPreferences = preferences,
-            generateConversationTitleUseCase = mockk<GenerateConversationTitleUseCase>(relaxed = true)
+            generateConversationTitleUseCase = mockk<GenerateConversationTitleUseCase>(relaxed = true),
+            applicationScope = applicationScope
         )
     }
 
@@ -220,8 +286,4 @@ class ConversationsViewModelTest {
         createdAt = 1L,
         updatedAt = 1L
     )
-
-    private companion object {
-        const val UNDO_DELAY_MS = 5_000L
-    }
 }

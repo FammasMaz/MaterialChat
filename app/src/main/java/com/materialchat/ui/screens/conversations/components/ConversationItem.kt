@@ -134,6 +134,7 @@ fun ConversationItem(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 onClick = onClick,
+                onLongClickLabel = "Chat info",
                 onLongClick = onLongClick
             )
     ) {

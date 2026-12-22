@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import com.materialchat.ui.theme.CopyRules
 import androidx.lifecycle.viewModelScope
 import com.materialchat.data.local.preferences.AppPreferences
+import com.materialchat.di.ApplicationScope
 import com.materialchat.domain.model.Conversation
 import com.materialchat.domain.model.Provider
 import com.materialchat.domain.repository.ConversationRepository
@@ -13,8 +14,9 @@ import com.materialchat.domain.usecase.GenerateConversationTitleUseCase
 import com.materialchat.domain.usecase.GetConversationsUseCase
 import com.materialchat.domain.usecase.ManageProvidersUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,6 +28,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
 import javax.inject.Inject
 
 /**
@@ -41,7 +46,8 @@ class ConversationsViewModel @Inject constructor(
     private val manageProvidersUseCase: ManageProvidersUseCase,
     private val conversationRepository: ConversationRepository,
     private val appPreferences: AppPreferences,
-    private val generateConversationTitleUseCase: GenerateConversationTitleUseCase
+    private val generateConversationTitleUseCase: GenerateConversationTitleUseCase,
+    @ApplicationScope private val applicationScope: CoroutineScope
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<ConversationsUiState>(ConversationsUiState.Loading)
@@ -54,14 +60,18 @@ class ConversationsViewModel @Inject constructor(
     private val _expandedGroupIds = MutableStateFlow<Set<String>>(emptySet())
     private val _selectedFilter = MutableStateFlow(ConversationListFilter.ACTIVE)
 
-    // Track multiple pending deletions: conversation ID -> delete job
-    private val pendingDeletions = mutableMapOf<String, Job>()
+    // Deletions the user can still undo: chat ID -> every row it hides (the chat and its branches).
+    // An entry leaves exactly once, by undo or by commit, so the two can never both happen.
+    private val undoableDeletions = mutableMapOf<String, Set<String>>()
+    // Every stored chat, for finding the branches a deletion takes with it.
+    private var knownConversations: List<Conversation> = emptyList()
     // Active conversations observer; cancelled and relaunched on retry() to avoid stacking collectors.
     private var observeJob: Job? = null
 
     // Set of conversation IDs pending deletion (for UI filtering). Kept as an
     // observable so undo restores the row immediately.
     private val pendingDeleteIds = MutableStateFlow<Set<String>>(emptySet())
+    private val dateLabelContext = MutableStateFlow(DateLabelContext())
     // Most recent deletion for undo functionality
     private var lastDeletedConversation: Conversation? = null
 
@@ -94,9 +104,10 @@ class ConversationsViewModel @Inject constructor(
                     _expandedGroupIds,
                     _selectedFilter,
                     conversationRepository.observeStreamingConversationIds(),
-                    pendingDeleteIds
-                ) { expandedIds, selectedFilter, streamingIds, hiddenIds ->
-                    ConversationListPrefs(expandedIds, selectedFilter, streamingIds, hiddenIds)
+                    pendingDeleteIds,
+                    dateLabelContext
+                ) { expandedIds, selectedFilter, streamingIds, hiddenIds, dateContext ->
+                    ConversationListPrefs(expandedIds, selectedFilter, streamingIds, hiddenIds, dateContext)
                 }
             ) { conversationSets, providers, hapticsEnabled, listPrefs ->
                 val activeProvider = providers.find { it.isActive }
@@ -109,7 +120,8 @@ class ConversationsViewModel @Inject constructor(
                     expandedIds = listPrefs.expandedIds,
                     selectedFilter = listPrefs.selectedFilter,
                     streamingConversationIds = listPrefs.streamingIds,
-                    pendingDeleteIds = listPrefs.hiddenIds
+                    pendingDeleteIds = listPrefs.hiddenIds,
+                    dateLabelContext = listPrefs.dateLabelContext
                 )
             }
                 .distinctUntilChanged()
@@ -119,6 +131,8 @@ class ConversationsViewModel @Inject constructor(
                     )
                 }
                 .collect { data ->
+                    knownConversations = data.conversations + data.archivedConversations
+                    dropFinishedDeletions()
                     val pendingDeletes = data.pendingDeleteIds
                     val filteredActiveConversations =
                         data.conversations.filterNot { it.id in pendingDeletes }
@@ -176,14 +190,24 @@ class ConversationsViewModel @Inject constructor(
         val expandedIds: Set<String>,
         val selectedFilter: ConversationListFilter,
         val streamingConversationIds: Set<String>,
-        val pendingDeleteIds: Set<String>
+        val pendingDeleteIds: Set<String>,
+        // Only here so a new day, time zone or language rebuilds the date labels.
+        val dateLabelContext: DateLabelContext
     )
 
     private data class ConversationListPrefs(
         val expandedIds: Set<String>,
         val selectedFilter: ConversationListFilter,
         val streamingIds: Set<String>,
-        val hiddenIds: Set<String>
+        val hiddenIds: Set<String>,
+        val dateLabelContext: DateLabelContext
+    )
+
+    /** What a date label depends on besides its own timestamp. */
+    private data class DateLabelContext(
+        val day: LocalDate = LocalDate.now(),
+        val zone: ZoneId = ZoneId.systemDefault(),
+        val locale: Locale = Locale.getDefault()
     )
 
     private data class ConversationDisplayData(
@@ -203,6 +227,11 @@ class ConversationsViewModel @Inject constructor(
         } else {
             currentExpanded + parentId
         }
+    }
+
+    /** Rebuilds the date labels if the day, time zone or language changed since they were made. */
+    fun refreshDateLabels() {
+        dateLabelContext.value = DateLabelContext()
     }
 
     fun selectFilter(filter: ConversationListFilter) {
@@ -268,19 +297,16 @@ class ConversationsViewModel @Inject constructor(
     }
 
     /**
-     * Initiates deletion of a conversation with undo capability.
-     *
-     * Supports multiple concurrent deletions - each gets its own timer.
-     * Only the most recent deletion can be undone via the snackbar.
+     * Hides a conversation and offers Undo. Nothing is erased while the snackbar is on screen:
+     * the screen reports when it goes away without Undo, and only then the delete runs.
+     * The database deletes branches with their parent, so they are hidden and counted too.
      */
     fun deleteConversation(conversation: Conversation) {
         val conversationId = conversation.id
+        val hiddenRows = withBranches(conversationId, knownConversations)
 
-        // Cancel any existing deletion job for this specific conversation (in case of re-delete)
-        pendingDeletions[conversationId]?.cancel()
-
-        // Track this conversation as pending deletion
-        pendingDeleteIds.update { it + conversationId }
+        undoableDeletions[conversationId] = hiddenRows
+        pendingDeleteIds.update { it + hiddenRows }
         lastDeletedConversation = conversation
 
         // Update state to remove the conversation visually
@@ -318,19 +344,35 @@ class ConversationsViewModel @Inject constructor(
         viewModelScope.launch {
             _events.emit(
                 ConversationsEvent.ShowSnackbar(
-                    message = "Conversation deleted",
+                    message = when (val branches = hiddenRows.size - 1) {
+                        0 -> "Conversation deleted"
+                        1 -> "Chat and 1 branch deleted"
+                        else -> "Chat and $branches branches deleted"
+                    },
                     actionLabel = "Undo",
-                    onAction = { undoDelete(conversationId) }
+                    onAction = { undoDelete(conversationId) },
+                    onDismissed = { commitDelete(conversationId) }
                 )
             )
         }
+    }
 
-        // Schedule actual deletion with its own job
-        val deleteJob = viewModelScope.launch {
-            delay(UNDO_DELAY_MS)
-            performDelete(conversationId)
-        }
-        pendingDeletions[conversationId] = deleteJob
+    /** Erases a deleted chat for good; does nothing once it was undone or already committed. */
+    private fun commitDelete(conversationId: String) {
+        val hiddenRows = undoableDeletions.remove(conversationId) ?: return
+        // Not viewModelScope: leaving the app must not cancel a delete the user asked for.
+        applicationScope.launch(Dispatchers.Main.immediate) { performDelete(conversationId, hiddenRows) }
+    }
+
+    /** Stops hiding deleted rows once the database no longer has them, so a restored backup shows again. */
+    private fun dropFinishedDeletions() {
+        val needed = knownConversations.mapTo(mutableSetOf()) { it.id }
+        undoableDeletions.values.forEach(needed::addAll)
+        pendingDeleteIds.update { hidden -> hidden.filterTo(mutableSetOf()) { it in needed } }
+    }
+
+    override fun onCleared() {
+        undoableDeletions.keys.toList().forEach(::commitDelete)
     }
 
     /**
@@ -339,10 +381,9 @@ class ConversationsViewModel @Inject constructor(
      * @param conversationId The ID of the conversation to restore
      */
     fun undoDelete(conversationId: String) {
-        // Cancel the deletion job for this conversation
-        pendingDeletions[conversationId]?.cancel()
-        pendingDeletions.remove(conversationId)
-        pendingDeleteIds.update { it - conversationId }
+        // Too late once the delete was committed: never claim it was cancelled.
+        val hiddenRows = undoableDeletions.remove(conversationId) ?: return
+        pendingDeleteIds.update { it - hiddenRows }
 
         // Clear last deleted if it matches
         if (lastDeletedConversation?.id == conversationId) {
@@ -440,20 +481,21 @@ class ConversationsViewModel @Inject constructor(
      * Performs the actual deletion of a conversation.
      *
      * @param conversationId The ID of the conversation to delete
+     * @param hiddenRows The rows hidden while the deletion was pending
      */
-    private suspend fun performDelete(conversationId: String) {
+    private suspend fun performDelete(conversationId: String, hiddenRows: Set<String>) {
         try {
             getConversationsUseCase.deleteConversation(conversationId)
+            // The rows stay hidden until the list itself drops them (see dropFinishedDeletions):
+            // showing them again here would flash the deleted chat back for a frame.
         } catch (e: Exception) {
+            pendingDeleteIds.update { it - hiddenRows }
             _events.emit(
                 ConversationsEvent.ShowSnackbar(
                     message = CopyRules.failureLine("delete the conversation")
                 )
             )
         } finally {
-            // Clean up tracking regardless of success/failure
-            pendingDeletions.remove(conversationId)
-            pendingDeleteIds.update { it - conversationId }
             if (lastDeletedConversation?.id == conversationId) {
                 lastDeletedConversation = null
             }
@@ -588,7 +630,8 @@ class ConversationsViewModel @Inject constructor(
                     conversationId = conversation.id,
                     userMessage = firstUserMsg.content,
                     assistantResponse = firstAssistantMsg?.content?.takeIf { it.isNotBlank() }
-                        ?: firstUserMsg.content
+                        ?: firstUserMsg.content,
+                    replaceExisting = true
                 )
 
                 result.fold(
@@ -612,8 +655,14 @@ class ConversationsViewModel @Inject constructor(
             }
         }
     }
+}
 
-    companion object {
-        private const val UNDO_DELAY_MS = 5000L
+/** [conversationId] and every chat branched from it, at any depth. */
+private fun withBranches(conversationId: String, conversations: List<Conversation>): Set<String> {
+    var found = setOf(conversationId)
+    while (true) {
+        val next = found + conversations.filter { it.parentId in found }.map { it.id }
+        if (next.size == found.size) return found
+        found = next
     }
 }
