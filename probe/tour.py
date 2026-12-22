@@ -187,7 +187,7 @@ def chat(tag):
     sh("input swipe 540 900 540 1700 250"); step(f"{tag}-reply-middle")
     sh("input swipe 540 700 540 1800 200"); step(f"{tag}-reply-top")
     go("Thought", f"{tag}-thinking-open", 4)
-    for label, name in (("Current model", "model-picker"), ("Context window", "context"), ("Reasoning", "reasoning"), ("Attach", "attach")):
+    for label, name in (("Provider", "provider-picker"), ("Test Model", "model-picker"), ("Context window", "context"), ("Reasoning", "reasoning"), ("Image actions", "plus")):
         if go(label, f"{tag}-{name}", 5): back()
     if go("More options", f"{tag}-chat-menu", 5):
         if go("Export", f"{tag}-export", 5): back()
