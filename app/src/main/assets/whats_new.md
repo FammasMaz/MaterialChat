@@ -1,3 +1,31 @@
+## 2.48.0 | 2026-12-22
+New
+- After an update, a What's new page tells you what changed. You can open it again from Settings.
+- Equations now work without an internet connection.
+Improved
+- Chats open right at the latest message, without a jump.
+- Typing, scrolling and the keyboard do less work in long chats.
+- Search finds more of your chats, including words with accents.
+- With TalkBack you can archive, delete and rename chats from the list.
+Fixed
+- Undo works for as long as it is on screen, and never says a deleted chat is back when it is not.
+- Turning the phone no longer erases a temporary chat.
+- Deleting a chat now tells you how many branches go with it, and Undo brings them all back.
+- Names you type yourself are never replaced by automatic titles.
+- Thinking, memory and sources open on every tap, and stay open when you scroll away and back.
+- Tables no longer have an empty line above them.
+- The app no longer closes at start for people updating from very old versions.
+- Stopping a reply early, or leaving a chat while Fusion runs, no longer leaves an empty reply that never finishes.
+- The gear at the top of the home page is no longer cut off flat.
+- The last words before a pause in a reply show right away.
+- Tables no longer flash as raw text while a reply is being written.
+- Equations are no longer cut off when you use large text.
+- With large text, dates stay inside their row on the home page.
+- Small labels on the home page and the model buttons are easier to read.
+- The wavy line above the message box no longer covers the end of a reply.
+- Text that arrives just after a reply finishes is no longer missing.
+- Equations appear all at once instead of with letters missing.
+
 ## 2.47.0 | 2026-12-22
 New
 - Pin your important chats to the top of the home page. Long-press a chat, then tap Pin to top.
