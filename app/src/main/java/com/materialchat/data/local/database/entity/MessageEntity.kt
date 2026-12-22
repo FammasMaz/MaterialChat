@@ -24,7 +24,9 @@ import androidx.room.PrimaryKey
     ],
     indices = [
         Index(value = ["conversation_id"]),
-        Index(value = ["created_at"])
+        Index(value = ["created_at"]),
+        // Without it, "is anything streaming?" reads every message's text.
+        Index(value = ["is_streaming", "conversation_id"])
     ]
 )
 data class MessageEntity(
