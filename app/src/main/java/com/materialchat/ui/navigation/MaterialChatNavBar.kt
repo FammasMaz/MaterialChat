@@ -15,7 +15,6 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -32,7 +31,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -47,7 +45,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
@@ -220,30 +217,21 @@ private fun ToolbarDestinationPill(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val icon = tabIcon(tab)
-    val selectedColors = selectedIndicatorColors(tab)
 
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.92f else 1f,
         animationSpec = ExpressiveMotion.Spatial.scale(),
         label = "toolbarDestinationScale_${tab.name}"
     )
-    val outerContainer by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.28f)
-        } else {
-            Color.Transparent
-        },
+    // M3's selected colours for a vibrant toolbar; primaryContainer is the toolbar itself.
+    val container by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
         animationSpec = ExpressiveMotion.Effects.color(),
         label = "toolbarDestinationContainer_${tab.name}"
     )
-    val indicatorColor by animateColorAsState(
-        targetValue = if (selected) selectedColors.container else Color.Transparent,
-        animationSpec = ExpressiveMotion.Effects.color(),
-        label = "toolbarDestinationIndicator_${tab.name}"
-    )
-    val iconTint by animateColorAsState(
+    val contentColor by animateColorAsState(
         // Unselected glyph sits on the primaryContainer bar: full-opacity on-role, no alpha on an icon.
-        targetValue = if (selected) selectedColors.content else MaterialTheme.colorScheme.onPrimaryContainer,
+        targetValue = with(MaterialTheme.colorScheme) { if (selected) onSurface else onPrimaryContainer },
         animationSpec = ExpressiveMotion.Effects.color(),
         label = "toolbarDestinationTint_${tab.name}"
     )
@@ -272,8 +260,8 @@ private fun ToolbarDestinationPill(
                 scaleY = scale
             },
         shape = ExpressiveShapes.Chip,
-        color = outerContainer,
-        contentColor = iconTint,
+        color = container,
+        contentColor = contentColor,
         interactionSource = interactionSource
     ) {
         Row(
@@ -283,16 +271,12 @@ private fun ToolbarDestinationPill(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(indicatorColor),
+                modifier = Modifier.size(40.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = if (selected && expanded) null else tab.label,
-                    tint = iconTint,
                     modifier = Modifier.size(ExpressiveSizes.IconLarge)
                 )
             }
@@ -308,36 +292,10 @@ private fun ToolbarDestinationPill(
                     text = tab.label,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     maxLines = 1
                 )
             }
         }
-    }
-}
-
-private data class ToolbarIndicatorColors(
-    val container: Color,
-    val content: Color
-)
-
-@Composable
-private fun selectedIndicatorColors(tab: TopLevelTab): ToolbarIndicatorColors {
-    val scheme = MaterialTheme.colorScheme
-    return when (tab) {
-        TopLevelTab.CHAT -> ToolbarIndicatorColors(
-            container = scheme.secondaryContainer,
-            content = scheme.onSecondaryContainer
-        )
-        TopLevelTab.EXPLORE -> ToolbarIndicatorColors(
-            container = scheme.tertiaryContainer,
-            content = scheme.onTertiaryContainer
-        )
-        // M3's selected colours for a vibrant toolbar; primaryContainer is the toolbar itself.
-        TopLevelTab.SETTINGS -> ToolbarIndicatorColors(
-            container = scheme.surfaceContainer,
-            content = scheme.onSurface
-        )
     }
 }
 

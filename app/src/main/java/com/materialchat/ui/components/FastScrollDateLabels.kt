@@ -1,18 +1,21 @@
 package com.materialchat.ui.components
 
 import android.text.format.DateUtils
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.Calendar
 
 /**
- * Relative date label for conversation list fast scroll (by [updatedAt]).
+ * Relative date label for conversation list fast scroll. Counts calendar days, as the rows do:
+ * 11 PM last night is yesterday, not "less than 24 hours ago".
  */
-fun fastScrollDateLabel(updatedAtMillis: Long): String {
-    val now = System.currentTimeMillis()
-    val dayMs = DateUtils.DAY_IN_MILLIS
-    val diffDays = ((now - updatedAtMillis) / dayMs).toInt().coerceAtLeast(0)
+fun fastScrollDateLabel(updatedAtMillis: Long, now: Long = System.currentTimeMillis()): String {
+    fun day(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+    val diffDays = ChronoUnit.DAYS.between(day(updatedAtMillis), day(now))
     return when {
-        diffDays == 0 -> "Today"
-        diffDays == 1 -> "Yesterday"
+        diffDays <= 0 -> "Today"
+        diffDays == 1L -> "Yesterday"
         diffDays < 7 -> DateUtils.getRelativeTimeSpanString(
             updatedAtMillis,
             now,

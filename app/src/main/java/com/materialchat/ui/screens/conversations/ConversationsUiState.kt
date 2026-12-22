@@ -68,13 +68,15 @@ enum class ConversationListFilter {
  * @property providerName The name of the provider used (or "Unknown" if provider was deleted)
  * @property relativeTime Human-readable relative time string (e.g., "2 hours ago")
  * @property messagePreview Preview of the last message, if any
+ * @property titleProviderName Name of the provider that generated the title, if it still exists
  */
 data class ConversationUiItem(
     val conversation: Conversation,
     val providerName: String,
     val relativeTime: String,
     val messagePreview: String? = null,
-    val isStreaming: Boolean = false
+    val isStreaming: Boolean = false,
+    val titleProviderName: String? = null
 )
 
 /**
@@ -101,12 +103,14 @@ sealed interface ConversationsEvent {
      * @property actionLabel Optional action button label
      * @property onAction Optional action to perform when button is clicked
      * @property onDismissed Runs when the snackbar goes away without its action, for whatever reason
+     * @property isConfirmation Only confirms what the list shows anyway: not worth showing late
      */
     data class ShowSnackbar(
         val message: String,
         val actionLabel: String? = null,
         val onAction: (() -> Unit)? = null,
-        val onDismissed: (() -> Unit)? = null
+        val onDismissed: (() -> Unit)? = null,
+        val isConfirmation: Boolean = false
     ) : ConversationsEvent
 
     /**

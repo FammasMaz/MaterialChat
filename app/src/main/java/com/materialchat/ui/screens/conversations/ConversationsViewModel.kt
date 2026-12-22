@@ -127,7 +127,7 @@ class ConversationsViewModel @Inject constructor(
                 .distinctUntilChanged()
                 .catch { e ->
                     _uiState.value = ConversationsUiState.Error(
-                        message = CopyRules.failureLine("load conversations")
+                        message = CopyRules.failureLine("load your chats")
                     )
                 }
                 .collect { data ->
@@ -251,7 +251,7 @@ class ConversationsViewModel @Inject constructor(
             } catch (e: Exception) {
                 _events.emit(
                     ConversationsEvent.ShowSnackbar(
-                        message = CopyRules.failureLine("create the conversation")
+                        message = CopyRules.failureLine("create the chat")
                     )
                 )
             }
@@ -271,7 +271,7 @@ class ConversationsViewModel @Inject constructor(
             } catch (e: Exception) {
                 _events.emit(
                     ConversationsEvent.ShowSnackbar(
-                        message = CopyRules.failureLine("create a temporary conversation")
+                        message = CopyRules.failureLine("create a temporary chat")
                     )
                 )
             }
@@ -344,11 +344,7 @@ class ConversationsViewModel @Inject constructor(
         viewModelScope.launch {
             _events.emit(
                 ConversationsEvent.ShowSnackbar(
-                    message = when (val branches = hiddenRows.size - 1) {
-                        0 -> "Conversation deleted"
-                        1 -> "Chat and 1 branch deleted"
-                        else -> "Chat and $branches branches deleted"
-                    },
+                    message = countedMessage(hiddenRows, "deleted"),
                     actionLabel = "Undo",
                     onAction = { undoDelete(conversationId) },
                     onDismissed = { commitDelete(conversationId) }
@@ -411,12 +407,13 @@ class ConversationsViewModel @Inject constructor(
     }
 
     fun archiveConversation(conversation: Conversation) {
+        val wholeChat = wholeChatOf(conversation)
         viewModelScope.launch {
             try {
                 conversationRepository.archiveConversation(conversation.id)
                 _events.emit(
                     ConversationsEvent.ShowSnackbar(
-                        message = "Chat archived",
+                        message = countedMessage(wholeChat, "archived"),
                         actionLabel = "Undo",
                         onAction = {
                             viewModelScope.launch {
@@ -436,16 +433,17 @@ class ConversationsViewModel @Inject constructor(
     }
 
     fun unarchiveConversation(conversation: Conversation) {
+        val wholeChat = wholeChatOf(conversation)
         viewModelScope.launch {
             try {
                 conversationRepository.unarchiveConversation(conversation.id)
                 _events.emit(
                     ConversationsEvent.ShowSnackbar(
-                        message = "Chat restored",
+                        message = countedMessage(wholeChat, "restored"),
                         actionLabel = "Undo",
                         onAction = {
                             viewModelScope.launch {
-                                conversationRepository.archiveConversation(conversation.id)
+                                conversationRepository.archiveConversation(conversation.id, conversation.archiveTime)
                             }
                         }
                     )
@@ -460,13 +458,17 @@ class ConversationsViewModel @Inject constructor(
         }
     }
 
+    /** What archiving or restoring [conversation] moves: a branch takes its whole chat along. */
+    private fun wholeChatOf(conversation: Conversation): Set<String> =
+        withBranches(conversation.parentId ?: conversation.id, knownConversations)
+
     /** Pins a chat to the top of the home list, or unpins it. */
     fun togglePinned(conversation: Conversation) {
         val pin = !conversation.isPinned
         viewModelScope.launch {
             try {
                 conversationRepository.setConversationPinned(conversation.id, pin)
-                _events.emit(ConversationsEvent.ShowSnackbar(message = if (pin) "Chat pinned" else "Chat unpinned"))
+                _events.emit(ConversationsEvent.ShowSnackbar(message = if (pin) "Chat pinned" else "Chat unpinned", isConfirmation = true))
             } catch (e: Exception) {
                 _events.emit(
                     ConversationsEvent.ShowSnackbar(
@@ -492,7 +494,7 @@ class ConversationsViewModel @Inject constructor(
             pendingDeleteIds.update { it - hiddenRows }
             _events.emit(
                 ConversationsEvent.ShowSnackbar(
-                    message = CopyRules.failureLine("delete the conversation")
+                    message = CopyRules.failureLine("delete the chat")
                 )
             )
         } finally {
@@ -529,7 +531,8 @@ class ConversationsViewModel @Inject constructor(
             providerName = provider?.name ?: "Unknown provider",
             relativeTime = relativeTime,
             messagePreview = null, // Message preview could be added later if needed
-            isStreaming = id in streamingConversationIds
+            isStreaming = id in streamingConversationIds,
+            titleProviderName = providers.find { it.id == titleGeneratedByProviderId }?.name
         )
     }
 
@@ -596,7 +599,7 @@ class ConversationsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 conversationRepository.updateConversationTitle(conversationId, newTitle)
-                _events.emit(ConversationsEvent.ShowSnackbar(message = "Title updated"))
+                _events.emit(ConversationsEvent.ShowSnackbar(message = "Title updated", isConfirmation = true))
             } catch (e: Exception) {
                 _events.emit(
                     ConversationsEvent.ShowSnackbar(
@@ -624,7 +627,7 @@ class ConversationsViewModel @Inject constructor(
                     return@launch
                 }
 
-                _events.emit(ConversationsEvent.ShowSnackbar(message = "Generating title…"))
+                _events.emit(ConversationsEvent.ShowSnackbar(message = "Generating title…", isConfirmation = true))
 
                 val result = generateConversationTitleUseCase(
                     conversationId = conversation.id,
@@ -636,7 +639,7 @@ class ConversationsViewModel @Inject constructor(
 
                 result.fold(
                     onSuccess = { title ->
-                        _events.emit(ConversationsEvent.ShowSnackbar(message = "Title updated: $title"))
+                        _events.emit(ConversationsEvent.ShowSnackbar(message = "Title updated: $title", isConfirmation = true))
                     },
                     onFailure = { error ->
                         _events.emit(
@@ -655,6 +658,13 @@ class ConversationsViewModel @Inject constructor(
             }
         }
     }
+}
+
+/** "Chat archived", or "Chat and 2 branches archived" when its branches went along. */
+private fun countedMessage(rows: Set<String>, done: String): String = when (val branches = rows.size - 1) {
+    0 -> "Chat $done"
+    1 -> "Chat and 1 branch $done"
+    else -> "Chat and $branches branches $done"
 }
 
 /** [conversationId] and every chat branched from it, at any depth. */

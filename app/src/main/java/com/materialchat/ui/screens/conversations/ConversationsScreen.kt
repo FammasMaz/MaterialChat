@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.conversations
 
+import android.os.SystemClock
 import androidx.compose.runtime.key
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
@@ -135,6 +136,7 @@ import com.materialchat.ui.components.ExpressiveFastScrollBar
 import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.fastScrollDateLabel
 import com.materialchat.ui.components.rememberHapticFeedback
+import com.materialchat.ui.screens.chat.components.TICK_HAPTIC_MIN_INTERVAL_MS
 import com.materialchat.ui.screens.conversations.components.ConversationItem
 import com.materialchat.ui.screens.conversations.components.ExpandableConversationGroup
 import com.materialchat.ui.screens.conversations.components.SegmentedRowShapes
@@ -239,36 +241,17 @@ fun ConversationsScreen(
                     onNavigateToSettings()
                 }
                 is ConversationsEvent.ShowSnackbar -> {
-                    // Snackbars queue: an Undo must not wait behind the previous one.
-                    if (event.actionLabel != null) snackbarHostState.currentSnackbarData?.dismiss()
-                    coroutineScope.launch {
-                        var actionTaken = false
-                        try {
-                            actionTaken = snackbarHostState.showSnackbar(
-                                message = event.message,
-                                actionLabel = event.actionLabel,
-                                duration = if (event.actionLabel != null) {
-                                    SnackbarDuration.Long
-                                } else {
-                                    SnackbarDuration.Short
-                                }
-                            ) == SnackbarResult.ActionPerformed
-                        } finally {
-                            // Also reached when the screen, and the snackbar with it, goes away.
-                            if (actionTaken) event.onAction?.invoke() else event.onDismissed?.invoke()
-                        }
-                    }
+                    coroutineScope.launch { snackbarHostState.show(event) }
                 }
                 is ConversationsEvent.ShowNoProviderError -> {
                     coroutineScope.launch {
-                        val result = snackbarHostState.showSnackbar(
-                            message = "No provider configured",
-                            actionLabel = "Settings",
-                            duration = SnackbarDuration.Long
+                        snackbarHostState.show(
+                            ConversationsEvent.ShowSnackbar(
+                                message = "No provider configured",
+                                actionLabel = "Settings",
+                                onAction = onNavigateToSettings
+                            )
                         )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            onNavigateToSettings()
-                        }
                     }
                 }
             }
@@ -330,7 +313,7 @@ fun ConversationsScreen(
         // Show search results when search is active, otherwise show conversation list
         if (isSearchActive) {
             SearchContent(
-                searchState = searchUiState,
+                searchState = remember(searchUiState, uiState) { searchUiState.onlyChatsOf(uiState) },
                 paddingValues = paddingValues,
                 onRetry = { searchViewModel.retry() },
                 onResultClick = { conversationId ->
@@ -390,7 +373,7 @@ fun ConversationsScreen(
             shape = ExpressiveShapes.Dialog,
             title = { Text("Edit title") },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     OutlinedTextField(
                         value = renameText,
                         onValueChange = { renameText = it },
@@ -783,6 +766,28 @@ private fun homeStatusText(uiState: ConversationsUiState): String? = when (uiSta
     else -> null
 }
 
+/** Shows [event] until it is over, then runs what belongs to how it ended. */
+internal suspend fun SnackbarHostState.show(event: ConversationsEvent.ShowSnackbar) {
+    // Snackbars queue. One with an action must not wait behind the previous one; a confirmation
+    // must not end an Undo early, as that makes its delete final, and would be stale after it.
+    if (event.actionLabel != null) {
+        currentSnackbarData?.dismiss()
+    } else if (event.isConfirmation && currentSnackbarData?.visuals?.actionLabel != null) {
+        return
+    }
+    var actionTaken = false
+    try {
+        actionTaken = showSnackbar(
+            message = event.message,
+            actionLabel = event.actionLabel,
+            duration = if (event.actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short
+        ) == SnackbarResult.ActionPerformed
+    } finally {
+        // Also reached when the screen, and the snackbar with it, goes away.
+        if (actionTaken) event.onAction?.invoke() else event.onDismissed?.invoke()
+    }
+}
+
 /** Rows of the main list can be pinned; branches nested under a chat and archived chats cannot. */
 private fun ConversationsUiState.canPin(conversation: com.materialchat.domain.model.Conversation): Boolean =
     this is ConversationsUiState.Success &&
@@ -795,6 +800,21 @@ private fun ConversationsUiState.findConversation(id: String): com.materialchat.
         .flatMap { it.branches + it.parent }
         .find { it.conversation.id == id }
         ?.conversation
+}
+
+/**
+ * The results that [home] lists too: a chat hidden while its delete can still be undone, or
+ * deleted since the search ran, must not be opened from here.
+ */
+internal fun SearchUiState.onlyChatsOf(home: ConversationsUiState): SearchUiState {
+    if (this !is SearchUiState.Results) return this
+    if (home !is ConversationsUiState.Success && home !is ConversationsUiState.Empty) return this
+    val listed = results.filter { home.findConversation(it.conversationId) != null }
+    return when {
+        listed.size == results.size -> this
+        listed.isEmpty() -> SearchUiState.Empty(query)
+        else -> copy(results = listed, totalResults = listed.size)
+    }
 }
 
 private fun Modifier.shrinkWidth(factor: Float): Modifier = layout { measurable, constraints ->
@@ -827,7 +847,8 @@ private fun ConversationsContent(
     Surface(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = paddingValues.calculateTopPadding()),
+            .padding(top = paddingValues.calculateTopPadding())
+            .sideInsetsPadding(),
         shape = ExpressiveShapes.ScreenContainer,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
@@ -909,7 +930,7 @@ private fun ConversationsContent(
                 is ConversationsUiState.Error -> {
                     LoadErrorContent(
                         title = "Chats could not be loaded",
-                        message = "Something went wrong while reading your conversations",
+                        message = "Something went wrong while reading your chats",
                         onRetry = onRetry,
                         modifier = Modifier.weight(1f)
                     )
@@ -927,12 +948,8 @@ internal fun ConversationMetadataDialog(
 ) {
     val conversation = item.conversation
     val titleModel = conversation.titleGeneratedByModel
-    val titleProvider = conversation.titleGeneratedByProviderId
     val titleSource = if (!titleModel.isNullOrBlank()) {
-        buildString {
-            if (!titleProvider.isNullOrBlank()) append(titleProvider).append(" · ")
-            append(titleModel)
-        }
+        listOfNotNull(item.titleProviderName, titleModel).joinToString(" · ")
     } else {
         "Not recorded yet. Generate the title again to capture the source"
     }
@@ -943,7 +960,10 @@ internal fun ConversationMetadataDialog(
         shape = ExpressiveShapes.Dialog,
         title = { Text("Chat info") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 MetadataRow("Title", listOfNotNull(conversation.icon, conversation.title).joinToString(" "))
                 MetadataRow("Provider", item.providerName)
                 MetadataRow("Chat model", conversation.modelName)
@@ -1110,7 +1130,7 @@ private fun EmptyContent(
     modifier: Modifier = Modifier
 ) {
     HomeEmptyState(
-        headline = "No conversations yet",
+        headline = "No chats yet",
         supportingText = if (hasActiveProvider) {
             "Tap the button below to start a new chat"
         } else {
@@ -1175,6 +1195,7 @@ private fun ConversationScrollHaptics(
     var lastTickBucket by remember(listState) { mutableIntStateOf(Int.MIN_VALUE) }
 
     LaunchedEffect(listState, hapticsEnabled, tickPx) {
+        var lastTickAt = 0L
         snapshotFlow {
             if (!listState.isScrollInProgress) {
                 null
@@ -1194,8 +1215,13 @@ private fun ConversationScrollHaptics(
                 return@collect
             }
             if (bucket != lastTickBucket) {
-                haptics.perform(HapticPattern.SEGMENT_TICK, hapticsEnabled)
                 lastTickBucket = bucket
+                // In a fling this would be one vibrator call per frame.
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastTickAt >= TICK_HAPTIC_MIN_INTERVAL_MS) {
+                    lastTickAt = now
+                    haptics.perform(HapticPattern.SEGMENT_TICK, hapticsEnabled)
+                }
             }
         }
     }
@@ -1268,7 +1294,7 @@ private fun ConversationList(
         ExpressiveFastScrollBar(
             listState = listState,
             dragLabelProvider = { index ->
-                conversations.getOrNull(index)?.conversation?.updatedAt?.let { fastScrollDateLabel(it) }
+                conversations.getOrNull(index)?.conversation?.let { fastScrollDateLabel(it.archiveTime ?: it.updatedAt) }
             },
             dragLabelMinWidth = 124.dp,
             dragLabelMaxWidth = 228.dp,
@@ -1378,7 +1404,7 @@ internal fun GroupedConversationList(
             ExpressiveFastScrollBar(
                 listState = listState,
                 dragLabelProvider = { index ->
-                    groups.getOrNull(index)?.parent?.conversation?.updatedAt?.let { fastScrollDateLabel(it) }
+                    groups.getOrNull(index)?.parent?.conversation?.let { fastScrollDateLabel(it.archiveTime ?: it.updatedAt) }
                 },
                 dragLabelMinWidth = 124.dp,
                 dragLabelMaxWidth = 228.dp,
@@ -1406,7 +1432,8 @@ internal fun SearchContent(
     Surface(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = paddingValues.calculateTopPadding()),
+            .padding(top = paddingValues.calculateTopPadding())
+            .sideInsetsPadding(),
         shape = ExpressiveShapes.ScreenContainer,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
@@ -1415,7 +1442,7 @@ internal fun SearchContent(
                 SearchNotice(
                     icon = Icons.Default.Search,
                     title = "Search your chats",
-                    body = "Find conversations by title or message content"
+                    body = "Find them by title or message content"
                 )
             }
             is SearchUiState.Loading -> {

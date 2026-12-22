@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -31,6 +32,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -253,12 +255,78 @@ class HomeListRegressionTest {
         tab.assertIsSelected()
         val image = tab.captureToImage().asAndroidBitmap()
         val dp = image.height / 48f
-        // Inside the highlight above the icon, and in the gap between highlight and label.
+        // Inside the highlight above the icon, and outside its rounded corner.
         assertNotEquals(
             "the selected tab has no visible highlight",
             image.getPixel((24 * dp).toInt(), (7 * dp).toInt()),
-            image.getPixel((49 * dp).toInt(), (24 * dp).toInt())
+            image.getPixel(1, 1)
         )
+    }
+
+    @Test
+    fun everyTabIsSelectedInTheSameColour() {
+        var tab by mutableStateOf(TopLevelTab.CHAT)
+        var expected = 0
+        show {
+            expected = MaterialTheme.colorScheme.surfaceContainer.toArgb()
+            MaterialChatNavBar(currentRoute = tab.route, onTabSelected = {}, onNewChat = {})
+        }
+        for (selected in TopLevelTab.entries) {
+            compose.runOnIdle { tab = selected }
+            compose.waitForIdle()
+            save("nav-bar-${selected.name.lowercase()}")
+            val image = compose.onNode(hasText(selected.label) and hasClickAction()).captureToImage().asAndroidBitmap()
+            val dp = image.height / 48f
+            assertEquals(selected.label, expected, image.getPixel((24 * dp).toInt(), (7 * dp).toInt()))
+        }
+    }
+
+    /** A phone held sideways: the navigation bar is on the right and the camera on the left. */
+    @Test
+    fun rowsStayClearOfASideNavigationBar() {
+        assumeTrue("insets can be set from Android 11", Build.VERSION.SDK_INT >= 30)
+        lateinit var view: View
+        val hit = SearchResultUiItem(
+            id = "1", conversationId = "1", title = "Trip to Lisbon", icon = null, matchType = MatchType.TITLE,
+            matchingMessages = emptyList(), timestamp = "2h", modelName = "gpt-5"
+        )
+        show {
+            view = LocalView.current
+            SearchContent(SearchUiState.Results("lisbon", listOf(hit), 1), PaddingValues(), onResultClick = {}, onRetry = {})
+        }
+        compose.waitForIdle()
+        fun row() = compose.onNode(hasText("Trip to Lisbon") and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        val before = row()
+        compose.runOnIdle {
+            ViewCompat.dispatchApplyWindowInsets(
+                view,
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 60, 0))
+                    .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(40, 0, 0, 0))
+                    .build()
+            )
+        }
+        compose.waitForIdle()
+        assertEquals("right edge", before.right - 60f, row().right, 1f)
+        assertEquals("left edge", before.left + 40f, row().left, 1f)
+    }
+
+    @Test
+    fun chatInfoScrollsToItsLastRow() {
+        // Long enough to fill any screen, like normal content on a phone held sideways.
+        val chat = item("a", "A very long title ".repeat(200))
+        show {
+            ConversationMetadataDialog(
+                item = chat.copy(
+                    conversation = chat.conversation.copy(titleGeneratedByProviderId = "3f2a", titleGeneratedByModel = "gpt-5-nano"),
+                    titleProviderName = "My server"
+                ),
+                onDismiss = {}
+            )
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("My server · gpt-5-nano").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Active chat").performScrollTo().assertIsDisplayed()
     }
 
     @Test

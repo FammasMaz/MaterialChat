@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -173,64 +174,10 @@ fun SwipeToDeleteBox(
         }
     }
 
-    val deleteBackgroundColor by animateColorAsState(
-        targetValue = if (deleteProgress > 0.75f) {
-            MaterialTheme.colorScheme.error
-        } else {
-            MaterialTheme.colorScheme.errorContainer
-        },
-        animationSpec = ExpressiveMotion.Effects.color(),
-        label = "deleteBackgroundColor"
-    )
-    val deleteContentColor by animateColorAsState(
-        targetValue = if (deleteProgress > 0.75f) {
-            MaterialTheme.colorScheme.onError
-        } else {
-            MaterialTheme.colorScheme.onErrorContainer
-        },
-        animationSpec = ExpressiveMotion.Effects.color(),
-        label = "deleteContentColor"
-    )
-    val archiveBackgroundColor by animateColorAsState(
-        targetValue = if (isArchived) {
-            MaterialTheme.colorScheme.tertiaryContainer
-        } else {
-            MaterialTheme.colorScheme.secondaryContainer
-        },
-        animationSpec = ExpressiveMotion.Effects.color(),
-        label = "archiveBackgroundColor"
-    )
-    val archiveContentColor by animateColorAsState(
-        targetValue = if (isArchived) {
-            MaterialTheme.colorScheme.onTertiaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        },
-        animationSpec = ExpressiveMotion.Effects.color(),
-        label = "archiveContentColor"
-    )
-
-    val archiveWidth by animateDpAsState(
-        targetValue = if (deleteProgress > 0.35f) 56.dp else actionButtonWidthDp,
-        animationSpec = ExpressiveMotion.Spatial.default(),
-        label = "archiveActionWidth"
-    )
     val deleteWidth = with(density) {
         (actionButtonWidthDp.toPx() + (leftDistancePx - leftActionContentWidthPx).coerceAtLeast(0f)).toDp()
     }
     val deleteButtonWidth = deleteWidth.coerceAtLeast(actionButtonWidthDp)
-
-    // Icon pops past rest on the threshold spring the moment a threshold is crossed,
-    // then settles; below the threshold it only grows gently with the reveal.
-    val iconScale by animateFloatAsState(
-        targetValue = when {
-            deleteProgress >= 1f || rightProgress >= 1f -> 1.3f
-            leftProgress > 0.5f || rightProgress > 0.5f -> 1.08f
-            else -> 0.92f
-        },
-        animationSpec = ExpressiveMotion.Spatial.thresholdPop(),
-        label = "iconScale"
-    )
 
     val swipeActive = animatedOffsetX.absoluteValue > 1f || isDragging || isOpen
     val shapeProgressRaw by animateFloatAsState(
@@ -254,7 +201,51 @@ fun SwipeToDeleteBox(
     Box(
         modifier = modifier.onSizeChanged { containerWidthPx = it.width.toFloat() }
     ) {
+        // The buttons' own animations live in these two branches: a row at rest runs none of them.
         if (animatedOffsetX < -1f || isOpen) {
+            val deleteBackgroundColor by animateColorAsState(
+                targetValue = if (deleteProgress > 0.75f) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.errorContainer
+                },
+                animationSpec = ExpressiveMotion.Effects.color(),
+                label = "deleteBackgroundColor"
+            )
+            val deleteContentColor by animateColorAsState(
+                targetValue = if (deleteProgress > 0.75f) {
+                    MaterialTheme.colorScheme.onError
+                } else {
+                    MaterialTheme.colorScheme.onErrorContainer
+                },
+                animationSpec = ExpressiveMotion.Effects.color(),
+                label = "deleteContentColor"
+            )
+            val archiveBackgroundColor by animateColorAsState(
+                targetValue = if (isArchived) {
+                    MaterialTheme.colorScheme.tertiaryContainer
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                },
+                animationSpec = ExpressiveMotion.Effects.color(),
+                label = "archiveBackgroundColor"
+            )
+            val archiveContentColor by animateColorAsState(
+                targetValue = if (isArchived) {
+                    MaterialTheme.colorScheme.onTertiaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                },
+                animationSpec = ExpressiveMotion.Effects.color(),
+                label = "archiveContentColor"
+            )
+
+            val archiveWidth by animateDpAsState(
+                targetValue = if (deleteProgress > 0.35f) 56.dp else actionButtonWidthDp,
+                animationSpec = ExpressiveMotion.Spatial.default(),
+                label = "archiveActionWidth"
+            )
+            val iconScale by actionIconScale(isRevealed = leftProgress > 0.5f, isArmed = deleteProgress >= 1f)
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -307,6 +298,7 @@ fun SwipeToDeleteBox(
         }
 
         if (animatedOffsetX > 1f && onSwipeRight != null) {
+            val iconScale by actionIconScale(isRevealed = rightProgress > 0.5f, isArmed = rightProgress >= 1f)
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -422,6 +414,21 @@ internal fun Modifier.rowAccessibilityActions(
         CustomAccessibilityAction("Edit title") { onRename(); true }
     )
 }
+
+/**
+ * Icon pops past rest on the threshold spring the moment a threshold is crossed,
+ * then settles; below the threshold it only grows gently with the reveal.
+ */
+@Composable
+private fun actionIconScale(isRevealed: Boolean, isArmed: Boolean): State<Float> = animateFloatAsState(
+    targetValue = when {
+        isArmed -> 1.3f
+        isRevealed -> 1.08f
+        else -> 0.92f
+    },
+    animationSpec = ExpressiveMotion.Spatial.thresholdPop(),
+    label = "iconScale"
+)
 
 @Composable
 private fun SwipeActionButton(

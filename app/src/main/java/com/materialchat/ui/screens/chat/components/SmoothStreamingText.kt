@@ -276,4 +276,4 @@ private const val STREAMING_IDLE_POLL_MS = 48L
  * Streaming haptics tick with the words. The floor only exists to keep a catch-up burst (a
  * stalled stream arriving all at once) from firing dozens of vibrator calls in a few frames.
  */
-private const val TICK_HAPTIC_MIN_INTERVAL_MS = 40L
+internal const val TICK_HAPTIC_MIN_INTERVAL_MS = 40L

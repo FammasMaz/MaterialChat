@@ -1,6 +1,13 @@
 package com.materialchat.ui.screens.search
 
+import com.materialchat.domain.model.Conversation
+import com.materialchat.domain.model.MatchType
+import com.materialchat.domain.model.Message
+import com.materialchat.domain.model.MessageMatch
+import com.materialchat.domain.model.MessageRole
+import com.materialchat.domain.model.SearchResult
 import com.materialchat.domain.usecase.SearchConversationsUseCase
+import com.materialchat.ui.screens.conversations.RelativeDateLabel
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +127,26 @@ class SearchViewModelTest {
         advanceUntilIdle()
 
         assertEquals(SearchUiState.Empty("zzzz"), viewModel.uiState.value)
+    }
+
+    @Test
+    fun `results stay on screen while the next search runs`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val chat = Conversation(id = "c", title = "Lisbon", providerId = "p", modelName = "m")
+        val hit = SearchResult(chat, MatchType.CONTENT, listOf(MessageMatch(Message(conversationId = "c", role = MessageRole.USER, content = "Lisbon."), "Lisbon.")), "Lisbon")
+        coEvery { useCase(any(), any()) } returns listOf(hit)
+
+        val viewModel = SearchViewModel(useCase)
+        viewModel.onQueryChange("lisbo")
+        advanceUntilIdle()
+        // A keyboard suggestion adds the space; it is not part of the word to highlight.
+        viewModel.onQueryChange("lisbon ")
+        assertEquals("lisbo", (viewModel.uiState.value as SearchUiState.Results).query)
+        advanceUntilIdle()
+
+        val item = (viewModel.uiState.value as SearchUiState.Results).results.single()
+        assertEquals("lisbon", item.matchingMessages.single().searchQuery)
+        assertEquals("as on the home row", RelativeDateLabel.format(chat.updatedAt, System.currentTimeMillis()), item.timestamp)
     }
 
     @Test
