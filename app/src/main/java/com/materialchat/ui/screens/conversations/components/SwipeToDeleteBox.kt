@@ -47,6 +47,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -90,6 +92,7 @@ fun SwipeToDeleteBox(
     content: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = rememberHapticFeedback()
     // The dedicated "Gestures and swipes" preference gates the gesture-family
     // patterns; the list-level flag still governs plain taps/reveals.
@@ -342,7 +345,7 @@ fun SwipeToDeleteBox(
                 .offset { IntOffset(animatedOffsetX.roundToInt(), 0) }
                 .fillMaxWidth()
                 .clip(currentShape)
-                .pointerInput(enabled, isOpen, actionRevealPx, deleteThresholdPx, maxLeftSwipePx) {
+                .pointerInput(enabled, isOpen, isRtl, actionRevealPx, deleteThresholdPx, maxLeftSwipePx) {
                     if (!enabled) return@pointerInput
 
                     detectHorizontalDragGestures(
@@ -377,7 +380,8 @@ fun SwipeToDeleteBox(
                         },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
-                            val newOffset = offsetX + dragAmount
+                            // offset() mirrors in right-to-left layouts, the finger does not.
+                            val newOffset = offsetX + if (isRtl) -dragAmount else dragAmount
                             offsetX = when {
                                 isOpen || newOffset <= 0f -> newOffset.coerceIn(-maxLeftSwipePx, 0f)
                                 currentOnSwipeRight != null -> newOffset.coerceIn(0f, maxRightSwipePx)
@@ -475,7 +479,8 @@ private fun SwipeActionButton(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = label,
+                // The text below already says it.
+                contentDescription = if (width >= 72.dp) null else label,
                 tint = contentColor,
                 modifier = Modifier
                     .size(22.dp)

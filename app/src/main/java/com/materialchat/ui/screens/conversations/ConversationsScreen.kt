@@ -1,6 +1,15 @@
 package com.materialchat.ui.screens.conversations
 
 import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
 import java.time.ZonedDateTime
 import java.time.Duration
 import androidx.lifecycle.repeatOnLifecycle
@@ -46,7 +55,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -55,7 +63,6 @@ import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoDelete
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.SearchOff
-import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -1026,6 +1033,7 @@ private fun ConversationFilterBar(
             },
             modifier = Modifier
                 .weight(1f)
+                .semantics { role = Role.RadioButton }
                 .animateWidth(activeSource),
             shapes = androidx.compose.material3.ButtonGroupDefaults.connectedLeadingButtonShapes(),
             interactionSource = activeSource,
@@ -1053,6 +1061,7 @@ private fun ConversationFilterBar(
             },
             modifier = Modifier
                 .weight(1f)
+                .semantics { role = Role.RadioButton }
                 .animateWidth(archivedSource),
             shapes = androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonShapes(),
             interactionSource = archivedSource,
@@ -1062,7 +1071,7 @@ private fun ConversationFilterBar(
             )
         ) {
             Icon(
-                imageVector = if (archivedSelected) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                imageVector = Icons.Outlined.Archive,
                 contentDescription = null,
                 modifier = Modifier.size(androidx.compose.material3.ToggleButtonDefaults.IconSize)
             )
@@ -1386,7 +1395,7 @@ internal fun GroupedConversationList(
  * Shows search results, loading state, or empty state.
  */
 @Composable
-private fun SearchContent(
+internal fun SearchContent(
     searchState: SearchUiState,
     paddingValues: PaddingValues,
     onResultClick: (String) -> Unit,
@@ -1401,7 +1410,11 @@ private fun SearchContent(
     ) {
         when (searchState) {
             is SearchUiState.Idle -> {
-                SearchIdleContent()
+                SearchNotice(
+                    icon = Icons.Default.Search,
+                    title = "Search your chats",
+                    body = "Find conversations by title or message content"
+                )
             }
             is SearchUiState.Loading -> {
                 SearchLoadingContent()
@@ -1413,7 +1426,11 @@ private fun SearchContent(
                 )
             }
             is SearchUiState.Empty -> {
-                SearchEmptyContent(query = searchState.query)
+                SearchNotice(
+                    icon = Icons.Outlined.SearchOff,
+                    title = "No results found",
+                    body = "No chats match \"${searchState.query}\""
+                )
             }
             is SearchUiState.Error -> {
                 // The one error family (W6 audit #10): the same card every load error draws.
@@ -1428,26 +1445,38 @@ private fun SearchContent(
     }
 }
 
+/** The search screen when it has nothing to list: same tonal shape as the home empty state. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SearchIdleContent() {
+private fun SearchNotice(icon: ImageVector, title: String, body: String) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            // The keyboard is open here; centre in what is left above it.
+            .imePadding()
+            .verticalScroll(rememberScrollState())
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = Icons.Default.Search,
-            contentDescription = null,
-            modifier = Modifier.size(80.dp),
-            tint = MaterialTheme.colorScheme.primaryContainer
-        )
+        Box(
+            modifier = Modifier
+                .size(80.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer, MaterialShapes.Cookie9Sided.toShape()),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(36.dp),
+                tint = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
-            text = "Search your chats",
+            text = title,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center
@@ -1456,7 +1485,7 @@ private fun SearchIdleContent() {
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Find conversations by title or message content",
+            text = body,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -1492,17 +1521,22 @@ private fun SearchResultsList(
             start = 16.dp,
             end = 16.dp,
             top = 16.dp,
-            bottom = listBottomClearance()
+            // The keyboard covers the toolbar and the last results while it is open.
+            bottom = maxOf(
+                listBottomClearance(),
+                WindowInsets.ime.asPaddingValues().calculateBottomPadding() + HomeListInsets.RowGap
+            )
         ),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(SegmentedRowShapes.Gap)
     ) {
-        items(
+        itemsIndexed(
             items = results,
-            key = { it.id },
-            contentType = { "searchResult" }
-        ) { item ->
+            key = { _, item -> item.id },
+            contentType = { _, _ -> "searchResult" }
+        ) { index, item ->
             SearchResultItem(
                 item = item,
+                corners = SegmentedRowShapes.corners(index, results.size),
                 onClick = { onResultClick(item.conversationId) },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1513,42 +1547,6 @@ private fun SearchResultsList(
                     )
             )
         }
-    }
-}
-
-@Composable
-private fun SearchEmptyContent(query: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.SearchOff,
-            contentDescription = null,
-            modifier = Modifier.size(80.dp),
-            tint = MaterialTheme.colorScheme.primaryContainer
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text(
-            text = "No results found",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = "No chats match \"$query\"",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
     }
 }
 

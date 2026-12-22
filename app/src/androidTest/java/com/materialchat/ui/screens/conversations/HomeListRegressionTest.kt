@@ -1,34 +1,55 @@
 package com.materialchat.ui.screens.conversations
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.materialchat.domain.model.Conversation
+import com.materialchat.domain.model.MatchType
+import com.materialchat.ui.navigation.MaterialChatNavBar
+import com.materialchat.ui.navigation.TopLevelTab
 import com.materialchat.ui.navigation.navigateFrom
 import com.materialchat.ui.navigation.popFrom
+import com.materialchat.ui.screens.search.MessageSnippet
+import com.materialchat.ui.screens.search.SearchResultUiItem
+import com.materialchat.ui.screens.search.SearchUiState
 import com.materialchat.ui.theme.MaterialChatTheme
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,26 +74,33 @@ class HomeListRegressionTest {
     private val deleted = mutableListOf<String>()
     private val renamed = mutableListOf<String>()
 
-    private fun showList() = compose.setContent {
-        MaterialChatTheme(dynamicColor = false) {
-            // Hosted emulators are only 320 dp wide; swipe distances are checked at phone width.
-            val pixels = LocalContext.current.resources.displayMetrics.widthPixels
-            CompositionLocalProvider(LocalDensity provides Density(pixels / 412f)) {
-                GroupedConversationList(
-                    groups = groups,
-                    listState = listState,
-                    onConversationClick = {},
-                    onConversationDelete = { chat ->
-                        deleted += chat.id
-                        groups = groups.map { g -> g.copy(branches = g.branches.filterNot { it.conversation.id == chat.id }) }
-                    },
-                    onConversationArchiveToggle = {},
-                    onConversationSwipeRight = { renamed += it.title },
-                    onToggleGroupExpanded = {},
-                    hapticsEnabled = false
+    /** Hosted emulators are only 320 dp wide; everything here is checked at phone width. */
+    private fun show(fontScale: Float = 1f, direction: LayoutDirection = LayoutDirection.Ltr, content: @Composable () -> Unit) =
+        compose.setContent {
+            MaterialChatTheme(dynamicColor = false) {
+                val pixels = LocalContext.current.resources.displayMetrics.widthPixels
+                CompositionLocalProvider(
+                    LocalDensity provides Density(pixels / 412f, fontScale),
+                    LocalLayoutDirection provides direction,
+                    content = content
                 )
             }
         }
+
+    private fun showList(direction: LayoutDirection = LayoutDirection.Ltr) = show(direction = direction) {
+        GroupedConversationList(
+            groups = groups,
+            listState = listState,
+            onConversationClick = {},
+            onConversationDelete = { chat ->
+                deleted += chat.id
+                groups = groups.map { g -> g.copy(branches = g.branches.filterNot { it.conversation.id == chat.id }) }
+            },
+            onConversationArchiveToggle = {},
+            onConversationSwipeRight = { renamed += it.title },
+            onToggleGroupExpanded = {},
+            hapticsEnabled = false
+        )
     }
 
     private fun row(title: String) = compose.onNode(hasText(title, substring = true) and hasClickAction())
@@ -148,5 +176,68 @@ class HomeListRegressionTest {
             repeat(2) { nav.popFrom(chat) }
             assertEquals("home", nav.currentDestination?.route)
         }
+    }
+
+    @Test
+    fun rightToLeftSwipesFollowTheFinger() {
+        groups = listOf(group(item("a", "Trip to Lisbon")))
+        showList(LayoutDirection.Rtl)
+        row("Trip to Lisbon").performTouchInput { swipeLeft() }
+        compose.runOnIdle { assertEquals("the leading swipe edits", listOf("Trip to Lisbon"), renamed) }
+        row("Trip to Lisbon").performTouchInput { swipeRight() }
+        compose.runOnIdle { assertEquals(listOf("a"), deleted) }
+    }
+
+    @Test
+    fun navigationLabelFitsAtLargeFontsAndTheTabReportsItself() {
+        show(fontScale = 1.5f) {
+            MaterialChatNavBar(currentRoute = TopLevelTab.SETTINGS.route, onTabSelected = {}, onNewChat = {})
+        }
+        compose.waitForIdle()
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Settings", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertFalse("the label is cut off", layouts.single().hasVisualOverflow)
+        compose.onNode(hasText("Settings") and hasClickAction()).assertIsSelected()
+        save("nav-bar-large-font")
+    }
+
+    @Test
+    fun searchStatesRender() {
+        fun hit(id: String, title: String, icon: String?, type: MatchType, vararg snippets: String) = SearchResultUiItem(
+            id = id, conversationId = id, title = title, icon = icon, matchType = type,
+            matchingMessages = snippets.mapIndexed { i, text -> MessageSnippet("$id$i", if (i == 0) "user" else "assistant", text, "lisbon") },
+            timestamp = "2h", modelName = "gpt-5"
+        )
+        var state by mutableStateOf<SearchUiState>(
+            SearchUiState.Results(
+                query = "lisbon",
+                results = listOf(
+                    hit("1", "Trip to Lisbon", "\uD83C\uDDF5\uD83C\uDDF9", MatchType.BOTH, "Plan three days in Lisbon", "Lisbon is best on foot"),
+                    hit("2", "Lisbon hotels", null, MatchType.TITLE),
+                    hit("3", "Cheap flights", null, MatchType.CONTENT, "Is Lisbon cheaper than Porto?")
+                ),
+                totalResults = 3
+            )
+        )
+        show { SearchContent(searchState = state, paddingValues = PaddingValues(), onResultClick = {}, onRetry = {}) }
+        compose.waitForIdle()
+        save("search-results")
+        fun row(title: String) = compose.onNode(hasText(title) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        val gap = row("Lisbon hotels").top - row("Trip to Lisbon").bottom
+        assertTrue("rows form one stack, gap was $gap px", gap < 12f)
+
+        compose.runOnIdle { state = SearchUiState.Empty("lisbon") }
+        compose.onNodeWithText("No results found").assertIsDisplayed()
+        save("search-empty")
+    }
+
+    private fun save(name: String) {
+        val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+        val directory = if (output != null) File(output, "home-look")
+        else File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "home-look")
+        check(directory.isDirectory || directory.mkdirs())
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        File(directory, "$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 }

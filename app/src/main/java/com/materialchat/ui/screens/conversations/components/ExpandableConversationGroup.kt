@@ -201,6 +201,7 @@ fun ExpandableConversationGroup(
                                     haptics.perform(HapticPattern.CLICK, hapticsEnabled)
                                     onParentClick(group.parent.conversation.id)
                                 },
+                                onLongClickLabel = "Chat info",
                                 onLongClick = { onParentLongClick(group.parent) }
                             )
                             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -336,7 +337,11 @@ fun ExpandableConversationGroup(
                                     Icon(
                                         imageVector = Icons.Filled.ExpandMore,
                                         contentDescription = if (group.isExpanded) "Collapse branches" else "Expand branches",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (group.isExpanded) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         modifier = Modifier
                                             .size(20.dp)
                                             .graphicsLayer {
