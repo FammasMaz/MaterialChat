@@ -134,7 +134,11 @@ def crashes(name):
 
 adb("root"); time.sleep(3); adb("wait-for-device"); sh("settings put global window_animation_scale 1")
 adb("install", "apks/old.apk"); start(); time.sleep(4)
-tap("Skip and explore the app", 40); time.sleep(4); seed()
+assert find("Welcome to Material", 40)
+for _ in range(5):  # the button is below the fold
+    if find("Skip and explore the app", 1): break
+    sh("input swipe 540 1700 540 600 300"); time.sleep(1)
+time.sleep(1); tap("Skip and explore the app"); time.sleep(4); seed()
 adb("logcat", "-c", check=False)
 results = {"old": measure("old")}; crashes("old")
 json.dump(results, open(f"{OUT}/results.json", "w"), indent=1)
