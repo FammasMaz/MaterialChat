@@ -236,7 +236,7 @@ fun ChatTopBar(
                                 .clip(CustomShapes.Pill)
                                 .clickable(role = Role.Button) {
                                     haptics.perform(HapticPattern.CLICK)
-                                    headerScrollState?.expand()
+                                    headerScrollState?.reset(collapsed = false)
                                 }
                                 .heightIn(min = 48.dp)
                                 .padding(horizontal = 8.dp)
