@@ -1,3 +1,13 @@
+## 2.52.0 | 2026-12-23
+New
+- Glass is everywhere now: the buttons under replies, menus, notices, pop-ups and panels that slide up. Turn it on in Settings, Appearance, Glass controls.
+- Menus show the blurred page behind them, and the page blurs behind pop-ups and panels.
+- Message bubbles, chats in the list, cards and small buttons get a glass edge. What you can press lights up where you touch it.
+Improved
+- Glass is clearer: more of the page shows through, its colours are stronger, and text stays easy to read.
+- Glass buttons light up under your finger, and buttons in a row melt together when you press one.
+- Glass looks the same on every screen size.
+
 ## 2.51.2 | 2026-12-23
 Fixed
 - With glass controls on, the chat is a card with round corners again, and messages still slide under the glass header.
