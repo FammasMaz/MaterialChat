@@ -8,10 +8,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import com.materialchat.domain.usecase.ChatLabelLine
 import com.materialchat.ui.components.sideInsetsPadding
@@ -1474,7 +1474,7 @@ internal fun SearchContent(
                     title = SEARCH_ERROR_HEADLINE,
                     message = searchState.message,
                     onRetry = onRetry,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().padding(bottom = listBottomClearance())
                 )
             }
         }
@@ -1488,10 +1488,10 @@ private fun SearchNotice(icon: ImageVector, title: String, body: String) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            // The keyboard is open here; centre in what is left above it.
-            .imePadding()
+            // Centre in what is left above the keyboard, or above the bottom bar when it is closed.
+            .windowInsetsPadding(WindowInsets(bottom = listBottomClearance()).union(WindowInsets.ime))
             .verticalScroll(rememberScrollState())
-            .padding(32.dp),
+            .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {

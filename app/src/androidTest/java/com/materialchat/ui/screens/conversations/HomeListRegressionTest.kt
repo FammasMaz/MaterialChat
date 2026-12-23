@@ -6,6 +6,7 @@ import android.os.Build
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -444,6 +445,21 @@ class HomeListRegressionTest {
         assertTrue("a long date leaves the title its room", archived.top >= bounds("Old plans").bottom - 1f)
         val row = row("Old plans").fetchSemanticsNode().boundsInRoot
         assertTrue("date $archived leaves its row $row", archived.right <= row.right && archived.left >= row.left)
+    }
+
+    /** The bottom bar floats over the search page; on a phone held sideways the hint reached under it. */
+    @Test
+    fun theSearchHintEndsAboveTheBottomBar() {
+        show {
+            Box(Modifier.requiredSize(412.dp, 330.dp).testTag("page")) {
+                SearchContent(SearchUiState.Idle, PaddingValues(), onResultClick = {}, onRetry = {})
+            }
+        }
+        compose.waitForIdle()
+        val dp = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.widthPixels / 412f
+        val page = compose.onNodeWithTag("page").fetchSemanticsNode().boundsInRoot
+        val hint = compose.onNodeWithText("Find them by title or message content").fetchSemanticsNode().boundsInRoot
+        assertTrue("hint $hint on page $page", hint.bottom <= page.bottom - 80 * dp)
     }
 
     @Test
