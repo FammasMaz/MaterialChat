@@ -1,3 +1,12 @@
+## 2.49.1 | 2026-12-23
+Improved
+- In the dark theme, menus now stand out from the page behind them. All menus have the same rounded shape.
+- The welcome card of a new chat shows at once.
+Fixed
+- With the phone held sideways, no page slides under the camera or the side bar any more.
+- Switches in Settings no longer touch the text next to them.
+- The line about a chat ends in "…" when it was cut off.
+
 ## 2.49.0 | 2026-12-23
 New
 - The AI model now names your chat, with an emoji, inside its first answer. No second model is needed.
