@@ -23,14 +23,29 @@ if GLASS_ON:
         if find("Glass controls", 1): break
         sh("input swipe 540 1700 540 1000 300"); time.sleep(.6)
     tap("Glass controls", 5); time.sleep(2); shot("switch")
-fresh(); go("Long reference chat"); time.sleep(3)
-for night in ("no", "yes"):
-    sh(f"cmd uimode night {night}"); time.sleep(4); shot(f"start-night-{night}")
-    for i in range(30):
+
+def frames():
+    g = sh(f"dumpsys gfxinfo {PKG}", check=False)
+    get = lambda k: (re.search(k + r":\s+(\S+)", g) or [0, "?"])[1]
+    rt = re.search(r"RenderTarget:\s+([\d.]+ \w+)", g)
+    return f"{get('Total frames rendered')} frames, 50% {get('50th percentile')}, 90% {get('90th percentile')}, 99% {get('99th percentile')}, buffers {rt[1] if rt else '?'}"
+
+def scroll(name, rounds):
+    shot(f"{name}-start"); sh(f"dumpsys gfxinfo {PKG} reset", check=False)
+    for i in range(1, rounds + 1):
         sh("input swipe 540 700 540 1500 250"); time.sleep(.4); sh("input swipe 540 1500 540 700 250"); time.sleep(.4)
-        if i % 5 == 0:
-            a, rows = app()
-            print(f"{time.time() - START:.0f}s night={night} round {i} | {emulator()} | {a}", flush=True)
-            if i in (0, 25): print("   " + " ; ".join(rows), flush=True)
-    shot(f"end-night-{night}")
-print("SURVIVED", flush=True)
+        if i % 10 == 0:
+            alive = sh(f"pidof {PKG}", check=False).strip() or "APP GONE"
+            print(f"{time.time() - START:.0f}s {name} round {i} | {emulator()} | {frames()} | {alive}", flush=True)
+    shot(f"{name}-end")
+
+try:
+    fresh(); scroll("home", 10)
+    t = time.time(); go("Long reference chat"); print("chat opened:", bool(find("Ask anything", 40)), f"{time.time() - t:.0f}s", flush=True); time.sleep(3)
+    scroll("chat", 30)
+    sh("cmd uimode night yes"); time.sleep(4); scroll("chat-dark", 30)
+    print("SURVIVED", flush=True)
+finally:
+    log = adb("logcat", "-d", "-b", "all", check=False); open(f"{OUT}/logcat.txt", "w").write(log)
+    for l in log.splitlines():
+        if re.search(rf"ANR in|FATAL|am_kill.*materialchat|am_proc_died.*materialchat|am_crash|am_anr|lowmemorykiller.*materialchat|Process {PKG}.*died", l): print("LOG", l[:260], flush=True)
