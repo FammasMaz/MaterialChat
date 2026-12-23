@@ -1,0 +1,59 @@
+name: Glass crash probe (temporary)
+on:
+  push:
+    branches: [probe/glass-crash]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stress:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: glass-1, glass: 'yes', gpu: swiftshader_indirect}
+          - {name: glass-2, glass: 'yes', gpu: swiftshader_indirect}
+          - {name: solid, glass: 'no', gpu: swiftshader_indirect}
+          - {name: glass-swangle, glass: 'yes', gpu: swangle_indirect}
+          - {name: glass-lavapipe, glass: 'yes', gpu: lavapipe}
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: apk-new, path: old, run-id: 51306231548, github-token: '${{ secrets.GITHUB_TOKEN }}'}
+      - uses: actions/download-artifact@v4
+        with: {name: apk-candidate, path: apks, run-id: 51337824460, github-token: '${{ secrets.GITHUB_TOKEN }}'}
+      - run: mv old/new.apk apks/old.apk
+      - run: |
+          keytool -genkeypair -keystore k.jks -storepass probe1 -keypass probe1 -alias k -keyalg RSA -validity 30 -dname CN=probe
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for n in new old; do "$tools/apksigner" sign --ks k.jks --ks-pass pass:probe1 apks/$n.apk; done
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          free -m; nproc; mkdir -p evidence
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disk-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: GLASS_ON=${{ matrix.glass }} python3 probe/stress.py
+      - name: What killed it
+        if: always()
+        run: |
+          free -m
+          sudo dmesg | grep -iE "segfault|traps|oom|killed|out of memory|general protection" | tail -20 || true
+          sudo find / -xdev \( -name "*.dmp" -o -name "emu-crash*" \) -not -path "/proc/*" 2>/dev/null | head
+          sudo find / -xdev -name "*.dmp" -not -path "/proc/*" 2>/dev/null | xargs -r -I{} sudo cp {} evidence/ ; sudo chmod -R a+r evidence || true
+          pip install -q minidump || true
+          for d in evidence/*.dmp; do [ -f "$d" ] && { python3 -m minidump -e -m "$d" 2>&1 | cut -c1-200 | head -120; }; done || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: '${{ matrix.name }}', path: evidence, retention-days: 3}
