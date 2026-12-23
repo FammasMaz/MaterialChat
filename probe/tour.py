@@ -282,6 +282,9 @@ def glass_pages(tag):
     """The pages whose buttons became glass: search, Explore, personas, an inner settings page."""
     fresh(); rec = record(f"{tag}-search-open", 8); time.sleep(1); go("Search"); time.sleep(2.5)
     sh("input text phone", check=False); time.sleep(1.5); shot(f"{tag}-glass-search"); save(rec)
+    for _ in range(2): sh("input keyevent 67", check=False)
+    p = find("test-model", 1)
+    if p: raise Exception("a search result shows its model")
     fresh(); go("Explore"); step(f"{tag}-glass-explore", 2)
     go("Personas"); step(f"{tag}-glass-personas", 2); back(); time.sleep(1)
     fresh(); go("Settings"); time.sleep(1.5)
