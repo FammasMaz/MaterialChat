@@ -442,7 +442,7 @@ private fun TaskAssignmentCard(
 
     val manualProviderLabel = manualProviderId?.let { id ->
         providers.firstOrNull { it.id == id }?.name ?: id
-    } ?: "Conversation's provider"
+    } ?: "The chat's provider"
     val manualDirty = manualModel.trim() != currentModelId.trim() ||
         manualProviderId != currentProviderId
 
@@ -538,7 +538,7 @@ private fun TaskAssignmentCard(
                 modifier = Modifier.fillMaxWidth(0.92f)
             ) {
                 DropdownMenuItem(
-                    text = { Text("Conversation's provider") },
+                    text = { Text("The chat's provider") },
                     onClick = {
                         providerMenuExpanded = false
                         manualProviderId = null
