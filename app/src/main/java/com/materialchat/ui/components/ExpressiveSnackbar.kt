@@ -1,5 +1,20 @@
 package com.materialchat.ui.components
 
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
+import com.materialchat.ui.glass.sizedFor
+import com.materialchat.ui.glass.rememberGlassTint
+import com.materialchat.ui.glass.glassShrink
+import com.materialchat.ui.glass.glassSheen
+import com.materialchat.ui.glass.glassScope
+import com.materialchat.ui.glass.GlassAppearance
+import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.padding
@@ -84,8 +99,47 @@ fun ExpressiveSnackbar(
         null
     }
 
+    val glass = glassScope()
+    if (glass != null) {
+        val scheme = MaterialTheme.colorScheme
+        // The host fades a notice in, which glass does not follow, so it grows into place instead.
+        val shown = remember { Animatable(0.85f) }
+        LaunchedEffect(Unit) { shown.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 500f)) }
+        Row(
+            modifier = modifier
+                .padding(ExpressiveSpacing.Inset)
+                .glassShrink { shown.value }
+                .then(with(glass) {
+                    Modifier.glass(
+                        cornerRadius = 20.dp,
+                        tint = rememberGlassTint(
+                            scheme.inverseSurface,
+                            if (action != null) scheme.inversePrimary else scheme.inverseOnSurface,
+                            GLASS_TEXT_CONTRAST
+                        ),
+                        appearance = GlassAppearance(blurRadius = 8.dp).sizedFor(48.dp)
+                    )
+                })
+                .widthIn(max = 600.dp)
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(start = 16.dp, end = if (action != null || dismissAction != null) 8.dp else 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = visuals.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.inverseOnSurface,
+                modifier = Modifier.weight(1f).padding(vertical = 14.dp)
+            )
+            action?.invoke()
+            dismissAction?.invoke()
+        }
+        return
+    }
+
     Snackbar(
-        modifier = modifier.padding(ExpressiveSpacing.Inset),
+        modifier = modifier.padding(ExpressiveSpacing.Inset).glassSheen(ExpressiveShapes.Notice),
         action = action,
         dismissAction = dismissAction,
         shape = ExpressiveShapes.Notice,

@@ -71,7 +71,7 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Storage
 import com.materialchat.assistant.service.AssistantBindingStatus
-import androidx.compose.material3.AlertDialog
+import com.materialchat.ui.components.AppAlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -2793,7 +2793,7 @@ private fun BackupPasswordDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { if (!isBusy) onDismiss() },
         modifier = Modifier.dialogEntrance(),
         shape = ExpressiveShapes.Dialog,
@@ -2846,7 +2846,7 @@ private fun RestoreBackupConfirmationDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { if (!isBusy) onDismiss() },
         modifier = Modifier.dialogEntrance(),
         shape = ExpressiveShapes.Dialog,
@@ -2898,7 +2898,7 @@ private fun DeleteProviderDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.dialogEntrance(),
         shape = ExpressiveShapes.Dialog,

@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.memories
 
+import com.materialchat.ui.components.AppAlertDialog
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -193,7 +193,7 @@ fun AboutYouCard(
     if (editing) {
         // Seeded once per edit session: a rebuild landing mid-edit must not wipe the typing.
         var draft by rememberSaveable { mutableStateOf(state.profile) }
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { editing = false },
             modifier = Modifier.dialogEntrance(),
             title = { Text("Edit About you") },
@@ -219,7 +219,7 @@ fun AboutYouCard(
     }
 
     if (confirmClear) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmClear = false },
             modifier = Modifier.dialogEntrance(),
             title = { Text("Clear About you?") },

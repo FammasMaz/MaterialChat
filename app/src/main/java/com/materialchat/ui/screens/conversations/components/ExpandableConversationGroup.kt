@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.conversations.components
 
+import com.materialchat.ui.glass.glassSheen
 import androidx.compose.runtime.key
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -179,7 +180,7 @@ fun ExpandableConversationGroup(
             modifier = Modifier.fillMaxWidth()
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().glassSheen(parentShape, parentInteractionSource),
                 shape = parentShape,
                 color = MaterialTheme.colorScheme.surfaceContainer // M3: Medium emphasis
             ) {
@@ -211,6 +212,7 @@ fun ExpandableConversationGroup(
                         Box(
                             modifier = Modifier
                                 .size(ExpressiveSizes.Tile)
+                                .glassSheen(tileShape)
                                 .clip(tileShape)
                                 .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center

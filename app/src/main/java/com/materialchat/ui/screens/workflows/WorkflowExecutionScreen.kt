@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.workflows
 
+import com.materialchat.ui.components.AppAlertDialog
 import com.materialchat.ui.components.LoadErrorContent
 
 import androidx.compose.animation.animateContentSize
@@ -20,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import com.materialchat.ui.components.ExpressiveButton
@@ -173,7 +173,7 @@ private fun WorkflowInputDialog(
     var inputText by rememberSaveable { mutableStateOf("") }
     val haptics = rememberHapticFeedback()
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.dialogEntrance(),
         shape = ExpressiveShapes.Dialog,

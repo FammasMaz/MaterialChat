@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.conversations
 
+import com.materialchat.ui.components.AppAlertDialog
 import androidx.compose.ui.semantics.selected
 import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
 import com.materialchat.ui.glass.GlassGroup
@@ -76,7 +77,6 @@ import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoDelete
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.SearchOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -383,7 +383,7 @@ fun ConversationsScreen(
     // Rename dialog
     renameConversationId?.let(uiState::findConversation)?.let { conv ->
         val dialogHaptics = rememberHapticFeedback()
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = {
                 renameConversationId = null
             },
@@ -1011,7 +1011,7 @@ internal fun ConversationMetadataDialog(
         "Not recorded yet. Generate the title again to capture the source"
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.dialogEntrance(),
         shape = ExpressiveShapes.Dialog,

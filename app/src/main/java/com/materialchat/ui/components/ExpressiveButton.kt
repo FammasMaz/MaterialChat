@@ -1,5 +1,6 @@
 package com.materialchat.ui.components
 
+import com.materialchat.ui.glass.glassSheen
 import com.materialchat.ui.glass.glassScope
 import com.materialchat.ui.glass.GlassButton
 import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
@@ -132,7 +133,8 @@ fun ExpressiveButton(
         ExpressiveButtonStyle.Filled -> {
             Button(
                 onClick = clickWithHaptics,
-                modifier = modifier.defaultMinSize(minHeight = size.minHeight).scale(scale),
+                modifier = modifier.defaultMinSize(minHeight = size.minHeight).scale(scale)
+                    .glassSheen(containerShape, interactionSource, size.minHeight),
                 enabled = enabled,
                 shape = containerShape,
                 colors = if (colors != null) {
@@ -155,7 +157,8 @@ fun ExpressiveButton(
         ExpressiveButtonStyle.FilledTonal -> {
             FilledTonalButton(
                 onClick = clickWithHaptics,
-                modifier = modifier.defaultMinSize(minHeight = size.minHeight).scale(scale),
+                modifier = modifier.defaultMinSize(minHeight = size.minHeight).scale(scale)
+                    .glassSheen(containerShape, interactionSource, size.minHeight),
                 enabled = enabled,
                 shape = containerShape,
                 colors = if (colors != null) {
@@ -178,7 +181,8 @@ fun ExpressiveButton(
         ExpressiveButtonStyle.Outlined -> {
             OutlinedButton(
                 onClick = clickWithHaptics,
-                modifier = modifier.defaultMinSize(minHeight = size.minHeight).scale(scale),
+                modifier = modifier.defaultMinSize(minHeight = size.minHeight).scale(scale)
+                    .glassSheen(containerShape, interactionSource, size.minHeight),
                 enabled = enabled,
                 shape = containerShape,
                 interactionSource = interactionSource,
@@ -384,7 +388,8 @@ fun ExpressiveIconButton(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-            },
+            }
+            .glassSheen(RoundedCornerShape(cornerRadius), interactionSource),
         enabled = enabled,
         shape = RoundedCornerShape(cornerRadius),
         color = animatedContainerColor,
@@ -451,7 +456,8 @@ fun ExpressiveActionButton(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-            },
+            }
+            .glassSheen(RoundedCornerShape(cornerRadius), interactionSource),
         enabled = enabled,
         shape = RoundedCornerShape(cornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,

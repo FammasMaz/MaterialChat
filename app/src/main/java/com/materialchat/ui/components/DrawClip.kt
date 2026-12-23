@@ -1,5 +1,6 @@
 package com.materialchat.ui.components
 
+import com.materialchat.ui.glass.glassSheen
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -59,6 +60,7 @@ internal fun TallSurface(
             modifier = modifier
                 .then(if (border != null) Modifier.border(border, shape) else Modifier)
                 .background(color, shape)
+                .then(if (color.alpha > 0f) Modifier.glassSheen(shape) else Modifier)
                 .drawClip(shape)
                 .semantics { isTraversalGroup = true }
                 .then(contentModifier),

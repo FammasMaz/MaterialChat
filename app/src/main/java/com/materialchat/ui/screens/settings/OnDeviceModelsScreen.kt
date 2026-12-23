@@ -23,7 +23,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SmartToy
-import androidx.compose.material3.AlertDialog
+import com.materialchat.ui.components.AppAlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.CardDefaults
@@ -184,7 +184,7 @@ fun OnDeviceModelsScreen(
     }
 
     pendingDelete?.let { state ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingDelete = null },
             modifier = Modifier.dialogEntrance(),
             shape = ExpressiveShapes.Dialog,

@@ -1,0 +1,201 @@
+package com.materialchat.ui.glass
+
+import android.graphics.Color as AndroidColor
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.coerceAtMost
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import com.materialchat.ui.theme.LocalGlassControls
+import com.materialchat.ui.theme.SquircleShape
+import com.materialchat.ui.theme.TopSquircleShape
+import kotlin.math.sqrt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/** The glass shader with nothing behind it: only its tint, its edge and its light. No layer, no blur. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private object FlatGlass {
+    val shader = RuntimeShader(GlassShaderSource).apply {
+        setInputShader(
+            "background",
+            LinearGradient(0f, 0f, 1f, 0f, AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT, Shader.TileMode.CLAMP)
+        )
+    }
+    val paint = Paint().also { it.shader = shader }
+}
+
+/** Draws [shapes] as glass on a plain page. [parts] limits it to the places that have something to draw. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+internal fun DrawScope.drawFlatGlass(shapes: List<GlassBounds>, appearance: GlassAppearance, parts: List<Rect>? = null) {
+    val shader = FlatGlass.shader
+    shader.setGlassAppearanceUniforms(this, appearance)
+    shader.setGlassGeometryUniforms(shapes, Offset.Zero)
+    shader.setGlassGlowUniform(shapes.glow(), Offset.Zero)
+    val canvas = drawContext.canvas.nativeCanvas
+    for (part in parts ?: listOf(shapes.around(shapes.maxOf { it.mergeRadius } + 2.dp.toPx()))) {
+        canvas.drawRect(part.left, part.top, part.right, part.bottom, FlatGlass.paint)
+    }
+}
+
+/**
+ * A glass edge, and light under the finger, on top of something that scrolls: a card, a row, a
+ * bubble, a chip. Its own colour and text stay as they are. Real glass there would bend a plain page
+ * into the same plain page, and dozens of it make scrolling stutter. Put it after a scale or a
+ * fade in the chain, so it follows them. Does nothing with "Glass controls" off.
+ *
+ * @param interactionSource lights up where it is pressed.
+ * @param height for a button lower than its 48dp touch target: the height of the part you see.
+ */
+@Composable
+fun Modifier.glassSheen(
+    shape: Shape,
+    interactionSource: InteractionSource? = null,
+    height: Dp = Dp.Unspecified
+): Modifier =
+    if (LocalGlassControls.current && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        this then GlassSheenElement(shape, interactionSource, height)
+    } else {
+        this
+    }
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private data class GlassSheenElement(
+    val shape: Shape,
+    val interactionSource: InteractionSource?,
+    val height: Dp
+) : ModifierNodeElement<GlassSheenNode>() {
+    override fun create() = GlassSheenNode(shape, interactionSource, height)
+
+    override fun update(node: GlassSheenNode) = node.update(shape, interactionSource, height)
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private class GlassSheenNode(
+    private var shape: Shape,
+    private var interactionSource: InteractionSource?,
+    private var height: Dp
+) : Modifier.Node(), DrawModifierNode {
+    private val press = Animatable(0f)
+    private var pressedAt = Offset.Zero
+    private var watching: Job? = null
+
+    override fun onAttach() = watch()
+
+    override fun onDetach() {
+        watching = null
+    }
+
+    fun update(shape: Shape, interactionSource: InteractionSource?, height: Dp) {
+        this.shape = shape
+        this.height = height
+        if (interactionSource !== this.interactionSource) {
+            this.interactionSource = interactionSource
+            watch()
+        }
+        invalidateDraw()
+    }
+
+    private fun watch() {
+        watching?.cancel()
+        val source = interactionSource ?: return
+        watching = coroutineScope.launch {
+            source.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> {
+                        pressedAt = interaction.pressPosition
+                        launch { press.animateTo(1f, GlowSpring) }
+                    }
+                    is PressInteraction.Release, is PressInteraction.Cancel -> launch { press.animateTo(0f, GlowSpring) }
+                }
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        val seen = if (height.isSpecified && height < TouchTarget && size.height <= TouchTarget.toPx()) {
+            Size(size.width, height.toPx())
+        } else {
+            size
+        }
+        val corners = glassCorners(shape, seen, layoutDirection, this) ?: return
+        val appearance = GlassAppearance().sizedFor(seen.minDimension.toDp().coerceAtMost(SheenHeight))
+        val light = press.value * GLASS_GLOW
+        val glass = GlassBounds(
+            center = Offset(size.width / 2f, size.height / 2f),
+            halfSize = seen / 2f,
+            cornerRadii = corners,
+            tint = Color.Transparent,
+            glow = if (light > 0.01f) GlassGlow(pressedAt, light) else null
+        )
+        // At rest only the edge has something to draw, and a long reply is mostly not edge.
+        val parts = if (glass.glow != null || seen != size) null else edgeParts(size, corners, appearance.bevelWidth.toPx() + 3f)
+        drawFlatGlass(listOf(glass), appearance, parts)
+    }
+}
+
+/** Glass taller than this keeps the bevel of this height: a card is a sheet, not a pillow. */
+private val SheenHeight = 56.dp
+private val TouchTarget = 48.dp
+
+/** How bright the light under a finger is. */
+internal const val GLASS_GLOW = 0.3f
+
+internal val GlowSpring = spring<Float>(dampingRatio = 1f, stiffness = 500f)
+
+/** The four strips along the edges that hold all of a [bevel]; null when they would meet. */
+internal fun edgeParts(size: Size, corners: GlassCornerRadii, bevel: Float): List<Rect>? {
+    val radius = maxOf(corners.topLeft, corners.topRight, corners.bottomLeft, corners.bottomRight)
+        .coerceAtMost(minOf(size.width, size.height) / 2f)
+    // Around a corner the bevel reaches further in than along a side.
+    val depth = if (radius > bevel) radius - (radius - bevel) / sqrt(2f) else bevel
+    if (2f * depth >= size.height || 2f * depth >= size.width) return null
+    return listOf(
+        Rect(-1f, -1f, size.width + 1f, depth),
+        Rect(-1f, size.height - depth, size.width + 1f, size.height + 1f),
+        Rect(-1f, depth, depth, size.height - depth),
+        Rect(size.width - depth, depth, size.width + 1f, size.height - depth)
+    )
+}
+
+/** The corners of a shape the glass can follow; null for any other shape, and for a plain rectangle. */
+internal fun glassCorners(shape: Shape, size: Size, direction: LayoutDirection, density: Density): GlassCornerRadii? {
+    if (size.minDimension <= 0f) return null
+    val radii = when (shape) {
+        is SquircleShape -> shape.cornerRadii(size, direction, density)
+        is TopSquircleShape -> shape.cornerRadii(size, density)
+        else -> {
+            val outline = shape.createOutline(size, direction, density) as? Outline.Rounded ?: return null
+            with(outline.roundRect) {
+                GlassCornerRadii(topLeftCornerRadius.x, topRightCornerRadius.x, bottomRightCornerRadius.x, bottomLeftCornerRadius.x)
+            }
+        }
+    }
+    return radii.takeIf { it.topLeft + it.topRight + it.bottomRight + it.bottomLeft > 0f }
+}

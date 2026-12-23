@@ -1,5 +1,9 @@
 package com.materialchat.ui.screens.settings.components
 
+import androidx.compose.material3.ListItemShapes
+import com.materialchat.ui.theme.LocalGlassControls
+import com.materialchat.ui.glass.GlassSupported
+import com.materialchat.ui.glass.glassSheen
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -127,6 +131,19 @@ fun SettingsGroup(
 }
 
 /**
+ * The row's shapes in its group. A glass row keeps its shape while pressed and lights up instead:
+ * Material animates the change inside the row, where the glass edge cannot follow it.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun settingsRowShapes(index: Int, count: Int, checked: Boolean = false): ListItemShapes {
+    val shapes = ListItemDefaults.segmentedShapes(index = index, count = count)
+    if (!LocalGlassControls.current || !GlassSupported) return shapes
+    val rest = if (checked) shapes.selectedShape else shapes.shape
+    return shapes.copy(pressedShape = rest, focusedShape = rest, hoveredShape = rest)
+}
+
+/**
  * Segmented preference row with a trailing [ExpressiveSwitch]. The whole row is
  * toggleable, and its shape comes from its position inside a [SettingsGroup].
  *
@@ -175,12 +192,15 @@ fun SettingsToggleRow(
         checked -> scheme.onSecondaryContainer
         else -> scheme.primary
     }
+    val interactionSource = remember { MutableInteractionSource() }
+    val shapes = settingsRowShapes(index, count, checked)
     ListItem(
         checked = checked,
         onCheckedChange = onCheckedChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().glassSheen(if (checked) shapes.selectedShape else shapes.shape, interactionSource),
         enabled = enabled,
-        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
+        interactionSource = interactionSource,
+        shapes = shapes,
         colors = ListItemDefaults.segmentedColors(
             containerColor = scheme.surfaceContainerHigh,
             selectedContainerColor = scheme.secondaryContainer,
@@ -265,16 +285,19 @@ fun SettingsNavRow(
     modifier: Modifier = Modifier,
     supporting: String? = null
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val shapes = settingsRowShapes(index, count)
     ListItem(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
+        modifier = modifier.fillMaxWidth().glassSheen(shapes.shape, interactionSource),
+        interactionSource = interactionSource,
+        shapes = shapes,
         colors = ListItemDefaults.segmentedColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         ),
         leadingContent = {
             Surface(
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(40.dp).glassSheen(ExpressiveShapes.Tile),
                 shape = ExpressiveShapes.Tile,
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 contentColor = MaterialTheme.colorScheme.primary

@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.glass.glassSheen
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -81,7 +82,8 @@ fun QuoteReplyPreview(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .glassSheen(ExpressiveShapes.DisclosurePanel),
             shape = ExpressiveShapes.DisclosurePanel,
             color = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {

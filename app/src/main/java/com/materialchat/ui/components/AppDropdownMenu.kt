@@ -1,5 +1,8 @@
 package com.materialchat.ui.components
 
+import com.materialchat.ui.glass.glassPageBehind
+import com.materialchat.ui.glass.glassMenu
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.MenuDefaults
@@ -28,17 +31,18 @@ fun AppDropdownMenu(
 ) {
     val scheme = MaterialTheme.colorScheme
     val glass = LocalGlassControls.current && GlassSupported
-    // A menu is a window of its own, so its glass cannot bend the page; the page shows through its tint.
+    // A menu is a window of its own; its glass bends the page under it, when there is one.
+    val page = glassPageBehind()
     val tint = rememberGlassTint(scheme.surfaceContainerHigh, scheme.onSurfaceVariant, GLASS_TEXT_CONTRAST)
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = modifier,
+        modifier = if (glass && page != null) modifier.glassMenu(page, 24.dp, tint) else modifier,
         shape = CustomShapes.Dropdown,
-        containerColor = if (glass) tint.copy(alpha = tint.alpha.coerceAtLeast(GLASS_MENU_TINT)) else scheme.surfaceContainerHigh,
+        containerColor = if (glass && page != null) Color.Transparent else if (glass) tint.copy(alpha = tint.alpha.coerceAtLeast(GLASS_MENU_TINT)) else scheme.surfaceContainerHigh,
         // A shadow would show through the glass as a dark patch.
         shadowElevation = if (glass) 0.dp else MenuDefaults.ShadowElevation,
-        border = if (glass) BorderStroke(1.dp, scheme.onSurface.copy(alpha = 0.16f)) else null,
+        border = if (glass && page == null) BorderStroke(1.dp, scheme.onSurface.copy(alpha = 0.16f)) else null,
         content = content
     )
 }

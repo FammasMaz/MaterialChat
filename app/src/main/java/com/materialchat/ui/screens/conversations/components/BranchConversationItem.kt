@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.conversations.components
 
+import com.materialchat.ui.glass.glassSheen
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -130,6 +131,7 @@ fun BranchConversationItem(
             modifier = Modifier
                 .weight(1f)
                 .scale(scale)
+                .glassSheen(RoundedCornerShape(cornerRadius), interactionSource)
                 .clip(RoundedCornerShape(cornerRadius))
                 .background(backgroundColor)
                 .then(accessibilityActions)

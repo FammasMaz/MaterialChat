@@ -1,5 +1,6 @@
 package com.materialchat.ui.components
 
+import com.materialchat.ui.glass.glassSheen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,7 +116,7 @@ internal fun ExpressiveStateCard(
 ) {
     Box(modifier = modifier.fillMaxWidth().padding(ExpressiveSpacing.Gutter), contentAlignment = Alignment.Center) {
         Surface(
-            modifier = Modifier.widthIn(max = StateCardMaxWidth),
+            modifier = Modifier.widthIn(max = StateCardMaxWidth).glassSheen(StateCardShape),
             shape = StateCardShape,
             color = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -132,7 +133,7 @@ internal fun ExpressiveStateCard(
                     contentColor = tileContentColor,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
-                    modifier = Modifier.size(ExpressiveSizes.Tile)
+                    modifier = Modifier.size(ExpressiveSizes.Tile).glassSheen(ExpressiveShapes.Tile)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(

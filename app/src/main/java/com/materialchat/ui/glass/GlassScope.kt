@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.unit.Dp
@@ -50,6 +52,7 @@ sealed interface GlassScope {
      * neighbors blob within the larger of their radii. Animate it to make one
      * member reach for its neighbors, e.g. while pressed.
      * @param wave a round shape with lobes instead of the rounded rect.
+     * @param glow light under a finger, from this node's top left. It spreads over the whole [group].
      */
     fun Modifier.glass(
         corners: GlassCorners,
@@ -59,6 +62,7 @@ sealed interface GlassScope {
         appearance: GlassAppearance? = null,
         mergeRadius: Dp = 0.dp,
         wave: GlassWave? = null,
+        glow: GlassGlow? = null,
     ): Modifier
 
     /** [glass] with the same [cornerRadius] on every corner. */
@@ -70,7 +74,8 @@ sealed interface GlassScope {
         appearance: GlassAppearance? = null,
         mergeRadius: Dp = 0.dp,
         wave: GlassWave? = null,
-    ): Modifier = glass(GlassCorners(cornerRadius), tint, group, scale, appearance, mergeRadius, wave)
+        glow: GlassGlow? = null,
+    ): Modifier = glass(GlassCorners(cornerRadius), tint, group, scale, appearance, mergeRadius, wave, glow)
 }
 
 /**
@@ -89,10 +94,26 @@ class GlassGroup(mergeRadius: Dp = 24.dp) {
 /**
  * The registry tying glass elements to the [GlassScopeNode] that draws them.
  * Elements register in attach order, which is also the order they draw in.
+ *
+ * @param flat glass inside a list ([InlineGlass]): on a plain page there is nothing to bend, so its
+ * glass draws under its content, in place, and costs no more than a rounded box.
  */
-internal class GlassScopeImpl : GlassScope {
+internal class GlassScopeImpl(val flat: Boolean = false) : GlassScope {
     internal val elements = mutableListOf<GlassElementNode>()
     internal var root: DrawModifierNode? = null
+
+    /** Where this scope is. */
+    internal var coordinates: LayoutCoordinates? = null
+
+    /** The page's content for a menu's glass; only recorded while the page has glass or a menu asks. */
+    internal var captured: GraphicsLayer? by mutableStateOf(null)
+    private var watchers = 0
+    internal val isWatched: Boolean get() = watchers > 0
+
+    internal fun watch(on: Boolean) {
+        watchers += if (on) 1 else -1
+        invalidate()
+    }
 
     internal fun register(element: GlassElementNode) {
         if (element !in elements) elements += element
@@ -116,6 +137,7 @@ internal class GlassScopeImpl : GlassScope {
         appearance: GlassAppearance?,
         mergeRadius: Dp,
         wave: GlassWave?,
+        glow: GlassGlow?,
     ): Modifier =
-        this then GlassElement(this@GlassScopeImpl, corners, tint, group, scale, appearance, mergeRadius, wave)
+        this then GlassElement(this@GlassScopeImpl, corners, tint, group, scale, appearance, mergeRadius, wave, glow)
 }

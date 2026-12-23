@@ -1,5 +1,18 @@
 package com.materialchat.ui.screens.chat.components
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
+import com.materialchat.ui.glass.sizedFor
+import com.materialchat.ui.glass.rememberGlassGlow
+import com.materialchat.ui.glass.glassScope
+import com.materialchat.ui.glass.PressSpring
+import com.materialchat.ui.glass.PressShape
+import com.materialchat.ui.glass.InlineGlass
+import com.materialchat.ui.glass.GlassScope
+import com.materialchat.ui.glass.GlassGroup
+import com.materialchat.ui.glass.GlassCorners
+import com.materialchat.ui.glass.GlassAppearance
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -117,6 +130,9 @@ internal val MessageActionCompactWidth: Dp = 32.dp
 /** Gap between connected segments (M3 Expressive connected button group spacing). */
 internal val MessageActionGroupSpacing: Dp = 2.dp
 
+/** The same gap between glass segments: each has an edge of its own that needs the room. */
+internal val MessageActionGlassSpacing: Dp = 3.dp
+
 /** Corner radii of the connected group: outer edges, inner joins, and the pressed morph. */
 internal val MessageActionOuterCorner: Dp = 20.dp
 internal val MessageActionInnerCorner: Dp = 8.dp
@@ -219,15 +235,19 @@ fun MessageActionRow(
         label = "messageActionStatsPadding"
     )
 
-    Row(
-        modifier = modifier
+    // With glass controls on, the segments are pieces of one glass: they melt together where one is pressed.
+    InlineGlass(modifier = modifier) { Row(
+        modifier = Modifier
             .fillMaxWidth()
             .height(MessageActionRowTouchHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val group = remember { GlassGroup(mergeRadius = 0.dp) }
         Row(
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(MessageActionGroupSpacing),
+            horizontalArrangement = Arrangement.spacedBy(
+                if (glassScope() != null) MessageActionGlassSpacing else MessageActionGroupSpacing
+            ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             var index = 0
@@ -235,6 +255,7 @@ fun MessageActionRow(
                 val primary = spec.emphasis == MessageActionEmphasis.Primary
                 ActionSegment(
                     position = connectedSegmentPosition(index++, segmentCount),
+                    group = group,
                     tone = if (primary) ActionTone.Primary else ActionTone.Standard,
                     hapticPattern = if (primary) HapticPattern.MORPH_TRANSITION else HapticPattern.CLICK,
                     hapticsEnabled = hapticsEnabled,
@@ -248,6 +269,7 @@ fun MessageActionRow(
             if (stats != null) {
                 ActionSegment(
                     position = connectedSegmentPosition(index++, segmentCount),
+                    group = group,
                     tone = if (statsExpanded) ActionTone.Selected else ActionTone.Standard,
                     hapticPattern = HapticPattern.CLICK,
                     hapticsEnabled = hapticsEnabled,
@@ -287,6 +309,7 @@ fun MessageActionRow(
             if (bookmark != null) {
                 ActionSegment(
                     position = connectedSegmentPosition(index++, segmentCount),
+                    group = group,
                     tone = if (bookmark.isBookmarked) ActionTone.Selected else ActionTone.Standard,
                     hapticPattern = HapticPattern.MORPH_TRANSITION,
                     hapticsEnabled = hapticsEnabled,
@@ -319,7 +342,7 @@ fun MessageActionRow(
                 modifier = Modifier.padding(start = 10.dp)
             )
         }
-    }
+    } }
 }
 
 private enum class ActionTone { Standard, Primary, Selected }
@@ -351,6 +374,34 @@ private fun ActionGlyph(icon: ImageVector, contentDescription: String) {
     )
 }
 
+/** Pressed, a glass segment grows, lights up under the finger and reaches out to its neighbours. */
+@Composable
+private fun GlassScope.actionGlass(
+    corners: GlassCorners,
+    tint: Color,
+    group: GlassGroup,
+    interactionSource: MutableInteractionSource
+): Modifier {
+    val press = remember { Animatable(0f) }
+    PressSpring(interactionSource, press, spring(dampingRatio = 0.6f, stiffness = 500f))
+    val scale = PressShape.scale(press.value)
+    fun rest(corner: Dp) = corner.coerceAtLeast(0.dp) / scale
+    return Modifier
+        .glass(
+            corners = GlassCorners(rest(corners.topStart), rest(corners.topEnd), rest(corners.bottomEnd), rest(corners.bottomStart)),
+            tint = tint,
+            group = group,
+            scale = scale,
+            appearance = GlassAppearance().sizedFor(MessageActionRowItemSize),
+            mergeRadius = 10.dp * press.value.coerceIn(0f, 1f),
+            glow = rememberGlassGlow(interactionSource) { press.value }
+        )
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+}
+
 /**
  * One segment of the connected group. The 48dp-tall box is the touch target (its click,
  * long-press and tap-through-scroll handling live here); the 40dp surface inside is the
@@ -361,6 +412,7 @@ private fun ActionGlyph(icon: ImageVector, contentDescription: String) {
 @Composable
 private fun ActionSegment(
     position: ConnectedSegmentPosition,
+    group: GlassGroup,
     tone: ActionTone,
     hapticPattern: HapticPattern,
     hapticsEnabled: Boolean,
@@ -434,22 +486,28 @@ private fun ActionSegment(
             .tapThroughScroll(onClick = press),
         contentAlignment = Alignment.Center
     ) {
+        val glass = glassScope()
+        val visual = Modifier
+            .then(if (fitContent) Modifier.widthIn(min = MessageActionRowItemSize) else Modifier.fillMaxWidth())
+            .height(MessageActionRowItemSize)
         Surface(
-            modifier = Modifier
-                .then(if (fitContent) Modifier.widthIn(min = MessageActionRowItemSize) else Modifier.fillMaxWidth())
-                .height(MessageActionRowItemSize)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .indication(interactionSource, ripple()),
+            modifier = if (glass != null) {
+                visual.then(glass.actionGlass(GlassCorners(startCorner, endCorner, endCorner, startCorner), containerColor, group, interactionSource))
+            } else {
+                visual
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .indication(interactionSource, ripple())
+            },
             shape = RoundedCornerShape(
                 topStart = startCorner,
                 bottomStart = startCorner,
                 topEnd = endCorner,
                 bottomEnd = endCorner
             ),
-            color = containerColor,
+            color = if (glass != null) Color.Transparent else containerColor,
             contentColor = contentColor,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp

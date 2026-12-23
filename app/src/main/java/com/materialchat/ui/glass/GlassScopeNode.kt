@@ -2,6 +2,7 @@
 // assets/licenses/material-glass.txt
 package com.materialchat.ui.glass
 
+import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
@@ -16,8 +17,10 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
@@ -44,6 +47,7 @@ internal data class GlassBounds(
     val tint: Color = Color.Transparent,
     val mergeRadius: Float = 0f,
     val wave: GlassWave? = null,
+    val glow: GlassGlow? = null,
 )
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -52,10 +56,12 @@ internal data class GlassScopeElement(
     val appearance: GlassAppearance,
     /** The colour behind the scope's content. */
     val page: Color,
+    /** The page under this menu, whose content its glass bends. */
+    val under: GlassScopeImpl? = null,
 ) : ModifierNodeElement<GlassScopeNode>() {
-    override fun create() = GlassScopeNode(scope, appearance, page)
+    override fun create() = GlassScopeNode(scope, appearance, page, under)
 
-    override fun update(node: GlassScopeNode) = node.update(scope, appearance, page)
+    override fun update(node: GlassScopeNode) = node.update(scope, appearance, page, under)
 }
 
 /**
@@ -64,39 +70,53 @@ internal data class GlassScopeElement(
  *    nothing in place, so they aren't in it);
  * 2. per batch (a [GlassGroup], or a lone element): the batch's glass, then
  *    each member's content layer on top.
+ *
+ * In a menu, the backdrop is the content of the page under it. In a list ([GlassScopeImpl.flat]) there
+ * is no backdrop: the glass draws first and the content, in place, on top.
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class GlassScopeNode(
     private var scope: GlassScopeImpl,
     private var appearance: GlassAppearance,
     private var page: Color,
+    private var under: GlassScopeImpl?,
 ) : Modifier.Node(),
     DrawModifierNode,
     LayoutAwareModifierNode,
+    GlobalPositionAwareModifierNode,
     CompositionLocalConsumerModifierNode {
 
-    private var coordinates: LayoutCoordinates? = null
     private var backdrop: GlassBackdrop? = null
     private val renderers = mutableMapOf<Any, GlassBatchRenderer>()
 
     override fun onAttach() {
         scope.root = this
+        under?.watch(true)
     }
 
     override fun onDetach() {
-        if (scope.root === this) scope.root = null
-        coordinates = null
+        under?.watch(false)
+        if (scope.root === this) {
+            scope.root = null
+            scope.coordinates = null
+        }
         releaseSurfaces()
     }
 
     private fun releaseSurfaces() {
         renderers.values.forEach { it.release() }
         renderers.clear()
+        if (backdrop != null) scope.captured = null
         backdrop?.release()
         backdrop = null
     }
 
-    fun update(scope: GlassScopeImpl, appearance: GlassAppearance, page: Color) {
+    fun update(scope: GlassScopeImpl, appearance: GlassAppearance, page: Color, under: GlassScopeImpl?) {
+        if (under !== this.under) {
+            this.under?.watch(false)
+            under?.watch(true)
+            this.under = under
+        }
         if (scope !== this.scope) {
             if (this.scope.root === this) this.scope.root = null
             this.scope = scope
@@ -108,30 +128,58 @@ internal class GlassScopeNode(
     }
 
     override fun onPlaced(coordinates: LayoutCoordinates) {
-        this.coordinates = coordinates
+        scope.coordinates = coordinates
+    }
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        // A menu's window gets its place after its first layout.
+        if (under != null) invalidateDraw()
     }
 
     override fun ContentDrawScope.draw() {
-        val root = coordinates?.takeIf { it.isAttached }
+        val root = scope.coordinates?.takeIf { it.isAttached }
         val batches = if (root == null) emptyList() else batchElements(root)
+        if (scope.flat) {
+            for (batch in batches) drawFlatGlass(batch.shapes(this), batch.members.first().node.appearance ?: appearance)
+            drawContent()
+            return
+        }
         // No glass on screen (the bottom bar inside a chat): draw straight through, without a capture.
-        if (batches.isEmpty()) {
+        if (batches.isEmpty() && !scope.isWatched) {
             drawContent()
             releaseSurfaces()
             return
         }
-        val backdrop = backdrop
-            ?: createGlassBackdrop(currentValueOf(LocalGraphicsContext)).also { backdrop = it }
-        with(backdrop) { drawScopeContent() }
+        val under = under
+        val behind: DrawScope.() -> Unit
+        if (under == null) {
+            val backdrop = backdrop
+                ?: GlassBackdrop(currentValueOf(LocalGraphicsContext)).also {
+                    backdrop = it
+                    scope.captured = it.contentLayer
+                }
+            with(backdrop) { drawScopeContent() }
+            behind = { drawLayer(backdrop.contentLayer) }
+        } else {
+            drawContent()
+            val content = under.captured
+            val from = under.coordinates?.takeIf { it.isAttached }
+            val offset = if (from == null || root == null) null else from.positionOnScreen() - root.positionOnScreen()
+            behind = {
+                if (content != null && !content.isReleased && offset != null) {
+                    translate(offset.x, offset.y) { drawLayer(content) }
+                }
+            }
+        }
 
         val scopeBounds = IntRect(0, 0, ceil(size.width).toInt(), ceil(size.height).toInt())
 
         for (batch in batches) {
-            val renderer = renderers.getOrPut(batch.key) { GlassBatchRenderer(backdrop.createSurface()) }
+            val renderer = renderers.getOrPut(batch.key) { GlassBatchRenderer(GlassSurface(currentValueOf(LocalGraphicsContext))) }
             // A group's members share one shader, so its first member's
             // appearance stands for the whole batch.
             val batchAppearance = batch.members.first().node.appearance ?: appearance
-            with(renderer) { draw(batch, batchAppearance, page, scopeBounds) }
+            with(renderer) { draw(batch.shapes(this@draw), batchAppearance, page, scopeBounds.takeIf { under == null }, behind) }
             for (member in batch.members) {
                 val content = member.node.contentLayer ?: continue
                 // The content shrinks and fades with any [glassShrink] above it.
@@ -183,7 +231,13 @@ private class GlassBatch(
     val key: Any,
     val mergeRadius: Dp,
     val members: List<GlassMember>,
-)
+) {
+    /** The members' shapes; the group's radius is every member's floor. */
+    fun shapes(density: Density): List<GlassBounds> {
+        val floor = with(density) { mergeRadius.toPx() }
+        return members.map { it.bounds.copy(mergeRadius = maxOf(it.bounds.mergeRadius, floor)) }
+    }
+}
 
 private fun GlassElementNode.memberIn(root: LayoutCoordinates, density: Density): GlassMember? {
     val coords = coordinates?.takeIf { it.isAttached } ?: return null
@@ -207,37 +261,62 @@ private fun GlassElementNode.memberIn(root: LayoutCoordinates, density: Density)
             tint = tint,
             mergeRadius = with(density) { mergeRadius.toPx() },
             wave = wave,
+            glow = glow?.let { it.copy(at = shrink.apply(topLeft + it.at)) },
         ),
     )
 }
 
+/** The brightest of the glows: a shader draws one. */
+internal fun List<GlassBounds>.glow(): GlassGlow? = mapNotNull { it.glow }.maxByOrNull { it.strength }?.takeIf { it.strength > 0f }
+
+internal fun List<GlassBounds>.around(reach: Float): Rect = this
+    .map { Rect(it.center - Offset(it.halfSize.width, it.halfSize.height), it.halfSize * 2f) }
+    .reduce(Rect::union)
+    .inflate(reach)
+
 /**
- * Draws one batch's glass. Owns the batch's shader (uniforms are per batch)
- * and backdrop surface. The surface only covers the batch's shapes, grown by
+ * One shader for every page: Android copies its values into each effect it makes, and compiling
+ * one per button took longer than drawing the button.
+ */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private object PageGlass {
+    val shader = RuntimeShader(GlassShaderSource)
+}
+
+/**
+ * Draws one batch's glass onto a surface that only covers the batch's shapes, grown by
  * how far the shader can reach, instead of the whole scope.
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private class GlassBatchRenderer(private val surface: GlassBackdrop.Surface) {
-    private val shader = RuntimeShader(GlassShaderSource)
+private class GlassBatchRenderer(private val surface: GlassSurface) {
+    /** What [effect] was made for. When only the page behind the glass moved, the same one draws again. */
+    private var madeFor: List<Any?>? = null
+    private var effect: RenderEffect? = null
 
-    fun DrawScope.draw(batch: GlassBatch, appearance: GlassAppearance, page: Color, scopeBounds: IntRect) {
-        // The group's radius is every member's floor.
-        val groupMergePx = batch.mergeRadius.toPx()
-        val shapes = batch.members.map { it.bounds.copy(mergeRadius = maxOf(it.bounds.mergeRadius, groupMergePx)) }
+    fun DrawScope.draw(
+        shapes: List<GlassBounds>,
+        appearance: GlassAppearance,
+        page: Color,
+        scopeBounds: IntRect?,
+        backdrop: DrawScope.() -> Unit
+    ) {
         val blurRadiusPx = appearance.blurRadius.toPx()
         val thinnest = shapes.minOf { 2f * minOf(it.halfSize.width, it.halfSize.height) }
-        val reach = glassSampleReach(appearance, shapes.maxOf { it.mergeRadius }, blurRadiusPx, thinnest)
-        val bounds = shapes
-            .map { Rect(it.center - Offset(it.halfSize.width, it.halfSize.height), it.halfSize * 2f) }
-            .reduce(Rect::union)
-            .inflate(reach)
-            .roundOut()
-            .intersect(scopeBounds)
+        val bend = appearance.strength.toPx() + appearance.aberration.toPx()
+        val reach = glassSampleReach(bend, shapes.maxOf { it.mergeRadius }, blurRadiusPx, thinnest)
+        val bounds = shapes.around(reach).roundOut().let { if (scopeBounds != null) it.intersect(scopeBounds) else it }
         if (bounds.isEmpty) return
 
-        shader.setGlassAppearanceUniforms(this, appearance)
-        shader.setGlassGeometryUniforms(shapes, Offset(bounds.left.toFloat(), bounds.top.toFloat()))
-        with(surface) { draw(bounds, page, glassRenderEffect(shader, blurRadiusPx)) }
+        val origin = Offset(bounds.left.toFloat(), bounds.top.toFloat())
+        val key = listOf(shapes, appearance, origin, density)
+        val glass = effect?.takeIf { key == madeFor } ?: run {
+            val shader = PageGlass.shader
+            shader.setGlassAppearanceUniforms(this, appearance)
+            shader.setGlassGeometryUniforms(shapes, origin)
+            shader.setGlassGlowUniform(shapes.glow(), origin)
+            glassRenderEffect(shader, blurRadiusPx).also { effect = it; madeFor = key }
+        }
+        with(surface) { draw(bounds, page, glass, backdrop) }
     }
 
     fun release() = surface.release()

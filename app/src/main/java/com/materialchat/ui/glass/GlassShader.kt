@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 
 /**
  * Upper bound on shapes merged into one surface (one [GlassGroup]). The
@@ -53,6 +54,15 @@ internal val GlassShaderSource = """
     uniform float rimSharpness;
     uniform float rimStrength;
     uniform float rimFloor;
+    // How much of the page's own brightness is left, and how much stronger its colours get.
+    uniform float squeeze;
+    uniform float saturation;
+    // The thin dark line around the glass, and the shade inside its lower edge.
+    uniform float edgeShade;
+    uniform float edgeWidth;
+    // Light under a finger: x, y, strength.
+    uniform float3 glow;
+    uniform float glowRadius;
 
     const int MAX_GLASS = $MAX_GLASS_SHAPES;
     const float eps = 2.0;
@@ -156,6 +166,23 @@ internal val GlassShaderSource = """
         return normalize(float3(hL - hR, hD - hU, 2.0 * eps));
     }
 
+    // The page as the glass shows it: its brightness is pulled toward the tint's own, so whatever
+    // scrolls behind, text on the glass stays readable, and its colours come through stronger. That
+    // is what lets the tint be thin. Same maths as glassPage() in GlassControls.kt.
+    half3 settle(half3 seen, half alpha, float4 tint) {
+        if (tint.a <= 0.0) return seen;
+        const half3 luma = half3(0.2126, 0.7152, 0.0722);
+        half y = dot(seen, luma);
+        half level = mix(dot(half3(tint.rgb), luma) * alpha, y, half(squeeze));
+        return clamp(half3(level) + (seen - half3(y)) * half(saturation), half3(0.0), half3(alpha));
+    }
+
+    float glowAt(float2 point) {
+        if (glow.z <= 0.0) return 0.0;
+        float near = clamp(1.0 - length(point - glow.xy) / glowRadius, 0.0, 1.0);
+        return glow.z * near * near;
+    }
+
     half4 main(float2 point) {
         float4 tint;
         float d = sceneSDFTint(point, tint);
@@ -171,7 +198,10 @@ internal val GlassShaderSource = """
         // the four SDF passes sceneNormal takes. Same output as below.
         if (d > bevelWidth + eps) {
             half4 seen = background.eval(point);
-            return mix(seen, half4(half3(tint.rgb), 1.0), tint.a);
+            half4 plain = mix(half4(settle(seen.rgb, seen.a, tint), seen.a), half4(half3(tint.rgb), 1.0), half(tint.a));
+            float light = glowAt(point);
+            float shown = max(float(plain.a), light);
+            return half4(min(plain.rgb + half3(light), half3(shown)), half(shown));
         }
 
         float3 n = sceneNormal(point);
@@ -187,7 +217,7 @@ internal val GlassShaderSource = """
         half b = background.eval(point + offset - abOffset).b;
         half3 refracted_color = half3(r, middle.g, b);
 
-        half3 tinted_color = mix(refracted_color, half3(tint.rgb), tint.a);
+        half3 tinted_color = mix(settle(refracted_color, middle.a, tint), half3(tint.rgb), half(tint.a));
 
         // Angled, mirrored rim lighting.
         float fresnel = pow(1.0 - dot(n, viewDir), fresnelPower);
@@ -196,9 +226,14 @@ internal val GlassShaderSource = """
         float axis = dot(rimDir, lightDir);
         float directional = pow(abs(axis), rimSharpness);
         float rim = fresnel * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength;
-        // 1 over a page. In a menu there is nothing behind: the tint is what lets the page through.
-        float alpha = clamp(max(mix(float(middle.a), 1.0, tint.a), rim), 0.0, 1.0);
-        half3 lit = clamp(tinted_color + half3(rim), 0.0, half(alpha));
+        // A dark line around the edge and a soft shade inside the lower one: on a light page the
+        // white rim alone does not show.
+        float shade = edgeShade * clamp(1.0 - smoothstep(0.0, edgeWidth, d) + 0.6 * max(n.y, 0.0), 0.0, 1.0);
+        float light = rim * (1.0 - smoothstep(0.0, edgeWidth, edgeWidth - d) * 0.6) + glowAt(point);
+        // 1 over a page. With nothing behind (glass inside a list), the page shows through the tint.
+        float alpha = mix(float(middle.a), 1.0, tint.a);
+        alpha = clamp(max(mix(alpha, 1.0, shade), light), 0.0, 1.0);
+        half3 lit = clamp(tinted_color * half(1.0 - shade) + half3(light), half3(0.0), half3(alpha));
 
         return half4(lit, half(alpha)) * half(mask);
     }
@@ -213,14 +248,33 @@ internal fun RuntimeShader.setGlassAppearanceUniforms(
 ) = with(density) {
     setFloatUniform("extrusion", appearance.extrusion.toPx())
     setFloatUniform("bevelWidth", appearance.bevelWidth.toPx())
-    setFloatUniform("strength", appearance.strength)
-    setFloatUniform("aberration", appearance.aberration)
+    setFloatUniform("strength", appearance.strength.toPx())
+    setFloatUniform("aberration", appearance.aberration.toPx())
     setFloatUniform("lightAngle", Math.toRadians(45.0).toFloat())
     setFloatUniform("fresnelPower", 1f)
     setFloatUniform("rimSharpness", 4f)
     setFloatUniform("rimStrength", 1f)
     setFloatUniform("rimFloor", 0.15f)
+    setFloatUniform("squeeze", GLASS_SQUEEZE)
+    setFloatUniform("saturation", GLASS_SATURATION)
+    setFloatUniform("edgeShade", 0.16f)
+    setFloatUniform("edgeWidth", 1.2.dp.toPx())
+    setFloatUniform("glowRadius", GlowRadius.toPx())
 }
+
+/** How far the light under a finger reaches. */
+internal val GlowRadius = 72.dp
+
+/** The light under a finger: [at] in the shader's space, [strength] 0 = none. */
+data class GlassGlow(val at: Offset, val strength: Float)
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+internal fun RuntimeShader.setGlassGlowUniform(glow: GlassGlow?, origin: Offset) = setFloatUniform(
+    "glow",
+    (glow?.at?.x ?: 0f) - origin.x,
+    (glow?.at?.y ?: 0f) - origin.y,
+    glow?.strength ?: 0f
+)
 
 // Flattens up to MAX_GLASS_SHAPES shapes into the shader's fixed-size
 // geometry uniforms. `origin` re-bases each shape's scope-space center into
@@ -274,13 +328,12 @@ internal fun RuntimeShader.setGlassGeometryUniforms(shapes: List<GlassBounds>, o
 // a thin neck between merging shapes) looks past its own far edge. This is
 // most of the cost of glass: the blur runs over all of it, every frame.
 internal fun glassSampleReach(
-    appearance: GlassAppearance,
+    bendPx: Float,
     mergeRadiusPx: Float,
     blurRadiusPx: Float,
     thinnestPx: Float,
 ): Float {
-    val bend = appearance.strength + appearance.aberration
-    val past = if (mergeRadiusPx > 0f) bend else (bend - thinnestPx).coerceAtLeast(0f)
+    val past = if (mergeRadiusPx > 0f) bendPx else (bendPx - thinnestPx).coerceAtLeast(0f)
     return mergeRadiusPx + past + 2f * blurRadiusPx + 2f
 }
 

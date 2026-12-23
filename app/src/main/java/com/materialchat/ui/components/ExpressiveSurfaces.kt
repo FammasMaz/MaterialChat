@@ -1,5 +1,7 @@
 package com.materialchat.ui.components
 
+import androidx.compose.foundation.shape.CircleShape
+import com.materialchat.ui.glass.glassSheen
 import com.materialchat.ui.glass.GlassButton
 import com.materialchat.ui.glass.glassScope
 import androidx.compose.animation.animateColorAsState
@@ -250,7 +252,8 @@ fun ExpressiveFilledIconButton(
         enabled = enabled,
         modifier = modifier
             .size(48.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale },
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .glassSheen(CircleShape, interactionSource),
         interactionSource = interactionSource,
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = containerColor,
@@ -327,7 +330,8 @@ fun ExpressiveCardSurface(
     )
     ElevatedCard(
         onClick = onClick,
-        modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale },
+        modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+            .glassSheen(ExpressiveShapes.Card, interactionSource),
         shape = ExpressiveShapes.Card,
         colors = CardDefaults.elevatedCardColors(containerColor = color),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),

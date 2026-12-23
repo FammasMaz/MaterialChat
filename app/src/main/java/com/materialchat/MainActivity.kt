@@ -1,5 +1,8 @@
 package com.materialchat
 
+import com.materialchat.ui.glass.blurredBehindWindows
+import com.materialchat.ui.glass.LocalGlassWindows
+import com.materialchat.ui.glass.GlassWindows
 import com.materialchat.ui.glass.GlassHost
 import com.materialchat.ui.glass.GlassSupported
 import com.materialchat.ui.glass.glassScope
@@ -392,8 +395,12 @@ fun MaterialChatApp(
     var adHeight by remember { mutableStateOf(0.dp) }
 
     SharedTransitionLayout {
-    CompositionLocalProvider(LocalSharedTransitionScope provides this@SharedTransitionLayout) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    val glassWindows = remember { GlassWindows() }
+    CompositionLocalProvider(
+        LocalSharedTransitionScope provides this@SharedTransitionLayout,
+        LocalGlassWindows provides glassWindows
+    ) {
+    Box(modifier = Modifier.fillMaxSize().blurredBehindWindows(glassWindows)) {
         // The pages are what a glass toolbar bends.
         GlassHost(modifier = Modifier.fillMaxSize()) {
         // Main content - each screen handles its own Scaffold and insets

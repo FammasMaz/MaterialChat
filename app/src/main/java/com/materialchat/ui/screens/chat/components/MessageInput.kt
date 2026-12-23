@@ -5,6 +5,7 @@ import kotlin.math.roundToInt
 import androidx.compose.runtime.snapshotFlow
 import com.materialchat.ui.glass.glassShrink
 import com.materialchat.ui.glass.GlassScope
+import com.materialchat.ui.glass.GlassScopeImpl
 import com.materialchat.ui.glass.GlassHost
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -106,7 +107,9 @@ import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.rememberHapticFeedback
-import com.materialchat.ui.glass.GLASS_MENU_TINT
+import com.materialchat.ui.glass.GLASS_FROSTED_TINT
+import com.materialchat.ui.glass.GlassMenuAppearance
+import com.materialchat.ui.glass.glassPageBehind
 import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
 import com.materialchat.ui.glass.GlassAppearance
 import com.materialchat.ui.glass.GlassButton
@@ -638,6 +641,7 @@ private fun ImageActionMenu(
     val menuOffsetPx = with(density) { menuOffset.dp.toPx() }
 
     val pageHasGlass = glassScope() != null
+    val page = glassPageBehind()
     Popup(
         alignment = Alignment.BottomStart,
         offset = popupOffset(menuAnchorOffset, pageHasGlass, endAligned = false),
@@ -654,7 +658,7 @@ private fun ImageActionMenu(
             translationY = menuOffsetPx
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)
         }
-        PopupGlass(pageHasGlass, reveal) { menuGlass ->
+        PopupGlass(pageHasGlass, page, reveal) { menuGlass ->
         val menuGroup = remember { GlassGroup(mergeRadius = 6.dp) }
         Column(
             verticalArrangement = Arrangement.spacedBy(if (menuGlass != null) 4.dp else 2.dp),
@@ -721,7 +725,8 @@ private fun ImageActionPill(
             cornerRadius = 20.dp,
             group = glassGroup,
             minContrast = GLASS_TEXT_CONTRAST,
-            minTint = GLASS_MENU_TINT
+            minTint = GLASS_FROSTED_TINT,
+            appearance = GlassMenuAppearance
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
@@ -960,6 +965,7 @@ private fun ReasoningEffortSelector(
             }
         }
 
+        val page = glassPageBehind()
         if (menuVisible) {
             Popup(
                 alignment = Alignment.BottomEnd,
@@ -974,7 +980,7 @@ private fun ReasoningEffortSelector(
                     translationX = menuOffsetPx
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
                 }
-                PopupGlass(glass != null, reveal) { menuGlass ->
+                PopupGlass(glass != null, page, reveal) { menuGlass ->
                 // Drops of one piece of glass while they come out, separate values once they are there.
                 val menuGroup = remember { GlassGroup(mergeRadius = 0.dp) }
                 if (menuGlass != null) LaunchedEffect(menuGroup) {
@@ -1034,15 +1040,15 @@ private fun popupOffset(aboveAnchor: Int, glass: Boolean, endAligned: Boolean): 
     return IntOffset(if (endAligned) room else -room, room - aboveAnchor)
 }
 
-/** A menu is a window of its own, so its glass cannot bend the page; the page shows through its tint. */
+/** A menu is a window of its own; its glass bends the page under it. */
 @Composable
-private fun PopupGlass(on: Boolean, reveal: Modifier, content: @Composable (GlassScope?) -> Unit) {
+private fun PopupGlass(on: Boolean, behind: GlassScopeImpl?, reveal: Modifier, content: @Composable (GlassScope?) -> Unit) {
     if (!on) {
         content(null)
         return
     }
     // The reveal moves the whole host: glass does not follow a scale or a fade between it and the host.
-    GlassHost(modifier = reveal, page = Color.Transparent) { Box(Modifier.padding(PopupGlassRoom)) { content(glassScope()) } }
+    GlassHost(modifier = reveal, behind = behind) { Box(Modifier.padding(PopupGlassRoom)) { content(glassScope()) } }
 }
 
 @Composable
@@ -1084,7 +1090,8 @@ private fun ReasoningOptionPill(
             cornerRadius = if (selected) 16.dp else 24.dp,
             group = glassGroup,
             minContrast = GLASS_TEXT_CONTRAST,
-            minTint = GLASS_MENU_TINT,
+            minTint = GLASS_FROSTED_TINT,
+            appearance = GlassMenuAppearance,
             modifier = modifier
         ) {
             Row(

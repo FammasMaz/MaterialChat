@@ -1,5 +1,7 @@
 package com.materialchat.ui.components
 
+import androidx.compose.material3.SheetValue
+import com.materialchat.ui.glass.glassWindowColor
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,7 +36,10 @@ fun AppBottomSheet(
             onDismissRequest = onDismissRequest,
             sheetState = sheetState,
             shape = ExpressiveShapes.BottomSheet,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = glassWindowColor(
+                MaterialTheme.colorScheme.surfaceContainerLow,
+                open = sheetState.targetValue != SheetValue.Hidden
+            ),
             contentColor = MaterialTheme.colorScheme.onSurface
         ) {
             CompositionLocalProvider(LocalIndication provides contentIndication) { content() }

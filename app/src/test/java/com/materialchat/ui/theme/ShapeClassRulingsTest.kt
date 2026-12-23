@@ -51,7 +51,7 @@ class ShapeClassRulingsTest {
         return t.startsWith("//") || t.startsWith("/*") || t.startsWith("*")
     }
 
-    private val containerCall = Regex("(?<![A-Za-z0-9_.])(ElevatedCard|OutlinedCard|Card|AlertDialog|ModalBottomSheet)\\(")
+    private val containerCall = Regex("(?<![A-Za-z0-9_.])(ElevatedCard|OutlinedCard|Card|AppAlertDialog|AlertDialog|ModalBottomSheet)\\(")
     private val sharedSheetCall = Regex("(?m)^\\s*AppBottomSheet\\(")
     private val shapeArgument = Regex("(?<![A-Za-z0-9_])shape\\s*=\\s*([^,)]+)")
 
@@ -88,7 +88,8 @@ class ShapeClassRulingsTest {
     }
 
     private fun allSites(): List<Site> {
-        val found = scannedFiles().flatMap { sites(it) }
+        // AppAlertDialog hands its caller's shape on to the one AlertDialog.
+        val found = scannedFiles().filter { it.name != "AppAlertDialog.kt" }.flatMap { sites(it) }
         assertTrue("expected the container call sites to be found, got ${found.size}", found.size >= 40)
         return found
     }
@@ -118,7 +119,8 @@ class ShapeClassRulingsTest {
     @Test
     fun `dialogs rest on the Dialog token and modal sheets on the BottomSheet token`() {
         val sites = allSites()
-        val dialogs = sites.filter { it.composable == "AlertDialog" }
+        val dialogs = sites.filter { it.composable == "AppAlertDialog" }
+        assertEquals("only AppAlertDialog calls AlertDialog", emptyList<Site>(), sites.filter { it.composable == "AlertDialog" })
         val sheets = sites.filter { it.composable == "ModalBottomSheet" }
         assertTrue("expected the dialogs to be found, got ${dialogs.size}", dialogs.size >= 8)
         // Every sheet goes through AppBottomSheet, which sets the shape once and rounds the handle's highlight.

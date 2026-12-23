@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.conversations.components
 
+import com.materialchat.ui.glass.glassSheen
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -124,6 +125,7 @@ fun ConversationItem(
         modifier = modifier
             .fillMaxWidth()
             .scale(scale)
+            .glassSheen(rowShape, interactionSource)
             .clip(rowShape)
             .background(backgroundColor)
             .combinedClickable(
@@ -143,6 +145,7 @@ fun ConversationItem(
             Box(
                 modifier = Modifier
                     .size(ExpressiveSizes.Tile)
+                    .glassSheen(tileShape)
                     .clip(tileShape)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center

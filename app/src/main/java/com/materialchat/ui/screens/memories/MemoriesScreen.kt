@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.memories
 
+import com.materialchat.ui.components.AppAlertDialog
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -173,7 +173,7 @@ fun MemoriesScreen(
     }
 
     if (showDeleteAllDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showDeleteAllDialog = false },
             modifier = Modifier.dialogEntrance(),
             icon = { Icon(Icons.Outlined.Delete, contentDescription = null) },

@@ -2,6 +2,7 @@
 
 package com.materialchat.ui.screens.settings
 
+import com.materialchat.ui.components.AppAlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -82,7 +83,7 @@ fun AssistantVoiceSettingsPanel(viewModel: AssistantVoiceSettingsViewModel = hil
     if (loaded == null) {
         // W4: the one dialog shape and entrance, like the loaded dialog below and every other
         // AlertDialog in Settings (docs/audit-cross-surface-w4.md, section 7).
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { open = false },
             modifier = Modifier.dialogEntrance(),
             shape = ExpressiveShapes.Dialog,
@@ -96,7 +97,7 @@ fun AssistantVoiceSettingsPanel(viewModel: AssistantVoiceSettingsViewModel = hil
     LaunchedEffect(draft.providerId, providers) { viewModel.loadModels(draft.providerId) }
     var key by remember { mutableStateOf("") }
     var removeKey by remember { mutableStateOf(false) }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { if (!saving) open = false },
         modifier = Modifier.dialogEntrance(),
         shape = ExpressiveShapes.Dialog,

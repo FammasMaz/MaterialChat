@@ -1,5 +1,6 @@
 package com.materialchat.ui.navigation
 
+import com.materialchat.ui.glass.glassSheen
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -258,7 +259,8 @@ internal fun ToolbarDestinationPill(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-            },
+            }
+            .then(if (selected) Modifier.glassSheen(ExpressiveShapes.Chip, interactionSource) else Modifier),
         shape = ExpressiveShapes.Chip,
         color = container,
         contentColor = contentColor,

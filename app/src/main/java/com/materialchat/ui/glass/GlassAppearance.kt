@@ -10,16 +10,16 @@ import androidx.compose.ui.unit.lerp
  * The appearance knobs worth tuning by hand: how wide the beveled edge is, how
  * far the glass is extruded off the background, how hard that bevel bends
  * the light passing through it, how far the color channels split apart
- * (chromatic aberration, in px at full refraction), and how much the backdrop
+ * (chromatic aberration, at full refraction), and how much the backdrop
  * is blurred before it's refracted (0 = sharp). Set on a [GlassScope], or per
- * glass element to override it.
+ * glass element to override it. All in dp, so glass bends the same on every screen.
  */
 data class GlassAppearance(
     val bevelWidth: Dp = 20.dp,
     val extrusion: Dp = 6.dp,
-    val strength: Float = 100f,
-    val aberration: Float = 32f,
-    val blurRadius: Dp = 2.dp,
+    val strength: Dp = 38.dp,
+    val aberration: Dp = 7.dp,
+    val blurRadius: Dp = 3.dp,
 )
 
 /**

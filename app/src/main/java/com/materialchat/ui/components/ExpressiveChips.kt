@@ -1,5 +1,6 @@
 package com.materialchat.ui.components
 
+import com.materialchat.ui.glass.glassSheen
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -104,7 +105,7 @@ fun ExpressiveFilterChip(
         selected = selected,
         onClick = clickWithHaptics,
         label = label,
-        modifier = modifier.height(ExpressiveChipDefaults.Height).scale(scale),
+        modifier = modifier.height(ExpressiveChipDefaults.Height).scale(scale).glassSheen(shape, interactionSource),
         enabled = enabled,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
@@ -138,7 +139,7 @@ fun ExpressiveAssistChip(
     AssistChip(
         onClick = clickWithHaptics,
         label = label,
-        modifier = modifier.height(ExpressiveChipDefaults.Height).scale(scale),
+        modifier = modifier.height(ExpressiveChipDefaults.Height).scale(scale).glassSheen(shape, interactionSource),
         enabled = enabled,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
@@ -171,7 +172,7 @@ fun ExpressiveSuggestionChip(
     SuggestionChip(
         onClick = clickWithHaptics,
         label = label,
-        modifier = modifier.height(ExpressiveChipDefaults.Height).scale(scale),
+        modifier = modifier.height(ExpressiveChipDefaults.Height).scale(scale).glassSheen(shape, interactionSource),
         enabled = enabled,
         icon = icon,
         shape = shape,

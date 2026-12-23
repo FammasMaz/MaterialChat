@@ -16,6 +16,9 @@ import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.rectangle
 import androidx.graphics.shapes.toPath
+import com.materialchat.ui.glass.GlassCornerRadii
+import com.materialchat.ui.glass.GlassCorners
+import com.materialchat.ui.glass.resolve
 
 /** The G2 corner smoothing every squircle token in the app draws (0 = circular, 1 = maximum). */
 const val SquircleSmoothing = 0.65f
@@ -47,6 +50,13 @@ class SquircleShape(
     /** Symmetric squircle: the same [cornerRadius] on every corner. */
     constructor(cornerRadius: Dp, smoothing: Float = SquircleSmoothing) :
         this(cornerRadius, cornerRadius, cornerRadius, cornerRadius, smoothing)
+
+    /** The corners in px, physical left and right, for glass that follows this shape. */
+    internal fun cornerRadii(size: Size, layoutDirection: LayoutDirection, density: Density): GlassCornerRadii {
+        val limit = minOf(size.width, size.height) / 2f
+        return GlassCorners(topStart, topEnd, bottomEnd, bottomStart)
+            .resolve(layoutDirection) { with(density) { it.toPx() }.coerceIn(0f, limit) }
+    }
 
     private val symmetric: Boolean =
         topStart == topEnd && topEnd == bottomEnd && bottomEnd == bottomStart
@@ -129,6 +139,11 @@ class TopSquircleShape(
     private val cornerRadius: Dp,
     private val smoothing: Float = SquircleSmoothing
 ) : Shape {
+    internal fun cornerRadii(size: Size, density: Density): GlassCornerRadii {
+        val radius = with(density) { cornerRadius.toPx() }.coerceIn(0f, minOf(size.width, size.height) / 2f)
+        return GlassCornerRadii(radius, radius, 0f, 0f)
+    }
+
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         if (size.width <= 0f || size.height <= 0f) return Outline.Rectangle(size.toRect())
         return Outline.Generic(roundedPolygon(size, density).toPath().asComposePath())

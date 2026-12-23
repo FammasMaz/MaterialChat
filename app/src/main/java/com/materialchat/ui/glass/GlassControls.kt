@@ -1,5 +1,8 @@
 package com.materialchat.ui.glass
 
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.animation.animateContentSize
 import com.materialchat.ui.theme.particles.rememberParticleMotionGate
 import androidx.compose.ui.platform.LocalView
@@ -56,7 +59,8 @@ import com.materialchat.ui.theme.ThemeContrast
 /** Glass needs a runtime shader. */
 val GlassSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-private class GlassPage(val scope: GlassScope, val view: View)
+/** @param scope where glass draws; null inside a list. @param page the page a menu opens over. */
+private class GlassPage(val scope: GlassScope?, val view: View, val page: GlassScopeImpl?)
 
 private val LocalGlassPage = compositionLocalOf<GlassPage?> { null }
 
@@ -71,9 +75,48 @@ fun glassScope(): GlassScope? {
     return page?.scope?.takeIf { page.view === view }
 }
 
-/** Content that scrolls. Glass draws above the whole page, so a glass button in here would slide over the header. */
+/**
+ * The page a menu is over, for its glass to bend; null with glass off, and in a sheet or a dialog,
+ * which hide the page. Call it where the menu opens, not in the menu.
+ */
 @Composable
-fun NoGlass(content: @Composable () -> Unit) = CompositionLocalProvider(LocalGlassPage provides null, content)
+internal fun glassPageBehind(): GlassScopeImpl? {
+    val page = LocalGlassPage.current
+    val view = LocalView.current
+    return page?.page?.takeIf { page.view === view }
+}
+
+/**
+ * Content that scrolls. Glass draws above the whole page, so a glass button in here would slide over
+ * the header: it gets a [glassSheen] instead, or its own [InlineGlass].
+ */
+@Composable
+fun NoGlass(content: @Composable () -> Unit) {
+    val outer = LocalGlassPage.current
+    val inside = remember(outer) { outer?.let { GlassPage(null, it.view, it.page) } }
+    CompositionLocalProvider(LocalGlassPage provides inside, content = content)
+}
+
+/**
+ * A small group of glass that scrolls with its list, like the buttons under a reply. It draws where
+ * it is, on the plain page, so its pieces can melt into each other but bend nothing.
+ */
+@Composable
+internal fun InlineGlass(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val scope = remember { GlassScopeImpl(flat = true) }
+    val on = LocalGlassControls.current && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val host = if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        modifier.then(GlassScopeElement(scope, GlassAppearance(), Color.Transparent))
+    } else {
+        modifier
+    }
+    val outer = LocalGlassPage.current
+    val view = LocalView.current
+    val inside = remember(outer, view, on) { if (on) GlassPage(scope, view, outer?.page) else outer }
+    Box(host, propagateMinConstraints = true) {
+        CompositionLocalProvider(LocalGlassPage provides inside, content = content)
+    }
+}
 
 /** Decoration that never stops, stops with glass: each of its frames would draw all glass on the page again. */
 @Composable
@@ -83,22 +126,24 @@ fun endlessDecorationAllowed(): Boolean = rememberParticleMotionGate().motionAll
  * A page whose floating controls can be glass. Its other content is what the glass bends, and the
  * glass draws above that content. With the setting off it is a plain Box, and turning the setting on
  * or off keeps the page's state. [page] is the colour the glass sees where the content is empty.
+ * [behind] is for a menu: its glass bends the content of that page ([glassPageBehind]).
  */
 @Composable
-fun GlassHost(
+internal fun GlassHost(
     modifier: Modifier = Modifier,
     page: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    behind: GlassScopeImpl? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val scope = remember { GlassScopeImpl() }
     val on = LocalGlassControls.current && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val host = if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        modifier.then(GlassScopeElement(scope, GlassAppearance(), page))
+        modifier.then(GlassScopeElement(scope, GlassAppearance(), page, behind))
     } else {
         modifier
     }
     val view = LocalView.current
-    val glassPage = remember(scope, view, on) { if (on) GlassPage(scope, view) else null }
+    val glassPage = remember(scope, view, on) { if (on) GlassPage(scope, view, scope) else null }
     Box(host) {
         CompositionLocalProvider(LocalGlassPage provides glassPage) { content() }
     }
@@ -110,40 +155,73 @@ internal const val GLASS_ICON_CONTRAST = 3.0
 /** Contrast text needs on its glass. */
 internal const val GLASS_TEXT_CONTRAST = 4.5
 
-/**
- * The least tint of glass in a menu. A menu is a window of its own: its glass cannot blur the page, so
- * with the usual tint the message behind it reads as sharply as the menu's own words.
- */
+/** The least tint of glass in a menu that has no page to blur, so what is behind it stays faint. */
 internal const val GLASS_MENU_TINT = 0.92f
 
+/** The least tint of a menu's glass over a page. It is full of small words, so it also blurs more. */
+internal const val GLASS_FROSTED_TINT = 0.65f
+internal val GlassMenuAppearance = GlassAppearance(blurRadius = 10.dp).sizedFor(48.dp)
+
+/** Glass for a whole menu in its own window, bending the page [behind] it. */
+@Composable
+internal fun Modifier.glassMenu(behind: GlassScopeImpl, cornerRadius: Dp, tint: Color): Modifier {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return this
+    val scope = remember { GlassScopeImpl() }
+    val host = GlassScopeElement(scope, GlassMenuAppearance, MaterialTheme.colorScheme.surfaceContainerLow, behind)
+    return with(scope) {
+        this@glassMenu then host then Modifier.glass(cornerRadius, tint.copy(alpha = tint.alpha.coerceAtLeast(GLASS_FROSTED_TINT)))
+    }
+}
+
+/** How much of the page's brightness is left behind glass. */
+internal const val GLASS_SQUEEZE = 0.4f
+
+/** How much stronger the page's colours get behind glass. */
+internal const val GLASS_SATURATION = 1.4f
+
+private fun luma(color: Color): Float = 0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
+
+/** A colour of the page as glass tinted with [container] shows it, before the tint: settle() in the shader. */
+internal fun glassPage(seen: Color, container: Color): Color {
+    val y = luma(seen)
+    val level = luma(container).let { it + (y - it) * GLASS_SQUEEZE }
+    fun channel(value: Float) = (level + (value - y) * GLASS_SATURATION).coerceIn(0f, 1f)
+    return Color(channel(seen.red), channel(seen.green), channel(seen.blue))
+}
+
 /**
- * The design's tint is 75% [container]; text and icons keep [minContrast] over the lightest and the
- * darkest thing the page can put behind the glass, so some colours need a denser tint.
+ * The design's tint is half [container]; text and icons keep [minContrast] over anything in [behind],
+ * so some colours need a denser tint.
  */
 internal fun glassTint(container: Color, content: Color, behind: List<Color>, minContrast: Double): Color {
     var alpha = GLASS_TINT_ALPHA
     while (alpha < 1f) {
         val tint = container.copy(alpha = alpha)
-        if (behind.all { ThemeContrast.contrastRatio(content, tint.compositeOver(it)) >= minContrast }) return tint
+        if (behind.all { ThemeContrast.contrastRatio(content, tint.compositeOver(glassPage(it, container))) >= minContrast }) return tint
         alpha += 0.05f
     }
     return container
 }
 
-private const val GLASS_TINT_ALPHA = 0.75f
+private const val GLASS_TINT_ALPHA = 0.5f
 
-/** [glassTint] over this theme's page and text colours. */
+/** A picture in a chat can put any colour behind the glass. */
+internal val GlassWorstColours = listOf(
+    Color.White, Color.Black, Color.Red, Color.Green, Color.Blue, Color.Yellow, Color.Cyan, Color.Magenta
+)
+
+/** [glassTint] over anything this page can show. */
 @Composable
 internal fun rememberGlassTint(container: Color, content: Color, minContrast: Double = GLASS_ICON_CONTRAST): Color {
     val scheme = MaterialTheme.colorScheme
     return remember(container, content, minContrast, scheme.surface, scheme.onSurface) {
-        glassTint(container, content, listOf(scheme.surface, scheme.onSurface), minContrast)
+        glassTint(container, content, GlassWorstColours + scheme.surface + scheme.onSurface, minContrast)
     }
 }
 
 /**
- * A round glass button. It has no ripple: pressed, it squishes into a rounded square and grows a
- * little, like every glass piece ([PressShape]). [cornerRadius] is the resting corner, so a state can
+ * A round glass button. It has no ripple: pressed, it squishes into a rounded square, grows a
+ * little, like every glass piece ([PressShape]), and lights up under the finger. [cornerRadius] is the resting corner, so a state can
  * be a shape. With a [shape] it rests as that expressive shape instead, when the user picked those.
  */
 @Composable
@@ -184,6 +262,7 @@ internal fun GlassScope.GlassButton(
     )
     val glyph by animateColorAsState(contentColor, ExpressiveMotion.Effects.color(), label = "glassButtonContent")
     val scale = PressShape.scale(press.value)
+    val glow = rememberGlassGlow(interactionSource) { press.value }
     val wave = rememberGlassWave(
         shape = shape.takeIf { LocalControlShapeStyle.current == AppPreferences.ControlShapeStyle.EXPRESSIVE },
         startAngle = startAngle,
@@ -200,7 +279,8 @@ internal fun GlassScope.GlassButton(
                 group = group,
                 scale = scale,
                 appearance = appearance,
-                wave = wave
+                wave = wave,
+                glow = glow
             )
             .combinedClickable(
                 enabled = enabled,
@@ -221,6 +301,17 @@ internal fun GlassScope.GlassButton(
     ) {
         CompositionLocalProvider(LocalContentColor provides glyph) { content() }
     }
+}
+
+/** Light where the finger went down, as strong as the [press]. */
+@Composable
+internal fun rememberGlassGlow(interactionSource: InteractionSource, press: () -> Float): GlassGlow? {
+    var at by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(interactionSource) {
+        interactionSource.interactions.collect { if (it is PressInteraction.Press) at = it.pressPosition }
+    }
+    val strength = press().coerceIn(0f, 1f) * GLASS_GLOW
+    return if (strength > 0.01f) GlassGlow(at, strength) else null
 }
 
 /** The waves of an expressive shape; it goes flat before it turns into another one, or while [flat]. */

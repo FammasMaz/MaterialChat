@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.glass.glassSheen
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
@@ -113,6 +114,7 @@ internal fun WebSearchSourcesCarousel(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
+                .glassSheen(containerShape)
                 .clip(containerShape)
                 .clickable(role = Role.Button, onClick = deliver)
                 .tapThroughScroll(onClick = deliver)
@@ -291,6 +293,7 @@ private fun WebSearchSourceCard(
             // + 10 = 144dp); the card now fills the carousel and the image absorbs the rest.
             .fillMaxHeight()
             .expressivePressScale(isPressed)
+            .glassSheen(cardShape, interactionSource)
             .clip(cardShape)
             .clickable(
                 interactionSource = interactionSource,

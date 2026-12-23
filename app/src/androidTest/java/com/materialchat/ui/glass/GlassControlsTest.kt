@@ -1,5 +1,19 @@
 package com.materialchat.ui.glass
 
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.materialchat.ui.components.ExpressiveButton
+import com.materialchat.ui.components.AppDropdownMenu
+import com.materialchat.ui.components.AppBottomSheet
+import com.materialchat.ui.components.AppAlertDialog
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
 import com.materialchat.ui.screens.search.components.ChatSearchBar
@@ -535,11 +549,152 @@ class GlassControlsTest {
         compose.runOnIdle { assertEquals(ConversationListFilter.ARCHIVED, filter) }
     }
 
+    /** They scroll with the reply, so their glass is drawn with them, and melts together where it is pressed. */
+    @Test
+    fun theButtonsUnderAReplyAreGlassAndWork() {
+        val listState = LazyListState()
+        var copied = 0
+        var glassIn by mutableStateOf(true)
+        compose.setContent {
+            Themed(glass = glassIn) { GlassHost(Modifier.fillMaxSize()) { Chat(listState, onCopy = { copied++ }) } }
+        }
+        compose.waitForIdle()
+        val copy = compose.onAllNodesWithContentDescription("Copy message").onLast()
+        val glass = picture(copy)
+        save(picture(), "glass-reply-buttons")
+        copy.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(200)
+        save(picture(), "glass-reply-buttons-pressed")
+        copy.performTouchInput { up() }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(1, copied) }
+
+        glassIn = false
+        compose.waitForIdle()
+        val solid = picture(compose.onAllNodesWithContentDescription("Copy message").onLast())
+        fun contrast(picture: Bitmap): Int {
+            // Straight down through the button, left of its icon: glass has an edge there, a solid one does not.
+            val x = picture.width / 5
+            val column = (picture.height / 4 until picture.height * 3 / 4).map { android.graphics.Color.green(picture.getPixel(x, it)) }
+            return column.max() - column.min()
+        }
+        val top = (0 until glass.height).map { android.graphics.Color.green(glass.getPixel(glass.width / 5, it)) }
+        val plain = (0 until solid.height).map { android.graphics.Color.green(solid.getPixel(solid.width / 5, it)) }
+        assertTrue("glass has an edge: $top, solid: $plain", top.max() - top.min() > plain.max() - plain.min() + 4)
+        assertTrue("and a calm middle", contrast(glass) < 60)
+    }
+
+    /** A menu is a window of its own: its glass shows the page it opened over, blurred. */
+    @Test
+    fun aMenuShowsThePageUnderIt() {
+        var menu = Offset.Zero
+        compose.setContent {
+            Themed {
+                GlassHost(Modifier.fillMaxSize()) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val stripe = 32.dp.toPx()
+                        repeat((size.width / stripe).toInt() + 1) { i ->
+                            drawRect(if (i % 2 == 0) Color.Black else Color.White, Offset(i * stripe, 0f), Size(stripe, size.height))
+                        }
+                    }
+                    Box(Modifier.align(Alignment.Center)) {
+                        AppDropdownMenu(expanded = true, onDismissRequest = {}) {
+                            Box(Modifier.size(200.dp, 160.dp).onGloballyPositioned { menu = it.positionOnScreen() })
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val screen = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        save(screen, "glass-menu-over-stripes")
+        val dp = compose.density.density
+        val row = (30..170).map { android.graphics.Color.green(screen.getPixel((menu.x + it * dp).toInt(), (menu.y + 80 * dp).toInt())) }
+        assertTrue("the page shows through the menu, faintly: $row", row.max() - row.min() in 5..90)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun thePageBlursBehindASheetAndADialog() {
+        val windows = GlassWindows()
+        var dialog by mutableStateOf(false)
+        var sheet by mutableStateOf(false)
+        compose.setContent {
+            Themed {
+                CompositionLocalProvider(LocalGlassWindows provides windows) {
+                    Box(Modifier.fillMaxSize().blurredBehindWindows(windows)) {
+                        GlassHost(Modifier.fillMaxSize()) { Chat(LazyListState()) }
+                    }
+                    if (dialog) {
+                        AppAlertDialog(
+                            onDismissRequest = { dialog = false },
+                            confirmButton = { ExpressiveButton(onClick = { dialog = false }, text = "Delete") },
+                            title = { Text("Delete this chat?") },
+                            text = { Text("You can undo this for a few seconds.") }
+                        )
+                    }
+                    if (sheet) {
+                        AppBottomSheet(onDismissRequest = { sheet = false }, sheetState = rememberModalBottomSheetState()) {
+                            Text("A sheet of glass", Modifier.padding(24.dp).height(240.dp))
+                        }
+                    }
+                }
+            }
+        }
+        compose.runOnIdle { assertEquals(0, windows.open) }
+        dialog = true
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals("the page blurs", 1, windows.open) }
+        saveScreen("glass-dialog")
+        compose.onNodeWithText("Delete").performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals("and is sharp again", 0, windows.open) }
+
+        sheet = true
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(1, windows.open) }
+        saveScreen("glass-sheet")
+        sheet = false
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(0, windows.open) }
+    }
+
+    /** What scrolls keeps its own colour and gets a glass edge, brightest at the top left and the bottom right. */
+    @Test
+    fun aCardGetsAGlassEdgeOnlyWithGlassOn() {
+        var glassIn by mutableStateOf(true)
+        compose.setContent {
+            Themed(glass = glassIn) {
+                Surface(Modifier.fillMaxSize(), color = Color.Black) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.testTag("card").size(200.dp, 120.dp)
+                                .glassSheen(RoundedCornerShape(24.dp))
+                                .background(Color(0xFF808080), RoundedCornerShape(24.dp))
+                        )
+                    }
+                }
+            }
+        }
+        fun corner(): Pair<Int, Int> {
+            val card = picture(compose.onNodeWithTag("card"))
+            save(card, "glass-card-$glassIn")
+            val green = (0 until card.height / 2).map { android.graphics.Color.green(card.getPixel(it, it)) }
+            return green.max() to android.graphics.Color.green(card.getPixel(card.width / 2, card.height / 2))
+        }
+        val (edge, middle) = corner()
+        assertTrue("an edge brighter than the card: $edge, $middle", edge > middle + 15)
+        assertEquals("the card keeps its colour", 128, middle)
+        glassIn = false
+        compose.waitForIdle()
+        assertEquals("no edge with glass off", 128 to 128, corner())
+    }
+
     @Composable
-    private fun Themed(dark: Boolean = false, content: @Composable () -> Unit) = MaterialChatTheme(
+    private fun Themed(dark: Boolean = false, glass: Boolean = true, content: @Composable () -> Unit) = MaterialChatTheme(
         themeMode = if (dark) AppPreferences.ThemeMode.DARK else AppPreferences.ThemeMode.LIGHT,
         dynamicColor = false,
-        glassControls = true,
+        glassControls = glass,
         content = content
     )
 
@@ -550,7 +705,8 @@ class GlassControlsTest {
         onSend: () -> Unit = {},
         headerHeight: Dp = 0.dp,
         headerCollapsed: Boolean = false,
-        onEffort: (ReasoningEffort) -> Unit = {}
+        onEffort: (ReasoningEffort) -> Unit = {},
+        onCopy: () -> Unit = {}
     ) {
         val messages = List(40) { index ->
             Message(
@@ -577,7 +733,7 @@ class GlassControlsTest {
             onSendMessage = onSend,
             onGenerateImage = {},
             onCancelStreaming = {},
-            onCopyMessage = {},
+            onCopyMessage = { onCopy() },
             onRegenerateResponse = {},
             onBranchFromMessage = {},
             onRedoWithModel = {},

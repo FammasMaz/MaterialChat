@@ -3,6 +3,7 @@
 package com.materialchat.ui.glass
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -14,6 +15,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 
 internal data class GlassElement(
     val scope: GlassScopeImpl,
@@ -24,11 +26,12 @@ internal data class GlassElement(
     val appearance: GlassAppearance?,
     val mergeRadius: Dp,
     val wave: GlassWave?,
+    val glow: GlassGlow?,
 ) : ModifierNodeElement<GlassElementNode>() {
-    override fun create() = GlassElementNode(scope, corners, tint, group, scale, appearance, mergeRadius, wave)
+    override fun create() = GlassElementNode(scope, corners, tint, group, scale, appearance, mergeRadius, wave, glow)
 
     override fun update(node: GlassElementNode) =
-        node.update(scope, corners, tint, group, scale, appearance, mergeRadius, wave)
+        node.update(scope, corners, tint, group, scale, appearance, mergeRadius, wave, glow)
 }
 
 /**
@@ -47,6 +50,7 @@ internal class GlassElementNode(
     appearance: GlassAppearance?,
     mergeRadius: Dp,
     wave: GlassWave?,
+    glow: GlassGlow?,
 ) : Modifier.Node(),
     DrawModifierNode,
     GlobalPositionAwareModifierNode,
@@ -68,11 +72,15 @@ internal class GlassElementNode(
         private set
     var wave: GlassWave? = wave
         private set
+    var glow: GlassGlow? = glow
+        private set
 
     var coordinates: LayoutCoordinates? = null
         private set
     var contentLayer: GraphicsLayer? = null
         private set
+    private var placed: Offset? = null
+    private var placedSize = IntSize.Zero
 
     override fun onAttach() {
         scope.register(this)
@@ -94,6 +102,7 @@ internal class GlassElementNode(
         appearance: GlassAppearance?,
         mergeRadius: Dp,
         wave: GlassWave?,
+        glow: GlassGlow?,
     ) {
         if (scope !== this.scope) {
             this.scope.unregister(this)
@@ -107,6 +116,7 @@ internal class GlassElementNode(
         this.appearance = appearance
         this.mergeRadius = mergeRadius
         this.wave = wave
+        this.glow = glow
         // Appearance-only changes (e.g. an animated scale) don't move the
         // node, so onGloballyPositioned won't redraw the overlay for them.
         scope.invalidate()
@@ -114,10 +124,21 @@ internal class GlassElementNode(
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         this.coordinates = coordinates
+        if (scope.flat) {
+            // Scrolling the list moves the scope along: nothing to draw again.
+            val place = scope.coordinates?.takeIf { it.isAttached }?.localPositionOf(coordinates, Offset.Zero)
+            if (place != null && place == placed && coordinates.size == placedSize) return
+            placed = place
+            placedSize = coordinates.size
+        }
         scope.invalidate()
     }
 
     override fun ContentDrawScope.draw() {
+        if (scope.flat) {
+            drawContent()
+            return
+        }
         val layer = contentLayer
             ?: currentValueOf(LocalGraphicsContext).createGraphicsLayer().also { contentLayer = it }
         // Recorded, not drawn: the scope draws it above the glass. Later

@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.glass.glassSheen
 import android.graphics.BitmapFactory
 import android.util.Base64
 import android.widget.Toast
@@ -1407,6 +1408,7 @@ private fun MemoryDisclosure(
                 )
         ) {
             Surface(
+                modifier = Modifier.glassSheen(ExpressiveShapes.DisclosurePanel),
                 shape = ExpressiveShapes.DisclosurePanel,
                 // The palette's memoryPanel slot: surfaceContainerHighest at 0.86 composited over
                 // the assistant bubble this panel sits in, so the fill is the opaque colour the
@@ -1499,6 +1501,7 @@ private fun MemoryIndicatorChip(
                 scaleX = scale
                 scaleY = scale
             }
+            .glassSheen(RoundedCornerShape(cornerRadius), interactionSource)
             // Long chats: the list consumes the down while its scroll is in progress, so the
             // Surface's own clickable never sees the tap. This path takes over only then.
             .tapThroughScroll(onClick = deliver)
@@ -1765,7 +1768,8 @@ private fun ImageGenerationLoadingCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(1f),
+            .aspectRatio(1f)
+            .glassSheen(ExpressiveShapes.Card),
         shape = ExpressiveShapes.Card,
         // The palette's imageLoadingCard slot: primaryContainer at 0.55 composited over the
         // assistant bubble, with the content colour gated on that fill (W7 chat part 3).

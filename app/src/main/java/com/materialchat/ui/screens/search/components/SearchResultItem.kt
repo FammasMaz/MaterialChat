@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.search.components
 
+import com.materialchat.ui.glass.glassSheen
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -109,6 +110,7 @@ fun SearchResultItem(
         modifier = modifier
             .fillMaxWidth()
             .scale(scale)
+            .glassSheen(rowShape, interactionSource)
             .clip(rowShape)
             .background(backgroundColor)
             .combinedClickable(
@@ -130,6 +132,7 @@ fun SearchResultItem(
             Box(
                 modifier = Modifier
                     .size(ExpressiveSizes.Tile)
+                    .glassSheen(SquircleShape(tileCorner.coerceAtLeast(0.dp)))
                     .clip(SquircleShape(tileCorner.coerceAtLeast(0.dp)))
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center

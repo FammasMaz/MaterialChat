@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.glass.glassSheen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,7 +59,7 @@ fun DateSeparator(
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            modifier = Modifier.padding(horizontal = 10.dp)
+            modifier = Modifier.padding(horizontal = 10.dp).glassSheen(CustomShapes.Pill)
         ) {
             Text(
                 text = formatDateLabel(timestampMs),
