@@ -431,7 +431,7 @@ class GlassControlsTest {
         val clover = picture(compose.onNodeWithTag("clover"))
         save(clover, "glass-clover")
         val middle = clover.width / 2
-        val out = (middle * 0.88f).toInt()
+        val out = (middle * 0.96f).toInt()
         val slanted = (out * 0.7071f).toInt()
         val between = clover.getPixel(middle + out, middle)
         val leaf = clover.getPixel(middle + slanted, middle + slanted)

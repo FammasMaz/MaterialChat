@@ -40,6 +40,8 @@ internal val GlassShaderSource = """
     // Round shapes with lobes (cookie, clover, flower): x = lobes, y = their depth as a share of
     // the radius, z = rotation, w = how much of it shows (0 = the rounded rect).
     uniform float4 waves[$MAX_GLASS_SHAPES];
+    // How much bigger than its circle each of those shapes is drawn.
+    uniform float fills[$MAX_GLASS_SHAPES];
 
     // Shared appearance.
     uniform float extrusion;
@@ -71,10 +73,10 @@ internal val GlassShaderSource = """
     }
 
     // sdRoundedRect, or a circle whose edge moves in and out `wave.x` times.
-    float sdShape(float2 p, float2 halfSize, float4 radii, float4 wave) {
+    float sdShape(float2 p, float2 halfSize, float4 radii, float4 wave, float fill) {
         float rect = sdRoundedRect(p, halfSize, radii);
         if (wave.w <= 0.0) return rect;
-        float radius = min(halfSize.x, halfSize.y);
+        float radius = min(halfSize.x, halfSize.y) * fill;
         float angle = wave.x * (atan(p.y, p.x + 1e-4) - wave.z);
         float edge = radius * (1.0 - wave.y + wave.y * cos(angle));
         float r = length(p);
@@ -102,7 +104,7 @@ internal val GlassShaderSource = """
         float nearestMerge = 0.0;
         for (int i = 0; i < MAX_GLASS; i++) {
             if (i >= count) break;
-            float di = sdShape(point - centers[i], halfSizes[i], cornerRadii[i], waves[i]);
+            float di = sdShape(point - centers[i], halfSizes[i], cornerRadii[i], waves[i], fills[i]);
             float merge = mergeRadii[i];
             d = smoothUnion(d, di, max(merge, nearestMerge));
             if (di > nearest) {
@@ -124,7 +126,7 @@ internal val GlassShaderSource = """
         tint = float4(0.0);
         for (int i = 0; i < MAX_GLASS; i++) {
             if (i >= count) break;
-            float di = sdShape(point - centers[i], halfSizes[i], cornerRadii[i], waves[i]);
+            float di = sdShape(point - centers[i], halfSizes[i], cornerRadii[i], waves[i], fills[i]);
             float merge = mergeRadii[i];
             float k = max(merge, nearestMerge);
             float h = k <= 0.0
@@ -232,6 +234,7 @@ internal fun RuntimeShader.setGlassGeometryUniforms(shapes: List<GlassBounds>, o
     val tints = FloatArray(MAX_GLASS_SHAPES * 4)
     val merges = FloatArray(MAX_GLASS_SHAPES)
     val waves = FloatArray(MAX_GLASS_SHAPES * 4)
+    val fills = FloatArray(MAX_GLASS_SHAPES) { 1f }
     active.forEachIndexed { i, b ->
         merges[i] = b.mergeRadius
         b.wave?.let { wave ->
@@ -239,6 +242,7 @@ internal fun RuntimeShader.setGlassGeometryUniforms(shapes: List<GlassBounds>, o
             waves[i * 4 + 1] = wave.depth
             waves[i * 4 + 2] = Math.toRadians(wave.angle.toDouble()).toFloat()
             waves[i * 4 + 3] = wave.amount.coerceIn(0f, 1f)
+            fills[i] = wave.fill
         }
         centers[i * 2] = b.center.x - origin.x
         centers[i * 2 + 1] = b.center.y - origin.y
@@ -260,6 +264,7 @@ internal fun RuntimeShader.setGlassGeometryUniforms(shapes: List<GlassBounds>, o
     setFloatUniform("tints", tints)
     setFloatUniform("mergeRadii", merges)
     setFloatUniform("waves", waves)
+    setFloatUniform("fills", fills)
 }
 
 // How far past its shapes a glass surface can draw (the merge fillet) or
