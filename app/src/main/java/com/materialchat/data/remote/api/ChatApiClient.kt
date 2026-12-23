@@ -48,6 +48,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -631,6 +632,21 @@ class ChatApiClient(
             }
         })
         return call
+    }
+
+    /**
+     * Opens the connection to the server of [baseUrl] and keeps it for the next message, which then
+     * leaves without waiting for the address lookup and the secure handshake. Sends no key and no
+     * text; whatever the server answers, or that it does not, is ignored.
+     */
+    fun warmUpConnection(baseUrl: String) {
+        val url = baseUrl.toHttpUrlOrNull()?.resolve("/") ?: return
+        // The same connections, but a redirect to a web page is not followed.
+        val client = okHttpClient.newBuilder().followRedirects(false).build()
+        client.newCall(Request.Builder().url(url).head().build()).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = Unit
+            override fun onResponse(call: Call, response: Response) = response.close()
+        })
     }
 
     /**

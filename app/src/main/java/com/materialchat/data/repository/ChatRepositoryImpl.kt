@@ -198,6 +198,10 @@ class ChatRepositoryImpl @Inject constructor(
         }
     }
 
+    override fun warmUpConnection(provider: Provider) {
+        if (!provider.type.isOnDevice) chatApiClient.warmUpConnection(provider.baseUrl)
+    }
+
     override fun cancelStreaming(ownerId: String?) {
         chatApiClient.cancelStreaming(ownerId)
         localModelRepository.cancelActiveGeneration()

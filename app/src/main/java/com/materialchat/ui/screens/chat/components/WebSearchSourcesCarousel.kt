@@ -103,6 +103,7 @@ internal fun WebSearchSourcesCarousel(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .showWhenOpened(expanded)
             .animateContentSize(
                 animationSpec = com.materialchat.ui.theme.ExpressiveMotion.Spatial.contentSize()
             )

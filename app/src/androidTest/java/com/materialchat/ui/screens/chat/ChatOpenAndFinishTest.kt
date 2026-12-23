@@ -7,7 +7,9 @@ import android.webkit.WebView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -43,16 +46,21 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.materialchat.domain.model.MemoryMessageMetadata
+import com.materialchat.domain.model.MemoryReference
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.domain.model.StreamingState
 import com.materialchat.ui.components.MarkdownText
+import com.materialchat.ui.components.MathWebView
 import com.materialchat.ui.components.buildMathHtml
 import com.materialchat.ui.components.createMathWebView
 import com.materialchat.ui.screens.chat.components.SmoothStreamingText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -225,6 +233,35 @@ class ChatOpenAndFinishTest {
 
         assertTrue("test precondition: the opened text is longer than the screen", listState.canScrollForward)
         assertEquals("the tapped line moved", before, lineTop(), 2f)
+    }
+
+    /** The panel under the last reply used to open below the edge, as if the tap did nothing. */
+    @Test
+    fun openingTheMemoryPanelUnderTheLastReplyShowsAllOfIt() {
+        val chat = longChat()
+        val last = chat.messages.last()
+        val metadata = MemoryMessageMetadata(
+            saved = List(4) { MemoryReference(id = "m$it", label = "Remembered fact $it") }
+        )
+        val state = chat.copy(
+            messages = chat.messages.dropLast(1) +
+                last.copy(message = last.message.copy(memoryMetadata = Json.encodeToString(metadata)))
+        )
+        compose.setContent { MaterialTheme { Chat(state, LazyListState()) } }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Memory saved", substring = true).performClick()
+        compose.waitForIdle()
+
+        // The panel lists three facts and then says how many more there are.
+        val panelLine = compose.onNodeWithText("+1 more")
+        panelLine.assertIsDisplayed()
+        val composerTop = compose.onNodeWithText("Ask anything").fetchSemanticsNode().boundsInRoot.top
+        val line = panelLine.fetchSemanticsNode()
+        assertTrue(
+            "the last line sits behind the message box",
+            line.positionInRoot.y + line.size.height <= composerTop
+        )
     }
 
     @Test
@@ -448,6 +485,42 @@ class ChatOpenAndFinishTest {
         assertEquals("1", count)
     }
 
+    private fun page(view: View): MathWebView? = when (view) {
+        is MathWebView -> view
+        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { page(view.getChildAt(it)) }
+        else -> null
+    }
+
+    /** Each scroll back used to start a new web page and run the equation library again. */
+    @Test
+    fun anEquationScrolledAwayComesBackAsItWas() {
+        val listState = LazyListState()
+        lateinit var root: View
+        compose.setContent {
+            root = LocalView.current
+            MaterialTheme {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                    items(40, contentType = { if (it == 0) "equation" else "text" }) { index ->
+                        if (index == 0) MarkdownText(markdown = "\$\$c = \\frac{a}{b}\$\$")
+                        else Text("Line $index", Modifier.height(100.dp))
+                    }
+                }
+            }
+        }
+        compose.waitUntil(30_000) { compose.runOnUiThread { page(root)?.isPageReady == true } }
+        val shown = compose.runOnUiThread { page(root) }
+
+        compose.runOnIdle { listState.requestScrollToItem(30) }
+        assertNull("test precondition: the equation left the screen", compose.runOnIdle { page(root) })
+        compose.runOnIdle { listState.requestScrollToItem(0) }
+
+        compose.runOnIdle {
+            assertSame("a new page was started", shown, page(root))
+            assertTrue("the equation loaded again", shown!!.isPageReady)
+            assertEquals("the equation stayed hidden", 1f, shown.alpha, 0f)
+        }
+    }
+
     /** Large text used to push the top of a fraction out of its box. */
     @Test
     fun equationGrowsWithTheTextSizeAndSitsInTheMiddle() {
@@ -462,11 +535,6 @@ class ChatOpenAndFinishTest {
                     MarkdownText(markdown = "So:\n\n\$\$c = \\frac{699}{26} \\approx 26.9\$\$\n\nDone.")
                 }
             }
-        }
-        fun page(view: View): WebView? = when (view) {
-            is WebView -> view
-            is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { page(view.getChildAt(it)) }
-            else -> null
         }
         var found = ""
         compose.waitUntil(30_000) {

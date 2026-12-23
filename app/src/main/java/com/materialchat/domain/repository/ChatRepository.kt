@@ -48,6 +48,12 @@ interface ChatRepository {
     ): Result<List<AiModel>>
 
     /**
+     * Connects to [provider] ahead of the next message, so that sending does not wait for it.
+     * Does nothing for a model on the phone.
+     */
+    fun warmUpConnection(provider: Provider)
+
+    /**
      * Cancels ongoing streaming requests owned by [ownerId]. Work owned by a
      * different conversation or feature is left running.
      */

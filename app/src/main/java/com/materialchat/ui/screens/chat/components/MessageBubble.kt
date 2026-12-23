@@ -1334,6 +1334,7 @@ private fun MemoryDisclosure(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .showWhenOpened(expanded)
             .animateContentSize(
                 animationSpec = ExpressiveMotion.Spatial.contentSize(),
                 alignment = Alignment.TopStart

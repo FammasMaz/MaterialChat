@@ -173,6 +173,12 @@ android {
             excludes += "/META-INF/LICENSE*"
             excludes += "/META-INF/NOTICE*"
         }
+        jniLibs {
+            // The C and C++ versions of the speech library (8 MB). The app uses the Java one,
+            // libsherpa-onnx-jni.so, which does not link to them (SherpaNeuralSpeechTest).
+            excludes += "**/libsherpa-onnx-c-api.so"
+            excludes += "**/libsherpa-onnx-cxx-api.so"
+        }
     }
 }
 

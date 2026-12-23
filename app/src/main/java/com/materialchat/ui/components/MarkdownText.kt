@@ -681,15 +681,18 @@ private fun MathDocumentWebView(
     val fallbackHeightPx = remember(content, density) {
         estimateMarkdownDocumentHeightPx(content, density)
     }
-    // Unkeyed, like MathBlockView: the factory below runs once, so with keyed state a theme or
-    // text change left it writing the height into state nobody read, and the page stayed cut
-    // off at its estimate. Saveable, so scrolling back does not jump from estimate to height.
+    // Unkeyed, like MathBlockView: the page keeps its last height until it is measured again.
+    // Saveable, so scrolling back does not jump from estimate to height.
     var webViewHeight by rememberSaveable { mutableIntStateOf(fallbackHeightPx) }
     var hasMeasuredHeight by rememberSaveable { mutableStateOf(false) }
 
     AndroidView(
-        factory = { context ->
-            createMathDocumentWebView(context) { view ->
+        factory = { context -> createMathDocumentWebView(context) },
+        update = { webView ->
+            if (!hasMeasuredHeight && webViewHeight < fallbackHeightPx) {
+                webViewHeight = fallbackHeightPx
+            }
+            val measure: (WebView) -> Unit = { view ->
                 measureDocumentHeight(view) { measuredHeight ->
                     if (measuredHeight > 0) {
                         hasMeasuredHeight = true
@@ -698,13 +701,11 @@ private fun MathDocumentWebView(
                     }
                 }
             }
+            webView.onPageReady = measure
+            webView.show(html)
+            if (webView.isPageReady && !hasMeasuredHeight) measure(webView)
         },
-        update = { webView ->
-            if (!hasMeasuredHeight && webViewHeight < fallbackHeightPx) {
-                webViewHeight = fallbackHeightPx
-            }
-            webView.loadMathHtmlIfNeeded(html)
-        },
+        onReset = MathWebView::leaveMessage,
         onRelease = WebView::destroy,
         modifier = modifier
             .fillMaxWidth()
@@ -1043,7 +1044,8 @@ private fun InlineMathView(
 
     AndroidView(
         factory = { context -> createMathWebView(context) },
-        update = { webView -> webView.loadMathHtmlIfNeeded(html) },
+        update = { webView -> webView.show(html) },
+        onReset = MathWebView::leaveMessage,
         onRelease = WebView::destroy,
         modifier = Modifier.fillMaxSize()
     )
@@ -1090,8 +1092,8 @@ private fun MathBlockView(
     val settledMinHeightPx = remember(expression, density, fontSizePx) {
         (estimateBlockMathSettledMinHeightPx(expression, density) * fontSizePx / 16f).toInt()
     }
-    // Unkeyed on purpose: the AndroidView factory (and the measurement callback it installs) runs
-    // once. Saveable, so an equation scrolled back into view keeps its height.
+    // Unkeyed: a growing equation keeps its last height until the next one is measured. Saveable,
+    // so an equation scrolled back into view keeps its height.
     var measuredHeightPx by rememberSaveable { mutableIntStateOf(0) }
     // The same rule before and after the stream ends, so finishing never changes the height.
     val webViewHeight = if (measuredHeightPx > 0) {
@@ -1117,12 +1119,17 @@ private fun MathBlockView(
             .background(backgroundColor.copy(alpha = 0.5f))
     ) {
         AndroidView(
-            factory = { context ->
-                createMathWebView(context) { view ->
+            factory = { context -> createMathWebView(context) },
+            update = { webView ->
+                val measure: (WebView) -> Unit = { view ->
                     measureMathHeight(view) { height -> if (height > 0) measuredHeightPx = height }
                 }
+                webView.onPageReady = measure
+                shownHtml?.let(webView::show)
+                // Finished while its row was off the screen: nothing else reports its height.
+                if (webView.isPageReady && measuredHeightPx == 0) measure(webView)
             },
-            update = { webView -> shownHtml?.let(webView::loadMathHtmlIfNeeded) },
+            onReset = MathWebView::leaveMessage,
             onRelease = WebView::destroy,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1206,12 +1213,50 @@ private fun estimateBlockMathSettledMinHeightPx(
     return with(density) { minHeight.roundToPx() }
 }
 
+/**
+ * A web page with equations. The message list keeps the rows that just left the screen, and hands
+ * their pages back to the same message, or to another one. Each used to start a new web page and
+ * run the equation library again.
+ */
+@SuppressLint("ViewConstructor")
+internal class MathWebView(context: android.content.Context) : WebView(context) {
+    /** Called each time a page has finished loading. */
+    var onPageReady: ((WebView) -> Unit)? = null
+    var isPageReady = false
+        private set
+    private var inUse = true
+
+    /** The row left the screen. Hidden, so the next message never shows this one's equation. */
+    fun leaveMessage() {
+        inUse = false
+        onPageReady = null
+        alpha = 0f
+    }
+
+    fun show(html: String) {
+        inUse = true
+        if (tag != html) {
+            tag = html
+            isPageReady = false
+            loadDataWithBaseURL("https://cdn.jsdelivr.net", html, "text/html", "UTF-8", null)
+        }
+        if (isPageReady) alpha = 1f
+    }
+
+    fun pageFinished() {
+        isPageReady = true
+        if (inUse) alpha = 1f
+        onPageReady?.invoke(this)
+    }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 internal fun createMathWebView(
     context: android.content.Context,
     onPageFinished: ((WebView) -> Unit)? = null
-): WebView {
-    return WebView(context).apply {
+): MathWebView {
+    return MathWebView(context).apply {
+        onPageReady = onPageFinished
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
                 view: WebView?,
@@ -1224,9 +1269,7 @@ internal fun createMathWebView(
                 }
 
             override fun onPageFinished(view: WebView?, url: String?) {
-                if (view != null) {
-                    onPageFinished?.invoke(view)
-                }
+                (view as? MathWebView)?.pageFinished()
             }
         }
         webChromeClient = WebChromeClient()
@@ -1308,13 +1351,6 @@ private fun katexMimeType(path: String): String = when {
     else -> "font/woff2"
 }
 
-private fun WebView.loadMathHtmlIfNeeded(html: String) {
-    if (tag != html) {
-        tag = html
-        loadDataWithBaseURL("https://cdn.jsdelivr.net", html, "text/html", "UTF-8", null)
-    }
-}
-
 /** This text size in CSS pixels, with the system's text-size setting applied. */
 private fun TextUnit.toCssPx(density: androidx.compose.ui.unit.Density): Float =
     with(density) { (if (isSp) this@toCssPx else 16.sp).toDp().value }
@@ -1355,11 +1391,8 @@ private fun measureMathHeight(webView: WebView, onMeasured: (Int) -> Unit) {
 }
 
 @SuppressLint("SetJavaScriptEnabled")
-private fun createMathDocumentWebView(
-    context: android.content.Context,
-    onPageFinished: ((WebView) -> Unit)? = null
-): WebView {
-    return createMathWebView(context, onPageFinished).apply {
+private fun createMathDocumentWebView(context: android.content.Context): MathWebView {
+    return createMathWebView(context).apply {
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
         overScrollMode = android.view.View.OVER_SCROLL_NEVER
@@ -2251,11 +2284,6 @@ internal fun parseMarkdown(
                 }
             }
         }
-    }
-
-    // If no blocks found, parse entire text (with table detection)
-    if (elements.isEmpty() && markdown.isNotBlank()) {
-        elements.addAll(parseTextWithTables(markdown, baseColor, codeColor, linkColor, isStreaming))
     }
 
     return elements

@@ -11,11 +11,15 @@ import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.io.IOException
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * Every HTTP-backed wire format the client speaks must surface a non-2xx status typed on
@@ -54,6 +58,25 @@ class ChatApiClientHttpStatusTest {
                 assertEquals("$type/$status message", "refused with $status", error.message)
             }
         }
+    }
+
+    @Test
+    fun `connecting ahead sends neither a key nor text`() {
+        val seen = CompletableFuture<Request>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            seen.complete(chain.request())
+            throw IOException("offline")
+        }.build()
+        val client = ChatApiClient(okHttpClient = http)
+
+        client.warmUpConnection("not an address")
+        client.warmUpConnection("https://openrouter.ai/api/v1")
+
+        val request = seen.get(5, TimeUnit.SECONDS)
+        assertEquals("HEAD", request.method)
+        assertEquals("https://openrouter.ai/", request.url.toString())
+        assertNull(request.body)
+        assertNull(request.header("Authorization"))
     }
 
     @Test

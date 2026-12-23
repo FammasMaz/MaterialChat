@@ -116,6 +116,13 @@ class StreamingMarkdownParserTest {
     }
 
     @Test
+    fun `an equation with nothing in it yet shows nothing`() {
+        for (opener in listOf("${'$'}${'$'}", "\\[", "\\begin{align}")) {
+            assertEquals(emptyList<MarkdownElement>(), full("$opener\n"))
+        }
+    }
+
+    @Test
     fun `code before an unfinished equation stays code`() {
         val blocks = full("```\ncost = 1\n\\[\nx")
         assertEquals(listOf(MarkdownElement.CodeBlock("cost = 1\n\\[\nx", null)), blocks)

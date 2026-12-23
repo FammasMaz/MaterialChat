@@ -1,3 +1,4 @@
-# Compile the app's own code at install time, so the first launch after an update is not interpreted.
+# Lists the app's own code, so Android compiles it: at install time from a store, and after an update
+# from GitHub the next time the phone is idle.
 HSPLcom/materialchat/**->**(**)**
 Lcom/materialchat/**;

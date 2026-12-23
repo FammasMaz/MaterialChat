@@ -68,6 +68,11 @@ class ManageProvidersUseCase @Inject constructor(
         return providerRepository.getProvider(providerId)
     }
 
+    /** Connects to a provider ahead of the next message, so that sending does not wait for it. */
+    suspend fun warmUpConnection(providerId: String) {
+        providerRepository.getProvider(providerId)?.let(chatRepository::warmUpConnection)
+    }
+
     /**
      * Adds a new provider.
      *

@@ -22,6 +22,7 @@ import com.materialchat.domain.usecase.SendMessageUseCase
 import com.materialchat.ui.navigation.Screen
 import com.materialchat.util.AttachmentImporter
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -207,6 +208,15 @@ class ChatViewModelDraftStateTest(private val fusion: Boolean) {
         assertEquals(current.reasoningEffort, latest.reasoningEffort)
         assertEquals(current.showExportSheet, latest.showExportSheet)
         assertEquals(current.contextWindowUsage, latest.contextWindowUsage)
+    }
+
+    @Test
+    fun `the first letter connects to the provider, the next ones do not`() = runTest {
+        val (viewModel, _) = createViewModel()
+        viewModel.updateInputText("H")
+        viewModel.updateInputText("Hi")
+        runCurrent()
+        coVerify(exactly = 1) { providers.warmUpConnection("provider") }
     }
 
     @Test

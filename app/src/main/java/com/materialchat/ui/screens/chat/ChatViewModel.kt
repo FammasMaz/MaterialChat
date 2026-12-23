@@ -621,6 +621,14 @@ class ChatViewModel @Inject constructor(
      * Updates the input text.
      */
     fun updateInputText(text: String) {
+        val before = _uiState.value as? ChatUiState.Success
+        if (before != null && before.inputText.isEmpty() && text.isNotEmpty() && !before.isStreaming) {
+            // Connect while the user writes; the first message used to wait for it after Send.
+            viewModelScope.launch {
+                getConversationsUseCase.getConversation(activeConversationId.value)
+                    ?.let { manageProvidersUseCase.warmUpConnection(it.providerId) }
+            }
+        }
         updateSuccess { currentState ->
             currentState.withUpdatedContextWindowUsage(inputText = text)
         }
