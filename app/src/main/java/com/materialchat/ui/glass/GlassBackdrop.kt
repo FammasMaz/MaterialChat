@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.unit.IntRect
@@ -79,7 +80,11 @@ private class CapturedGlassBackdrop(
                 translate(-left, -top) { drawLayer(contentLayer) }
             }
             layer.renderEffect = effect.asComposeRenderEffect()
-            translate(left, top) { drawLayer(layer) }
+            // Android runs a shader effect over everything inside the clip, not just over the layer.
+            // Without this one, each small button would paint the whole screen on every frame.
+            clipRect(left, top, bounds.right.toFloat(), bounds.bottom.toFloat()) {
+                translate(left, top) { drawLayer(layer) }
+            }
         }
 
         override fun release() = graphicsContext.releaseGraphicsLayer(layer)
