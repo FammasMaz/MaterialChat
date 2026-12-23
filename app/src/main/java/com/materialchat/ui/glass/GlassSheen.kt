@@ -50,17 +50,106 @@ private object FlatGlass {
     val paint = Paint().also { it.shader = shader }
 }
 
-/** Draws [shapes] as glass on a plain page. [parts] limits it to the places that have something to draw. */
+/**
+ * One rounded rect of glass with nothing behind it. It looks like [GlassShaderSource] does there, and
+ * takes a fraction of its time: no loop over eight shapes, nothing to bend, and the slope of the edge
+ * is worked out once instead of looked up around each pixel. A page of chats or bubbles is full of
+ * these edges, and with the big shader they made scrolling almost twice as slow.
+ */
+internal val GlassEdgeShaderSource = """
+    uniform float2 center;
+    uniform float2 halfSize;
+    // x = top-left, y = top-right, z = bottom-right, w = bottom-left.
+    uniform float4 radii;
+    uniform float4 tint;
+    uniform float extrusion;
+    uniform float bevelWidth;
+    uniform float edgeWidth;
+    uniform float3 glow;
+    uniform float glowRadius;
+
+    float heightAt(float d) {
+        float t = 1.0 - clamp(d / bevelWidth, 0.0, 1.0);
+        return extrusion * sqrt(1.0 - t * t);
+    }
+
+    half4 main(float2 point) {
+        float2 p = point - center;
+        float2 side = p.x > 0.0 ? radii.yz : radii.xw;
+        float radius = clamp(p.y > 0.0 ? side.y : side.x, 0.0, min(halfSize.x, halfSize.y));
+        float2 q = abs(p) - halfSize + radius;
+        float corner = length(max(q, 0.0));
+        float d = radius - corner - min(max(q.x, q.y), 0.0);
+        if (d <= -1.0) return half4(0.0);
+
+        float light = 0.0;
+        if (glow.z > 0.0) {
+            float near = clamp(1.0 - length(point - glow.xy) / glowRadius, 0.0, 1.0);
+            light = glow.z * near * near;
+        }
+        float shade = 0.0;
+        if (d < bevelWidth * $GLASS_EDGE_REACH) {
+            float2 away = corner > 0.0 ? max(q, 0.0) / corner : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
+            away *= float2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
+            float slope = (heightAt(d + 2.0) - heightAt(d - 2.0)) / 4.0;
+            float3 n = normalize(float3(away * slope, 1.0));
+            // The far side of the bevel is all but flat: fade out there, so the edge can be drawn thin.
+            float fade = 1.0 - smoothstep(0.5, 1.0, d / (bevelWidth * $GLASS_EDGE_REACH));
+            float axis = dot(away, float2(0.70710678));
+            float rim = (1.0 - n.z) * (0.15 + 0.85 * axis * axis * axis * axis) * fade;
+            float inside = smoothstep(0.0, edgeWidth, d);
+            shade = 0.16 * clamp(1.0 - inside + 0.6 * max(n.y, 0.0) * fade, 0.0, 1.0);
+            light += rim * (1.0 - smoothstep(0.0, edgeWidth, edgeWidth - d) * 0.6);
+        }
+        float alpha = clamp(max(mix(tint.a, 1.0, shade), light), 0.0, 1.0);
+        float3 lit = clamp(tint.rgb * tint.a * (1.0 - shade) + light, 0.0, alpha);
+        return half4(half3(lit), half(alpha)) * half(smoothstep(-1.0, 1.0, d));
+    }
+""".trimIndent()
+
+/** How much of the bevel shows on a glass edge; past it the glass is as good as flat. */
+internal const val GLASS_EDGE_REACH = 0.65f
+
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-internal fun DrawScope.drawFlatGlass(shapes: List<GlassBounds>, appearance: GlassAppearance, parts: List<Rect>? = null) {
+private object GlassEdge {
+    val shader = RuntimeShader(GlassEdgeShaderSource)
+    val paint = Paint().also { it.shader = shader }
+}
+
+/** Draws one rounded rect of glass on a plain page. [parts] limits it to the places that have something to draw. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun DrawScope.drawGlassEdge(shape: GlassBounds, appearance: GlassAppearance, parts: List<Rect>? = null) {
+    with(GlassEdge.shader) {
+        setFloatUniform("center", shape.center.x, shape.center.y)
+        setFloatUniform("halfSize", shape.halfSize.width, shape.halfSize.height)
+        setFloatUniform("radii", shape.cornerRadii.run { floatArrayOf(topLeft, topRight, bottomRight, bottomLeft) })
+        setFloatUniform("tint", shape.tint.red, shape.tint.green, shape.tint.blue, shape.tint.alpha)
+        setFloatUniform("extrusion", appearance.extrusion.toPx())
+        setFloatUniform("bevelWidth", appearance.bevelWidth.toPx())
+        setFloatUniform("edgeWidth", GlassEdgeWidth.toPx())
+        setFloatUniform("glowRadius", GlowRadius.toPx())
+        setGlassGlowUniform(shape.glow, Offset.Zero)
+    }
+    val canvas = drawContext.canvas.nativeCanvas
+    for (part in parts ?: listOf(listOf(shape).around(1f))) {
+        canvas.drawRect(part.left, part.top, part.right, part.bottom, GlassEdge.paint)
+    }
+}
+
+/** Draws [shapes] as glass on a plain page. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+internal fun DrawScope.drawFlatGlass(shapes: List<GlassBounds>, appearance: GlassAppearance) {
+    // Only shapes that melt into each other, or have lobes, need the big shader.
+    if (shapes.all { it.mergeRadius <= 0f && it.wave == null }) {
+        for (shape in shapes) drawGlassEdge(shape, appearance)
+        return
+    }
     val shader = FlatGlass.shader
     shader.setGlassAppearanceUniforms(this, appearance)
     shader.setGlassGeometryUniforms(shapes, Offset.Zero)
     shader.setGlassGlowUniform(shapes.glow(), Offset.Zero)
-    val canvas = drawContext.canvas.nativeCanvas
-    for (part in parts ?: listOf(shapes.around(shapes.maxOf { it.mergeRadius } + 2.dp.toPx()))) {
-        canvas.drawRect(part.left, part.top, part.right, part.bottom, FlatGlass.paint)
-    }
+    val all = shapes.around(shapes.maxOf { it.mergeRadius } + 2.dp.toPx())
+    drawContext.canvas.nativeCanvas.drawRect(all.left, all.top, all.right, all.bottom, FlatGlass.paint)
 }
 
 /**
@@ -155,8 +244,8 @@ private class GlassSheenNode(
             glow = if (light > 0.01f) GlassGlow(pressedAt, light) else null
         )
         // At rest only the edge has something to draw, and a long reply is mostly not edge.
-        val parts = if (glass.glow != null || seen != size) null else edgeParts(size, corners, appearance.bevelWidth.toPx() + 3f)
-        drawFlatGlass(listOf(glass), appearance, parts)
+        val parts = if (glass.glow != null || seen != size) null else edgeParts(size, corners, appearance.bevelWidth.toPx() * GLASS_EDGE_REACH + 1f)
+        drawGlassEdge(glass, appearance, parts)
     }
 }
 

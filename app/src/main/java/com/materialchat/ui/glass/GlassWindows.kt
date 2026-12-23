@@ -41,7 +41,8 @@ fun Modifier.blurredBehindWindows(windows: GlassWindows): Modifier {
     if (!LocalGlassControls.current || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return this
     val blur = animateDpAsState(
         targetValue = if (windows.open > 0) 14.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 300f),
+        // Done before the sheet is up: its words cannot be read over sharp ones.
+        animationSpec = spring(dampingRatio = 1f, stiffness = 1600f),
         label = "blurBehindWindows"
     )
     return this then Modifier.graphicsLayer {

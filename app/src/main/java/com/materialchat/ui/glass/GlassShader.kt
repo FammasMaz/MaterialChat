@@ -258,9 +258,12 @@ internal fun RuntimeShader.setGlassAppearanceUniforms(
     setFloatUniform("squeeze", GLASS_SQUEEZE)
     setFloatUniform("saturation", GLASS_SATURATION)
     setFloatUniform("edgeShade", 0.16f)
-    setFloatUniform("edgeWidth", 1.2.dp.toPx())
+    setFloatUniform("edgeWidth", GlassEdgeWidth.toPx())
     setFloatUniform("glowRadius", GlowRadius.toPx())
 }
+
+/** How wide the thin dark line around the glass is. */
+internal val GlassEdgeWidth = 1.2.dp
 
 /** How far the light under a finger reaches. */
 internal val GlowRadius = 72.dp
