@@ -80,11 +80,13 @@ import com.materialchat.util.AttachmentImporter
 import com.materialchat.util.AttachmentLimits
 import com.materialchat.util.CameraCapture
 import com.materialchat.domain.model.MessageRole
+import com.materialchat.domain.util.normalizeStreamingTextBoundary
 import com.materialchat.domain.model.StreamingState
 import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.rememberHapticFeedback
 import com.materialchat.ui.components.isShortScreen
+import com.materialchat.ui.components.warmMarkdownCache
 import com.materialchat.ui.screens.bookmarks.components.AddBookmarkSheet
 import com.materialchat.ui.screens.chat.components.ChatEmptyState
 import com.materialchat.ui.screens.chat.components.ChatErrorCopy
@@ -678,6 +680,16 @@ internal fun ChatContent(
             listState.requestScrollToItem(state.messages.lastIndex, END_OF_ITEM)
         }
         Unit
+    }
+    val replyColor = MaterialTheme.colorScheme.onSurface
+    val replyLinkColor = MaterialTheme.colorScheme.primary
+    LaunchedEffect(state.conversationId, replyColor, replyLinkColor) {
+        val replies = state.messages.asReversed().asSequence()
+            .map { it.message }
+            .filter { it.role == MessageRole.ASSISTANT && !it.isStreaming }
+            // The same text the bubble shows, or the prepared result is never found.
+            .map { normalizeStreamingTextBoundary(it.content, it.thinkingContent).content }
+        withContext(Dispatchers.Default) { warmMarkdownCache(replies, replyColor, replyLinkColor) }
     }
     var inputHeightPx by remember { mutableIntStateOf(0) }
     val bottomThresholdPx = remember(density) { with(density) { 24.dp.toPx() } }

@@ -7,8 +7,10 @@ import android.webkit.WebView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -18,19 +20,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -151,6 +158,47 @@ class ChatOpenAndFinishTest {
         assertTrue("the room must be given back", listState.layoutInfo.viewportSize.height > withLine)
         assertFalse("the chat must stay at its end", listState.canScrollForward)
         compose.mainClock.autoAdvance = true
+    }
+
+    /** Each paragraph is its own text, so a long reply is not laid out again at every step. */
+    @Test
+    fun paragraphsSitExactlyWhereOneTextPutsThem() {
+        val paragraphs = listOf("First one.", "A longer one. ".repeat(20).trim(), "Third.\nIts second line.", "Last.")
+        val style = TextStyle(fontSize = 16.sp, lineHeight = 26.sp)
+        val tops = mutableMapOf<String, Float>()
+        var split by mutableStateOf(false)
+        var wholeLayout: TextLayoutResult? = null
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.width(300.dp).testTag("reply")) {
+                    val text = paragraphs.joinToString("\n\n")
+                    if (split) MarkdownText(markdown = text, style = style)
+                    else Text(text, style = style, onTextLayout = { wholeLayout = it })
+                }
+            }
+        }
+        compose.waitForIdle()
+        fun height() = compose.onNodeWithTag("reply").fetchSemanticsNode().size.height.toFloat()
+        val wholeHeight = height()
+        val whole = checkNotNull(wholeLayout)
+        var offset = 0
+        for (paragraph in paragraphs) {
+            tops[paragraph] = whole.getLineBaseline(whole.getLineForOffset(offset))
+            offset += paragraph.length + 2
+        }
+
+        split = true
+        compose.waitForIdle()
+
+        assertEquals("height", wholeHeight, height(), 2f)
+        val origin = compose.onNodeWithText(paragraphs.first(), substring = true).fetchSemanticsNode().boundsInRoot.top
+        for (paragraph in paragraphs) {
+            val node = compose.onNodeWithText(paragraph, substring = true).fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+            val baseline = node.boundsInRoot.top - origin + layouts.single().firstBaseline
+            assertEquals("baseline of '$paragraph'", tops.getValue(paragraph), baseline, 2f)
+        }
     }
 
     /** Tapping "Thought for ..." in the last reply used to scroll the tapped line off the top. */

@@ -13,7 +13,9 @@ import org.junit.Test
 class MarkdownFormattingTest {
 
     private fun shown(markdown: String): AnnotatedString =
-        (parseMarkdown(markdown, Color.Black, Color.Black, Color.Blue).single() as MarkdownElement.TextBlock).content.text
+        parseMarkdown(markdown, Color.Black, Color.Black, Color.Blue).single().shown()
+
+    private fun MarkdownElement.shown() = (this as MarkdownElement.TextBlock).content.text
 
     private fun AnnotatedString.styled(part: String) = spanStyles
         .filter { it.start <= text.indexOf(part) && it.end >= text.indexOf(part) + part.length }
@@ -82,6 +84,7 @@ class MarkdownFormattingTest {
 
     @Test
     fun `a heading sits right above its text`() {
-        assertEquals("Intro\n\nTitle\nText\n\nMore", shown("Intro\n\n## Title\n\nText\n\n\nMore").text)
+        val blocks = parseMarkdown("Intro\n\n## Title\n\nText\n\n\nMore", Color.Black, Color.Black, Color.Blue)
+        assertEquals(listOf("Intro", "Title\nText", "More"), blocks.map { it.shown().text })
     }
 }

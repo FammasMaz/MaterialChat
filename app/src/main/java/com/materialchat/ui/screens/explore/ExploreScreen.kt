@@ -120,7 +120,7 @@ fun ExploreScreen(
             ExploreFeature(
                 title = "Insights",
                 eyebrow = "Signals",
-                description = "Usage patterns, model speed, and conversation intelligence.",
+                description = "Usage patterns, model speed, and chat statistics.",
                 icon = Icons.Filled.Insights,
                 onClick = onNavigateToInsights,
                 tone = ExploreTone.Secondary

@@ -59,8 +59,8 @@ class StreamingMarkdownParserTest {
     fun `blank lines around a block are not drawn as text`() {
         val blocks = full("\n\n  Intro\n\nMore\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nAfter\n\n```\nx\n```\n\nEnd\n")
         val texts = blocks.filterIsInstance<MarkdownElement.TextBlock>().map { it.source }
-        assertEquals(listOf("  Intro\n\nMore", "After", "End"), texts)
-        assertEquals(5, blocks.size)
+        assertEquals(listOf("  Intro", "More", "After", "End"), texts)
+        assertEquals(6, blocks.size)
     }
 
     @Test
@@ -158,6 +158,36 @@ class StreamingMarkdownParserTest {
         val first = parser.parse(start + "Mo", Color.Black, Color.Black, Color.Blue)
         val second = parser.parse(start + "More text", Color.Black, Color.Black, Color.Blue)
         assertSame(first[1], second[1])
+    }
+
+    /** Kept paragraphs are not laid out again; that is what keeps a long reply smooth. */
+    @Test
+    fun `finished paragraphs are kept, not parsed again`() {
+        val parser = StreamingMarkdownParser()
+        fun parse(text: String) = parser.parse(text, Color.Black, Color.Black, Color.Blue)
+        val start = "First one\n\n- a\n- b\n\n"
+        val first = parse(start + "Mo")
+        val second = parse(start + "More text\n\n## Title\n\nAnd")
+        assertEquals(4, second.size)
+        assertSame(first[0], second[0])
+        assertSame(first[1], second[1])
+        val third = parse(start + "More text\n\n## Title\n\nAnd more")
+        assertSame(second[2], third[2])
+        assertEquals("## Title\nAnd more", (third[3] as MarkdownElement.TextBlock).source)
+    }
+
+    @Test
+    fun `paragraphs, headings and lists parse the same as the whole text at every step`() {
+        val text = "\n\nOne  \n \n\nTwo\n# A\n\n\n## B\n\ntext\n\n- a\n\n  - b\nmore\n\n1. x,2. y\n\n| only |\n\n" +
+            "| A | B |\n| - | - |\n| 1 | 2 |\n\n> q\n\n> r\n>\n\n---\n\n**bold\n\nstill** \\(x\\)\n\n\\(y\\) end\n"
+        val parser = StreamingMarkdownParser()
+        for (length in 1..text.length) {
+            assertEquals(
+                "after $length characters",
+                full(text.take(length)),
+                parser.parse(text.take(length), Color.Black, Color.Black, Color.Blue)
+            )
+        }
     }
 
     @Test

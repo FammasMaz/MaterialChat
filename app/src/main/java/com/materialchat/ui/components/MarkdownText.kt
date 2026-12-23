@@ -38,7 +38,9 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -164,8 +167,9 @@ fun MarkdownText(
  */
 @Stable
 internal sealed class MarkdownElement {
+    /** One paragraph, list or heading with its text. An empty line separates it from a next one. */
     @Immutable
-    data class TextBlock(val source: String, val content: ParsedInlineContent, val hasListItems: Boolean) : MarkdownElement()
+    data class TextBlock(val source: String, val content: ParsedInlineContent) : MarkdownElement()
     @Immutable
     data class CodeBlock(val code: String, val language: String?) : MarkdownElement()
     @Immutable
@@ -244,8 +248,6 @@ private val horizontalRulePattern = Regex("^[-*_]{3,}$")
 private val mergedNumberedItemSplitPattern = Regex(",\\s*(?=\\*{0,2}\\d+\\.\\s)")
 /** A single table-separator cell: ":-", "-", "---:" etc. */
 private val tableSeparatorCellPattern = Regex(":?-{1,}:?")
-/** Detects a numbered list line for the justify-disable fast path. */
-private val hasListItemsNumberedPattern = Regex("\\d+\\.\\s.*")
 /** HTML path: bullet list item. */
 private val htmlBulletListItemPattern = Regex("^[-*]\\s+(.+)")
 /** HTML path: numbered list item. */
@@ -374,10 +376,26 @@ private fun cachedParseMarkdown(
 }
 
 /**
+ * Parses finished replies before they are scrolled into view, newest first. Without it each one was
+ * parsed on the main thread in the frame it first appeared. Call it off the main thread, with the
+ * colours [MarkdownText] will use.
+ */
+internal suspend fun warmMarkdownCache(replies: Sequence<String>, textColor: Color, linkColor: Color) {
+    // Half the cache at most, so this never pushes out what is on screen.
+    var budget = MARKDOWN_PARSE_CACHE_MAX_CHARS / 2
+    for (reply in replies) {
+        budget -= reply.length
+        if (budget < 0) return
+        currentCoroutineContext().ensureActive()
+        cachedParseMarkdown(reply, baseColor = textColor, codeColor = textColor, linkColor = linkColor)
+    }
+}
+
+/**
  * Parses a reply that is still growing without starting over at every step.
  *
- * Everything up to the end of the last finished block (code fence, display equation) can no
- * longer change, so its elements are kept and only the text after it is parsed again. The kept
+ * Everything up to the end of the last finished block (code fence, display equation, paragraph)
+ * can no longer change, so its elements are kept and only the text after it is parsed again. The kept
  * elements are also the same instances, which lets Compose skip drawing them again. The result
  * always equals [parseMarkdown] on the whole text (StreamingMarkdownParserTest).
  */
@@ -406,6 +424,7 @@ internal class StreamingMarkdownParser {
             if (blockOpeners.any { it in before }) break
             end = match.range.last + 1
         }
+        end += finishedParagraphsLength(markdown.substring(end))
         if (end > settledSource.length) {
             settled = settled + parseMarkdown(
                 markdown.substring(settledSource.length, end), baseColor, codeColor, linkColor, true
@@ -418,8 +437,23 @@ internal class StreamingMarkdownParser {
         return settled + parseMarkdown(tail, baseColor, codeColor, linkColor, true)
     }
 
+    /** Length of the part of [text] that ends with the empty line after its last finished paragraph. */
+    private fun finishedParagraphsLength(text: String): Int {
+        var length = 0
+        for (gap in emptyLinePattern.findAll(text)) {
+            val paragraph = text.substring(length, gap.range.first)
+            if (blockOpeners.any { it in paragraph }) break
+            // A heading takes the text after its empty line into the same block.
+            val lastLine = paragraph.substringAfterLast('\n').trimStart()
+            if (lastLine.isEmpty() || headingPattern.matches(lastLine)) continue
+            length = gap.range.last + 1
+        }
+        return length
+    }
+
     private companion object {
         val blockOpeners = listOf("```", "\$\$", "\\[", "\\begin{")
+        val emptyLinePattern = Regex("\n[ \t]*\n")
     }
 }
 
@@ -450,27 +484,17 @@ private fun MarkdownContent(
     }
 
     androidx.compose.foundation.layout.Column(modifier = modifier) {
-        content.forEach { element ->
+        content.forEachIndexed { index, element ->
             when (element) {
                 is MarkdownElement.TextBlock -> {
-                    if (element.content.text.isNotEmpty()) {
-                        // Don't justify list items — preserve bullet/number indentation.
-                        // hasListItems is precomputed at parse time (see parseTextWithTables)
-                        // so this branch allocates nothing per recomposition.
-                        val effectiveStyle = if (element.hasListItems && style.textAlign == TextAlign.Justify) {
-                            style.copy(textAlign = TextAlign.Start)
-                        } else {
-                            style
-                        }
-                        SelectionContainer(
-                            modifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier
-                        ) {
-                            MarkdownInlineText(
-                                content = element.content,
-                                style = effectiveStyle,
-                                modifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier
-                            )
-                        }
+                    // Paragraphs in a row are drawn together, so a selection can run across them.
+                    if (content.getOrNull(index - 1) !is MarkdownElement.TextBlock) {
+                        val next = (index until content.size).firstOrNull { content[it] !is MarkdownElement.TextBlock }
+                        MarkdownParagraphs(
+                            paragraphs = content.subList(index, next ?: content.size),
+                            style = style,
+                            fillWidth = fillWidth
+                        )
                     }
                 }
                 is MarkdownElement.CodeBlock -> {
@@ -534,6 +558,54 @@ private fun MarkdownContent(
             }
         }
     }
+}
+
+/**
+ * Paragraphs with one empty line between them, exactly as one [Text] with all of them would look.
+ * Each has its own [Text]: while a reply is written only its last paragraph is laid out again,
+ * not the whole reply about fifty times a second.
+ */
+@Composable
+private fun MarkdownParagraphs(paragraphs: List<MarkdownElement>, style: TextStyle, fillWidth: Boolean) {
+    val widthModifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier
+    SelectionContainer(modifier = widthModifier) {
+        androidx.compose.foundation.layout.Column {
+            paragraphs.forEachIndexed { index, paragraph ->
+                MarkdownParagraph(
+                    content = (paragraph as MarkdownElement.TextBlock).content,
+                    style = style,
+                    isFirst = index == 0,
+                    isLast = index == paragraphs.lastIndex,
+                    modifier = widthModifier
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkdownParagraph(
+    content: ParsedInlineContent,
+    style: TextStyle,
+    isFirst: Boolean,
+    isLast: Boolean,
+    modifier: Modifier
+) {
+    // The empty line belongs to the text, so copied text has it too.
+    val shown = remember(content, isLast) {
+        if (isLast) content else content.copy(text = content.text + AnnotatedString("\n"))
+    }
+    // Only the outer edges are trimmed. Trimmed in between, the lines would sit closer together.
+    val shownStyle = remember(style, isFirst, isLast) {
+        val trim = when {
+            isFirst && isLast -> LineHeightStyle.Trim.Both
+            isFirst -> LineHeightStyle.Trim.FirstLineTop
+            isLast -> LineHeightStyle.Trim.LastLineBottom
+            else -> LineHeightStyle.Trim.None
+        }
+        style.copy(lineHeightStyle = (style.lineHeightStyle ?: LineHeightStyle.Default).copy(trim = trim))
+    }
+    MarkdownInlineText(content = shown, style = shownStyle, modifier = modifier)
 }
 
 private fun shouldUseBatchedMathDocument(
@@ -1709,7 +1781,7 @@ private fun estimateMarkdownDocumentHeightPx(
 ): Int {
     val heightDp = content.fold(0.dp) { total, element ->
         total + when (element) {
-            is MarkdownElement.TextBlock -> maxOf(28.dp, (element.source.lines().size * 24).dp)
+            is MarkdownElement.TextBlock -> ((element.source.lines().size + 1) * 24).dp
             is MarkdownElement.CodeBlock -> maxOf(56.dp, (element.code.lines().size * 20 + 24).dp)
             is MarkdownElement.Table -> ((element.rows.size + 1) * 42).dp + 16.dp
             is MarkdownElement.HorizontalRule -> 25.dp
@@ -2263,20 +2335,22 @@ private fun parseTextWithTables(
             // Blank lines next to a table, code block or quote only separate the two in Markdown;
             // the block brings its own spacing. Kept, they drew an empty line above every block.
             // The one after a heading goes too: it pushed the text away from its own heading.
-            val kept = textBuffer.dropWhile(String::isBlank).dropLastWhile(String::isBlank)
-            val joined = kept.filterIndexed { index, line ->
-                line.isNotBlank() || kept[index - 1].let { it.isNotBlank() && !headingPattern.matches(it.trimStart()) }
-            }.joinToString("\n")
-            if (joined.isNotBlank()) {
-                val parsedInline = parseInlineMarkdown(joined, baseColor, codeColor, linkColor)
-                elements.add(
-                    MarkdownElement.TextBlock(
-                        source = joined,
-                        content = parsedInline,
-                        hasListItems = computeHasListItems(parsedInline.text.text)
-                    )
-                )
+            val paragraph = mutableListOf<String>()
+            fun flushParagraph() {
+                if (paragraph.isEmpty()) return
+                val source = paragraph.joinToString("\n")
+                val content = parseInlineMarkdown(source, baseColor, codeColor, linkColor)
+                if (content.text.isNotEmpty()) elements.add(MarkdownElement.TextBlock(source, content))
+                paragraph.clear()
             }
+            for (line in textBuffer) {
+                if (line.isNotBlank()) {
+                    paragraph += line
+                } else if (paragraph.isNotEmpty() && !headingPattern.matches(paragraph.last().trimStart())) {
+                    flushParagraph()
+                }
+            }
+            flushParagraph()
             textBuffer.clear()
         }
     }
@@ -2465,16 +2539,6 @@ private fun isListContinuation(currentTrimmed: String, previousLine: String): Bo
     val currentIsSpecial = currentTrimmed.startsWith("#") || currentTrimmed.matches(horizontalRulePattern)
     return prevIsList && !currentIsList && !currentIsSpecial
 }
-
-/**
- * Precompute whether a parsed text block contains list items, so the render
- * path doesn't re-scan (and recompile a regex) on every recomposition.
- */
-private fun computeHasListItems(text: String): Boolean =
-    text.lines().any { line ->
-        val t = line.trimStart()
-        t.startsWith("\u2022 ") || t.startsWith("☐ ") || t.startsWith("☑ ") || t.matches(hasListItemsNumberedPattern)
-    }
 
 /**
  * Parse inline markdown formatting (bold, italic, code, links, headers, lists).

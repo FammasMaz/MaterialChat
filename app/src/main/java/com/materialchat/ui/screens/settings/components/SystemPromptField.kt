@@ -138,7 +138,7 @@ fun SystemPromptField(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Default prompt for new conversations",
+                            text = "Default prompt for new chats",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

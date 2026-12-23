@@ -63,7 +63,7 @@ object ChatErrorCopy {
      * The full-screen error card's supporting line when the conversation or its messages
      * cannot be read (notice rules: full stops, the last sentence names the action).
      */
-    const val COULD_NOT_LOAD_CONVERSATION = "Could not load this conversation. Try again to reload it."
+    const val COULD_NOT_LOAD_CONVERSATION = "Could not load this chat. Try again to reload it."
 
     /** [COULD_NOT_LOAD_MODELS], naming the provider when one is known. */
     fun couldNotLoadModels(providerName: String?): String =

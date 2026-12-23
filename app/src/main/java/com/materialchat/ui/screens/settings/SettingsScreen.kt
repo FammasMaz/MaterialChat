@@ -2217,7 +2217,7 @@ private fun AiGeneratedTitlesToggle(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Use AI to create meaningful conversation titles",
+                        text = "Use AI to create meaningful chat titles",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2369,7 +2369,7 @@ private fun TitleGenerationModelField(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Leave empty to use the conversation's model",
+                        text = "Leave empty to use the chat's model",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2419,7 +2419,7 @@ private fun TitleGenerationModelField(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Manual entry uses the current conversation's provider.",
+                    text = "Manual entry uses the current chat's provider.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2828,7 +2828,7 @@ private fun RestoreBackupConfirmationDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Restore merges providers, custom personas, conversations, messages, and bookmarks. Matching conversation IDs are replaced. API keys and images are not restored.",
+                    text = "Restore merges providers, custom personas, chats, messages, and bookmarks. Matching chats are replaced. API keys and images are not restored.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2874,7 +2874,7 @@ private fun DeleteProviderDialog(
         },
         text = {
             Text(
-                text = "Are you sure you want to delete \"$providerName\"? This action cannot be undone. Existing conversations will remain but will show \"Provider deleted\".",
+                text = "Are you sure you want to delete \"$providerName\"? This action cannot be undone. Existing chats will remain but will show \"Provider deleted\".",
                 style = MaterialTheme.typography.bodyMedium
             )
         },

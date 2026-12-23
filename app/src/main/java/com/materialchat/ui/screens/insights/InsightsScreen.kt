@@ -184,7 +184,7 @@ private fun InsightsContent(
             modifier = Modifier.fillMaxWidth()
         ) {
             StatCard(
-                label = "Conversations",
+                label = "Chats",
                 value = data.totalConversations,
                 modifier = Modifier.weight(1f)
             )
