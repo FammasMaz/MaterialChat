@@ -63,21 +63,25 @@ fun endlessDecorationAllowed(): Boolean = rememberParticleMotionGate().motionAll
 /**
  * A page whose floating controls can be glass. Its other content is what the glass bends, and the
  * glass draws above that content. With the setting off it is a plain Box, and turning the setting on
- * or off keeps the page's state.
+ * or off keeps the page's state. [page] is the colour the glass sees where the content is empty.
  */
 @Composable
-fun GlassHost(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun GlassHost(
+    modifier: Modifier = Modifier,
+    page: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    content: @Composable BoxScope.() -> Unit
+) {
     val scope = remember { GlassScopeImpl() }
     val on = LocalGlassControls.current && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val host = if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        modifier.then(GlassScopeElement(scope, GlassAppearance()))
+        modifier.then(GlassScopeElement(scope, GlassAppearance(), page))
     } else {
         modifier
     }
     val view = LocalView.current
-    val page = remember(scope, view, on) { if (on) GlassPage(scope, view) else null }
+    val glassPage = remember(scope, view, on) { if (on) GlassPage(scope, view) else null }
     Box(host) {
-        CompositionLocalProvider(LocalGlassPage provides page) { content() }
+        CompositionLocalProvider(LocalGlassPage provides glassPage) { content() }
     }
 }
 

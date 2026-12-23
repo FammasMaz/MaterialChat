@@ -5,6 +5,7 @@ package com.materialchat.ui.glass
 import android.graphics.RenderEffect
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -38,8 +39,10 @@ internal interface GlassBackdrop {
         /**
          * Draws the backdrop under [bounds] (scope pixels), filtered through
          * [effect]. The effect's coordinates are local to [bounds]' top-left.
+         * [page] fills what the content leaves empty, such as a page that is
+         * still fading in: glass takes an empty pixel for a black one.
          */
-        fun DrawScope.draw(bounds: IntRect, effect: RenderEffect)
+        fun DrawScope.draw(bounds: IntRect, page: Color, effect: RenderEffect)
 
         fun release()
     }
@@ -68,10 +71,11 @@ private class CapturedGlassBackdrop(
     override fun createSurface(): GlassBackdrop.Surface = object : GlassBackdrop.Surface {
         private val layer = graphicsContext.createGraphicsLayer()
 
-        override fun DrawScope.draw(bounds: IntRect, effect: RenderEffect) {
+        override fun DrawScope.draw(bounds: IntRect, page: Color, effect: RenderEffect) {
             val left = bounds.left.toFloat()
             val top = bounds.top.toFloat()
             layer.record(size = bounds.size) {
+                drawRect(page)
                 translate(-left, -top) { drawLayer(contentLayer) }
             }
             layer.renderEffect = effect.asComposeRenderEffect()

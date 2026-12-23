@@ -71,6 +71,7 @@ fun ImageViewerDialog(
         )
     ) {
         GlassHost(
+            page = scheme.scrim,
             modifier = Modifier
                 .fillMaxSize()
                 .background(scheme.scrim.copy(alpha = 0.96f))

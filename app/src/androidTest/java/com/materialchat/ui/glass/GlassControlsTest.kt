@@ -127,6 +127,29 @@ class GlassControlsTest {
         compose.runOnIdle { assertEquals(1, taps) }
     }
 
+    /** While one page fades into the next there is nothing solid behind the bottom bar. */
+    @Test
+    fun glassOverAnEmptyPageKeepsThePagesColour() {
+        compose.setContent {
+            Themed {
+                Surface(Modifier.fillMaxSize()) {
+                    GlassHost(page = Color.White) {
+                        glassScope()!!.GlassButton(
+                            onClick = {},
+                            containerColor = Color.White,
+                            contentColor = Color.Black,
+                            size = 96.dp,
+                            modifier = Modifier.align(Alignment.Center).testTag("glass")
+                        ) {}
+                    }
+                }
+            }
+        }
+        val glass = picture(compose.onNodeWithTag("glass"))
+        val green = android.graphics.Color.green(glass.getPixel(glass.width / 2, glass.height / 2))
+        assertTrue("white glass over a white page, got $green", green > 245)
+    }
+
     @Test
     fun messagesPassBehindTheMessageBoxAndTheLastOneEndsAboveIt() {
         val listState = LazyListState()
@@ -241,6 +264,7 @@ class GlassControlsTest {
     }
 
     /** The messages scroll behind the folded header; the first one still starts below it. */
+    @OptIn(ExperimentalMaterial3Api::class)
     @Test
     fun messagesPassBehindTheFoldedHeaderAndItsTitleStillUnfoldsIt() {
         val listState = LazyListState()
