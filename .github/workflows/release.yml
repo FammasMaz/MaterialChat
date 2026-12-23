@@ -204,7 +204,12 @@ jobs:
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           git tag -a "v$RELEASE_VERSION" "$RELEASE_SHA" -m "Release v$RELEASE_VERSION"
-          git push origin "refs/tags/v$RELEASE_VERSION"
+          # GitHub sometimes fails to store a tag; without the retry a tested build is thrown away.
+          for attempt in 1 2 3 4; do
+            git push origin "refs/tags/v$RELEASE_VERSION" && exit 0
+            sleep $((attempt * 15))
+          done
+          exit 1
 
       - name: Generate checksum
         id: checksum
