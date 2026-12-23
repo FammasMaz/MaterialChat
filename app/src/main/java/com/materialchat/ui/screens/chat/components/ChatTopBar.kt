@@ -396,6 +396,8 @@ fun ChatTopBar(
                             .fillMaxWidth()
                             // The chips' height, also before they are there.
                             .heightIn(min = 48.dp)
+                            // Glass does not fade with the header; it shrinks away with it.
+                            .glassShrink(aboutEachCenter = true) { cover }
                             .horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)

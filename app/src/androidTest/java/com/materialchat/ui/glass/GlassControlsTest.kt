@@ -70,6 +70,12 @@ import com.materialchat.ui.screens.chat.ChatContent
 import com.materialchat.ui.screens.chat.ChatUiState
 import com.materialchat.ui.screens.chat.MessageUiItem
 import com.materialchat.ui.theme.MaterialChatTheme
+import com.materialchat.ui.theme.ExpressiveShapeToken
+import com.materialchat.ui.screens.conversations.ConversationFilterBar
+import com.materialchat.ui.screens.conversations.ConversationListFilter
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -402,6 +408,83 @@ class GlassControlsTest {
         compose.runOnIdle { assertEquals(listOf("search", "temporary", "new", "lisbon", "close"), log.toList()) }
     }
 
+    /** A clover has four leaves, with the page showing between them. */
+    @Test
+    fun anExpressiveShapeIsMadeOfGlass() {
+        compose.setContent {
+            Themed {
+                Surface(Modifier.fillMaxSize(), color = Color.White) {
+                    GlassHost(page = Color.White) {
+                        glassScope()!!.GlassButton(
+                            onClick = {},
+                            containerColor = Color(0xFF3050A0),
+                            contentColor = Color.White,
+                            size = 96.dp,
+                            shape = ExpressiveShapeToken.Clover,
+                            startAngle = 45,
+                            modifier = Modifier.align(Alignment.Center).testTag("clover")
+                        ) {}
+                    }
+                }
+            }
+        }
+        val clover = picture(compose.onNodeWithTag("clover"))
+        save(clover, "glass-clover")
+        val middle = clover.width / 2
+        val out = (middle * 0.88f).toInt()
+        val slanted = (out * 0.7071f).toInt()
+        val between = clover.getPixel(middle + out, middle)
+        val leaf = clover.getPixel(middle + slanted, middle + slanted)
+        fun blue(pixel: Int) = android.graphics.Color.blue(pixel) - android.graphics.Color.red(pixel)
+        assertTrue("the page shows between two leaves, got ${Integer.toHexString(between)}", blue(between) < 15)
+        assertTrue("a leaf is tinted glass, got ${Integer.toHexString(leaf)}", blue(leaf) > 30)
+    }
+
+    @Test
+    fun theThinkingLevelsAndThePlusMenuAreGlassAndWork() {
+        var effort: ReasoningEffort? = null
+        compose.setContent {
+            Themed { GlassHost(Modifier.fillMaxSize()) { Chat(LazyListState(), onEffort = { effort = it }) } }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Reasoning: ${ReasoningEffort.HIGH.displayName}").performClick()
+        compose.onNodeWithText(ReasoningEffort.LOW.displayName).assertExists()
+        compose.waitForIdle()
+        saveScreen("glass-thinking-levels")
+        compose.onNodeWithText(ReasoningEffort.LOW.displayName).performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(ReasoningEffort.LOW, effort) }
+
+        compose.onNodeWithContentDescription("Image actions").performClick()
+        compose.onNodeWithText("Create image").assertExists()
+        compose.waitForIdle()
+        saveScreen("glass-plus-menu")
+    }
+
+    @Test
+    fun theChatsAndArchivePillsAreGlassAndWork() {
+        var filter by mutableStateOf(ConversationListFilter.ACTIVE)
+        compose.setContent {
+            Themed {
+                GlassHost(Modifier.fillMaxSize().testTag("page")) {
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        ConversationFilterBar(
+                            selectedFilter = filter,
+                            archivedCount = 2,
+                            onSelectFilter = { filter = it },
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Chats").assertIsSelected()
+        compose.onNodeWithText("Archive (2)").assertIsNotSelected().performClick()
+        compose.onNodeWithText("Archive (2)").assertIsSelected()
+        save(picture(), "glass-pills")
+        compose.runOnIdle { assertEquals(ConversationListFilter.ARCHIVED, filter) }
+    }
+
     @Composable
     private fun Themed(dark: Boolean = false, content: @Composable () -> Unit) = MaterialChatTheme(
         themeMode = if (dark) AppPreferences.ThemeMode.DARK else AppPreferences.ThemeMode.LIGHT,
@@ -415,7 +498,8 @@ class GlassControlsTest {
         listState: LazyListState,
         onInput: (String) -> Unit = {},
         onSend: () -> Unit = {},
-        headerHeight: Dp = 0.dp
+        headerHeight: Dp = 0.dp,
+        onEffort: (ReasoningEffort) -> Unit = {}
     ) {
         val messages = List(40) { index ->
             Message(
@@ -454,7 +538,7 @@ class GlassControlsTest {
             onTakePhoto = {},
             onRemoveAttachment = {},
             reasoningEffort = ReasoningEffort.HIGH,
-            onReasoningEffortChange = {},
+            onReasoningEffortChange = onEffort,
             onConversationStarterSelected = {},
             editingMessageId = null,
             editingText = "",
@@ -478,6 +562,11 @@ class GlassControlsTest {
             }
         }
         return node.captureToImage().asAndroidBitmap()
+    }
+
+    /** The whole screen: a menu is a window of its own, which a picture of the page leaves out. */
+    private fun saveScreen(name: String) {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { save(it, name) }
     }
 
     private fun save(bitmap: Bitmap, name: String) {

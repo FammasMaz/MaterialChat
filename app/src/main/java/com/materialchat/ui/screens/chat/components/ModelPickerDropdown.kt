@@ -1,5 +1,7 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.glass.glassScope
+import com.materialchat.ui.glass.GlassMenuChip
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -149,6 +151,19 @@ private fun ModelButton(
         animationSpec = ExpressiveMotion.Effects.color(),
         label = "modelButtonContentColor"
     )
+
+    val glass = glassScope()
+    if (glass != null) {
+        glass.GlassMenuChip(
+            text = modelName.ifEmpty { "Select model" },
+            expanded = isExpanded,
+            enabled = isEnabled,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            onClick = onClick
+        )
+        return
+    }
 
     // Open-state morph: the pill squares to 10dp corners while the menu is up so it reads as
     // the anchor of the dropdown, and rounds back on the spatial spring when it closes.

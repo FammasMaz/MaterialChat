@@ -1,5 +1,7 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.glass.glassScope
+import com.materialchat.ui.glass.GlassMenuChip
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -373,9 +375,19 @@ private fun ProviderFilterBadge(
 
     val displayText = if (isTextExpanded) text else abbreviatedText
 
+    val glass = glassScope()
     Box {
+        glass?.GlassMenuChip(
+            text = displayText,
+            expanded = isDropdownExpanded,
+            enabled = enabled,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            onClick = { onDropdownToggle(true) },
+            onLongClick = { onTextToggle() }
+        )
         // M3 Expressive: 48dp minimum touch target
-        Box(
+        if (glass == null) Box(
             modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .scale(scale)
@@ -653,9 +665,19 @@ private fun ModelPickerBadge(
 
     val displayText = if (isTextExpanded) text else abbreviatedText
 
+    val glass = glassScope()
     Box {
+        glass?.GlassMenuChip(
+            text = displayText.ifEmpty { "Select model" },
+            expanded = isPickerExpanded,
+            enabled = !isStreaming,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            onClick = { onPickerToggle(true) },
+            onLongClick = { onTextToggle() }
+        )
         // M3 Expressive: 48dp minimum touch target
-        Box(
+        if (glass == null) Box(
             modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .scale(scale)

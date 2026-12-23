@@ -1,5 +1,11 @@
 package com.materialchat.ui.screens.chat.components
 
+import androidx.compose.ui.graphics.Color
+import kotlin.math.roundToInt
+import androidx.compose.runtime.snapshotFlow
+import com.materialchat.ui.glass.glassShrink
+import com.materialchat.ui.glass.GlassScope
+import com.materialchat.ui.glass.GlassHost
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -514,6 +520,8 @@ private fun InputShapeButton(
             containerColor = containerColor,
             contentColor = contentColor,
             cornerRadius = if (active) 14.dp else 24.dp,
+            shape = shapeToken,
+            startAngle = startAngle,
             group = glassGroup,
             modifier = modifier.semantics { this.contentDescription = contentDescription }
         ) {
@@ -628,27 +636,31 @@ private fun ImageActionMenu(
     )
     val menuOffsetPx = with(density) { menuOffset.dp.toPx() }
 
+    val pageHasGlass = glassScope() != null
     Popup(
         alignment = Alignment.BottomStart,
-        offset = IntOffset(0, -menuAnchorOffset),
+        offset = popupOffset(menuAnchorOffset, pageHasGlass, endAligned = false),
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true)
     ) {
         // One connected vertical group (2dp joins, per-position corners) instead of three
         // floating pills.
         val innerCorner = 8.dp
+        val reveal = Modifier.graphicsLayer {
+            alpha = menuAlpha
+            scaleX = menuScale
+            scaleY = menuScale
+            translationY = menuOffsetPx
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)
+        }
+        PopupGlass(pageHasGlass, reveal) { menuGlass ->
+        val menuGroup = remember { GlassGroup(mergeRadius = 6.dp) }
         Column(
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(if (menuGlass != null) 4.dp else 2.dp),
             horizontalAlignment = Alignment.Start,
             modifier = Modifier
                 .wrapContentWidth(Alignment.Start)
-                .graphicsLayer {
-                    alpha = menuAlpha
-                    scaleX = menuScale
-                    scaleY = menuScale
-                    translationY = menuOffsetPx
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)
-                }
+                .then(if (menuGlass == null) reveal else Modifier)
         ) {
             ImageActionPill(
                 icon = Icons.Filled.PhotoCamera,
@@ -659,6 +671,7 @@ private fun ImageActionMenu(
                     topStart = menuOuterCorner, topEnd = menuOuterCorner,
                     bottomStart = innerCorner, bottomEnd = innerCorner
                 ),
+                glassGroup = menuGroup,
                 onClick = onTakePhoto
             )
             ImageActionPill(
@@ -667,6 +680,7 @@ private fun ImageActionMenu(
                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                 restingShape = RoundedCornerShape(innerCorner),
+                glassGroup = menuGroup,
                 onClick = onAttachImage
             )
             ImageActionPill(
@@ -678,8 +692,10 @@ private fun ImageActionMenu(
                     topStart = innerCorner, topEnd = innerCorner,
                     bottomStart = menuOuterCorner, bottomEnd = menuOuterCorner
                 ),
+                glassGroup = menuGroup,
                 onClick = onGenerateImage
             )
+        }
         }
     }
 }
@@ -691,9 +707,31 @@ private fun ImageActionPill(
     containerColor: androidx.compose.ui.graphics.Color,
     contentColor: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit,
-    restingShape: Shape = CustomShapes.Pill
+    restingShape: Shape = CustomShapes.Pill,
+    glassGroup: GlassGroup? = null
 ) {
     val haptics = rememberHapticFeedback()
+    val glass = glassScope()
+    if (glass != null) {
+        glass.GlassButton(
+            onClick = { haptics.perform(HapticPattern.CLICK); onClick() },
+            containerColor = containerColor,
+            contentColor = contentColor,
+            cornerRadius = 20.dp,
+            group = glassGroup,
+            minContrast = GLASS_TEXT_CONTRAST
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                Text(text = label, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        return
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     // Press morph: the item squares to 12dp on every corner and compresses slightly.
@@ -823,14 +861,16 @@ private fun ReasoningEffortSelector(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val buttonSize = 48.dp
+    val reasoningToken = when {
+        expanded -> ExpressiveShapeToken.Flower
+        isActive -> ExpressiveShapeToken.Puffy
+        else -> ExpressiveShapeToken.Cookie
+    }
+    val reasoningAngle = if (expanded) 12 else if (isActive) 8 else 45
     val reasoningShape = expressiveControlShape(
-        token = when {
-            expanded -> ExpressiveShapeToken.Flower
-            isActive -> ExpressiveShapeToken.Puffy
-            else -> ExpressiveShapeToken.Cookie
-        },
+        token = reasoningToken,
         pressed = isPressed,
-        startAngle = if (expanded) 12 else if (isActive) 8 else 45
+        startAngle = reasoningAngle
     )
     val buttonScale by animateFloatAsState(
         targetValue = if (isPressed) 0.9f else 1f,
@@ -888,6 +928,8 @@ private fun ReasoningEffortSelector(
             containerColor = baseContainerColor,
             contentColor = contentColor,
             cornerRadius = if (expanded) 14.dp else 24.dp,
+            shape = reasoningToken,
+            startAngle = reasoningAngle,
             group = glassGroup,
             modifier = Modifier.align(Alignment.CenterStart)
         ) {
@@ -919,22 +961,30 @@ private fun ReasoningEffortSelector(
         if (menuVisible) {
             Popup(
                 alignment = Alignment.BottomEnd,
-                offset = IntOffset(0, -menuAnchorOffset),
+                offset = popupOffset(menuAnchorOffset, glass != null, endAligned = true),
                 onDismissRequest = { expanded = false },
                 properties = PopupProperties(focusable = true)
             ) {
+                val reveal = Modifier.graphicsLayer {
+                    scaleX = menuScale
+                    scaleY = menuScale
+                    alpha = menuAlpha
+                    translationX = menuOffsetPx
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
+                }
+                PopupGlass(glass != null, reveal) { menuGlass ->
+                // Drops of one piece of glass while they come out, separate values once they are there.
+                val menuGroup = remember { GlassGroup(mergeRadius = 0.dp) }
+                if (menuGlass != null) LaunchedEffect(menuGroup) {
+                    snapshotFlow { itemAnimations.sumOf { it.value.toDouble() }.toFloat() / itemAnimations.size }
+                        .collect { p -> val e = p.coerceIn(0f, 1f); menuGroup.mergeRadius = 24.dp * (4f * e * (1f - e)) }
+                }
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalAlignment = Alignment.End,
                     modifier = Modifier
                         .wrapContentWidth(Alignment.End)
-                        .graphicsLayer {
-                        scaleX = menuScale
-                        scaleY = menuScale
-                        alpha = menuAlpha
-                        translationX = menuOffsetPx
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
-                    }
+                        .then(if (menuGlass == null) reveal else Modifier)
                 ) {
                     options.forEachIndexed { index, option ->
                         val progress = itemAnimations[index].value
@@ -951,7 +1001,12 @@ private fun ReasoningEffortSelector(
                                     expanded = false
                                 }
                             },
-                            modifier = Modifier
+                            glassGroup = menuGroup,
+                            modifier = if (menuGlass != null) Modifier
+                                .align(Alignment.End)
+                                .offset { IntOffset(((1f - itemAnimations[index].value) * cascadeOffsetPx).roundToInt(), 0) }
+                                .glassShrink(aboutEachCenter = true) { itemAnimations[index].value.coerceAtLeast(0f) }
+                            else Modifier
                                 .align(Alignment.End)
                                 .graphicsLayer {
                                     alpha = progress
@@ -962,9 +1017,30 @@ private fun ReasoningEffortSelector(
                         )
                     }
                 }
+                }
             }
         }
     }
+}
+
+/** Room around a glass menu, so a pressed value can grow. */
+private val PopupGlassRoom = 16.dp
+
+@Composable
+private fun popupOffset(aboveAnchor: Int, glass: Boolean, endAligned: Boolean): IntOffset {
+    val room = if (glass) with(LocalDensity.current) { PopupGlassRoom.roundToPx() } else 0
+    return IntOffset(if (endAligned) room else -room, room - aboveAnchor)
+}
+
+/** A menu is a window of its own, so its glass cannot bend the page; the page shows through its tint. */
+@Composable
+private fun PopupGlass(on: Boolean, reveal: Modifier, content: @Composable (GlassScope?) -> Unit) {
+    if (!on) {
+        content(null)
+        return
+    }
+    // The reveal moves the whole host: glass does not follow a scale or a fade between it and the host.
+    GlassHost(modifier = reveal, page = Color.Transparent) { Box(Modifier.padding(PopupGlassRoom)) { content(glassScope()) } }
 }
 
 @Composable
@@ -972,7 +1048,8 @@ private fun ReasoningOptionPill(
     option: ReasoningEffort,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    glassGroup: GlassGroup? = null
 ) {
     val haptics = rememberHapticFeedback()
     // M3 Expressive: Use tertiary container for unselected to create better contrast
@@ -995,6 +1072,29 @@ private fun ReasoningOptionPill(
         animationSpec = ExpressiveMotion.SpringSpecs.ColorTransition,
         label = "reasoningPillContent"
     )
+
+    val glass = glassScope()
+    if (glass != null) {
+        glass.GlassButton(
+            onClick = { haptics.perform(HapticPattern.CLICK); onClick() },
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+            cornerRadius = if (selected) 16.dp else 24.dp,
+            group = glassGroup,
+            minContrast = GLASS_TEXT_CONTRAST,
+            modifier = modifier
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(text = option.displayName, style = MaterialTheme.typography.labelLarge)
+                if (selected) Icon(imageVector = Icons.Filled.Check, contentDescription = null)
+            }
+        }
+        return
+    }
 
     // M3 Expressive: Use tonal differentiation without shadows
     Surface(

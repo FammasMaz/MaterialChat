@@ -1,5 +1,8 @@
 package com.materialchat.ui.screens.conversations
 
+import androidx.compose.ui.semantics.selected
+import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
+import com.materialchat.ui.glass.GlassGroup
 import androidx.compose.animation.EnterExitState
 import com.materialchat.ui.glass.GlassButton
 import com.materialchat.ui.glass.glassShrink
@@ -740,6 +743,8 @@ private fun TopBarShapeAction(
             containerColor = containerColor,
             contentColor = contentColor,
             size = ExpressiveSizes.Target,
+            shape = LocalMainButtonShape.current.toExpressiveShapeToken(shapeToken),
+            startAngle = startAngle,
             modifier = modifier
         ) {
             Icon(imageVector = icon, contentDescription = contentDescription)
@@ -1077,7 +1082,7 @@ private fun formatMetadataTime(timestamp: Long): String {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ConversationFilterBar(
+internal fun ConversationFilterBar(
     selectedFilter: ConversationListFilter,
     archivedCount: Int,
     onSelectFilter: (ConversationListFilter) -> Unit,
@@ -1086,6 +1091,46 @@ private fun ConversationFilterBar(
     val haptics = rememberHapticFeedback()
     val activeSelected = selectedFilter == ConversationListFilter.ACTIVE
     val archivedSelected = selectedFilter == ConversationListFilter.ARCHIVED
+    val archiveLabel = if (archivedCount > 0) "Archive ($archivedCount)" else "Archive"
+    val glass = glassScope()
+    if (glass != null) {
+        // One pass for both; they do not merge, because merging glass costs more on every scroll frame.
+        val group = remember { GlassGroup(mergeRadius = 0.dp) }
+        Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(
+                Triple(ConversationListFilter.ACTIVE, "Chats", Icons.Outlined.ChatBubbleOutline),
+                Triple(ConversationListFilter.ARCHIVED, archiveLabel, Icons.Outlined.Archive)
+            ).forEach { (filter, label, icon) ->
+                val chosen = selectedFilter == filter
+                glass.GlassButton(
+                    onClick = {
+                        if (!chosen) {
+                            haptics.perform(HapticPattern.CLICK)
+                            onSelectFilter(filter)
+                        }
+                    },
+                    containerColor = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = if (chosen) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    cornerRadius = if (chosen) 24.dp else 14.dp,
+                    group = group,
+                    minContrast = GLASS_TEXT_CONTRAST,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics {
+                            role = Role.RadioButton
+                            selected = chosen
+                        }
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        return
+    }
     val activeSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val archivedSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
 
@@ -1149,7 +1194,7 @@ private fun ConversationFilterBar(
             )
             Spacer(modifier = Modifier.width(androidx.compose.material3.ToggleButtonDefaults.IconSpacing))
             Text(
-                text = if (archivedCount > 0) "Archive ($archivedCount)" else "Archive",
+                text = archiveLabel,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

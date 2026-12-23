@@ -1,5 +1,12 @@
 package com.materialchat.ui.components
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.MenuDefaults
+import com.materialchat.ui.theme.LocalGlassControls
+import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
+import com.materialchat.ui.glass.rememberGlassTint
+import com.materialchat.ui.glass.GlassSupported
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
@@ -18,12 +25,19 @@ fun AppDropdownMenu(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val glass = LocalGlassControls.current && GlassSupported
+    // A menu is a window of its own, so its glass cannot bend the page; the page shows through its tint.
+    val tint = rememberGlassTint(scheme.surfaceContainerHigh, scheme.onSurfaceVariant, GLASS_TEXT_CONTRAST)
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         shape = CustomShapes.Dropdown,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = if (glass) tint.copy(alpha = tint.alpha.coerceAtLeast(0.88f)) else scheme.surfaceContainerHigh,
+        // A shadow would show through the glass as a dark patch.
+        shadowElevation = if (glass) 0.dp else MenuDefaults.ShadowElevation,
+        border = if (glass) BorderStroke(1.dp, scheme.onSurface.copy(alpha = 0.16f)) else null,
         content = content
     )
 }

@@ -23,6 +23,16 @@ data class GlassCorners(
 }
 
 /**
+ * A round glass shape whose edge moves in and out, like Material's cookies, clover and flower.
+ *
+ * @param depth how deep the waves are, as a share of the radius.
+ * @param angle degrees the shape is turned by.
+ * @param amount 1 = this shape, 0 = the glass's rounded rect, in between = on the way.
+ */
+@Immutable
+data class GlassWave(val lobes: Int, val depth: Float, val angle: Float = 0f, val amount: Float = 1f)
+
+/**
  * [GlassCorners] resolved to physical corners in px, in the order the shader
  * takes them: top-left, top-right, bottom-right, bottom-left.
  */

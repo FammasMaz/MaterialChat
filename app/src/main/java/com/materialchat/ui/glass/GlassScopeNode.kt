@@ -43,6 +43,7 @@ internal data class GlassBounds(
     val cornerRadii: GlassCornerRadii,
     val tint: Color = Color.Transparent,
     val mergeRadius: Float = 0f,
+    val wave: GlassWave? = null,
 )
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -205,6 +206,7 @@ private fun GlassElementNode.memberIn(root: LayoutCoordinates, density: Density)
             cornerRadii = radii * glassScale,
             tint = tint,
             mergeRadius = with(density) { mergeRadius.toPx() },
+            wave = wave,
         ),
     )
 }

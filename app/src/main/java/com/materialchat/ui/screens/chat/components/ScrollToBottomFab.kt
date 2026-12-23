@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.theme.ExpressiveShapeToken
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
@@ -249,6 +250,8 @@ private fun GlassScope.GlassScrollButton(
             enabled = visible,
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            // With its label it is a pill, and a pill has no round shape.
+            shape = if (hasNewContent) null else ExpressiveShapeToken.CookieSoft,
             modifier = Modifier.glassShrink { shown.value }
         ) {
             Row(

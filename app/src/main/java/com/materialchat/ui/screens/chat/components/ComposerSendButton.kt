@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.theme.ExpressiveShapeToken
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -175,7 +176,12 @@ internal fun ComposerSendButton(
                 ComposerSendState.Ready -> scheme.onPrimary
                 ComposerSendState.Idle -> scheme.onSurfaceVariant
             },
-            // A circle sends, a rounded square stops.
+            // The solid button's shapes: a cookie waits, a rounder one sends, a rounded square stops.
+            shape = when (state) {
+                ComposerSendState.Idle -> ExpressiveShapeToken.Cookie
+                ComposerSendState.Ready -> ExpressiveShapeToken.Puffy
+                ComposerSendState.Streaming -> null
+            },
             cornerRadius = if (state == ComposerSendState.Streaming) 14.dp else 24.dp,
             group = glassGroup,
             modifier = modifier.semantics { contentDescription = description }
