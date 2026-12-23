@@ -141,6 +141,38 @@ class ChatOpenAndFinishTest {
     }
 
     @Test
+    fun aSidewaysChatStaysClearOfTheCameraAndTheNavigationBar() {
+        assumeTrue("insets can be set from Android 11", Build.VERSION.SDK_INT >= 30)
+        val listState = LazyListState()
+        val state = longChat()
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            MaterialTheme { Chat(state, listState) }
+        }
+        compose.waitForIdle()
+        fun plus() = compose.onNodeWithContentDescription("Image actions").fetchSemanticsNode().boundsInRoot
+        fun reasoning() = compose.onNodeWithContentDescription("Reasoning", substring = true).fetchSemanticsNode().boundsInRoot
+        fun reply() = compose.onNodeWithText("Message 39.", substring = true).fetchSemanticsNode().boundsInRoot
+        val (plusBefore, reasoningBefore, replyBefore) = Triple(plus(), reasoning(), reply())
+
+        compose.runOnIdle {
+            ViewCompat.dispatchApplyWindowInsets(
+                view,
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 60, 0))
+                    .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(40, 0, 0, 0))
+                    .build()
+            )
+        }
+        compose.waitForIdle()
+
+        assertEquals("the + button moves off the camera", plusBefore.left + 40f, plus().left, 1f)
+        assertEquals("so do the messages", replyBefore.left + 40f, reply().left, 1f)
+        assertEquals("the buttons move off the navigation bar", reasoningBefore.right - 60f, reasoning().right, 1f)
+    }
+
+    @Test
     fun theArrivingLineNeverCoversTheReply() {
         val listState = LazyListState()
         val chat = longChat()

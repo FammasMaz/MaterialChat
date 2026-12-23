@@ -341,6 +341,37 @@ class HomeListRegressionTest {
         assertEquals("left edge", before.left + 40f, row().left, 1f)
     }
 
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun headerStaysClearOfTheCameraAndASideNavigationBar() {
+        assumeTrue("insets can be set from Android 11", Build.VERSION.SDK_INT >= 30)
+        lateinit var view: View
+        show {
+            view = LocalView.current
+            ConversationsTopBar(
+                scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(),
+                statusText = "12 chats"
+            )
+        }
+        compose.waitForIdle()
+        fun status() = compose.onNodeWithText("12 chats").fetchSemanticsNode().boundsInRoot
+        fun search() = compose.onNodeWithContentDescription("Search").fetchSemanticsNode().boundsInRoot
+        val statusBefore = status()
+        val searchBefore = search()
+        compose.runOnIdle {
+            ViewCompat.dispatchApplyWindowInsets(
+                view,
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 60, 0))
+                    .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(40, 0, 0, 0))
+                    .build()
+            )
+        }
+        compose.waitForIdle()
+        assertEquals("left edge", statusBefore.left + 40f, status().left, 1f)
+        assertEquals("right edge", searchBefore.center.x - 60f, search().center.x, 1f)
+    }
+
     @Test
     fun chatInfoScrollsToItsLastRow() {
         // Long enough to fill any screen, like normal content on a phone held sideways.

@@ -12,12 +12,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledIconButton
@@ -102,6 +107,15 @@ private fun AmbientGradientField(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Keeps content clear of a side navigation bar and the camera cutout, both only there on a phone
+ * held sideways. The bodies of the screens only take the top inset from their
+ * Scaffold, and the top bars already do this themselves.
+ */
+@Composable
+internal fun Modifier.sideInsetsPadding(): Modifier =
+    windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+
 @Composable
 fun ExpressiveContentSurface(
     modifier: Modifier = Modifier,
@@ -111,7 +125,8 @@ fun ExpressiveContentSurface(
     Surface(
         modifier = modifier
             .fillMaxSize()
-            .padding(padding),
+            .padding(padding)
+            .sideInsetsPadding(),
         // Same 28 dp top contour as the home list and the settings content surface.
         shape = ExpressiveShapes.ScreenContainer,
         color = MaterialTheme.colorScheme.surfaceContainerLow,

@@ -503,11 +503,6 @@ object CustomShapes {
      */
     val Dropdown = RoundedCornerShape(24.dp)
 
-    /**
-     * Shape for model picker dropdown.
-     */
-    val ModelPicker = RoundedCornerShape(24.dp)
-
     // `Snackbar` (24dp round) was removed: zero consumers after W4, and the shared
     // `ExpressiveSnackbar` draws `ExpressiveShapes.Notice` (20dp squircle).
 

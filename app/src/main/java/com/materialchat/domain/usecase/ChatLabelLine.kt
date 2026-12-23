@@ -75,6 +75,11 @@ object ChatLabelLine {
     fun summaryFromQuestion(question: String): String? =
         question.replace(QUOTE_LINE, " ").replace(SPACES, " ").trim().take(MAX_SUMMARY_CHARS).ifBlank { null }
 
+    /** The stored line as shown: one that was cut at the limit says so. */
+    fun shownSummary(summary: String): String =
+        // The cut can fall on a space, which is not stored.
+        if (summary.length >= MAX_SUMMARY_CHARS - 1) summary.trimEnd() + "…" else summary
+
     private fun readLabel(text: String): ChatLabel? {
         val parts = text.split('|').map { it.trim() }
         val emoji = GenerateConversationTitleUseCase.EMOJI_PATTERN.find(parts[0])?.value

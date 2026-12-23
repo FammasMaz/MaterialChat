@@ -65,6 +65,7 @@ import com.materialchat.ui.components.ExpressiveFilledIconButton
 import com.materialchat.ui.components.ExpressiveTopBarTitle
 import com.materialchat.ui.components.ExpressiveSnackbar
 import com.materialchat.ui.components.dialogEntrance
+import com.materialchat.ui.components.sideInsetsPadding
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.theme.CustomShapes
@@ -138,7 +139,8 @@ fun OnDeviceModelsScreen(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = padding.calculateTopPadding()),
+                .padding(top = padding.calculateTopPadding())
+                .sideInsetsPadding(),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             shape = ExpressiveShapes.BottomSheet
         ) {

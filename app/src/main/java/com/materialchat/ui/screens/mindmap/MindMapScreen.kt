@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.materialchat.ui.components.LoadErrorContent
+import com.materialchat.ui.components.sideInsetsPadding
 import com.materialchat.ui.screens.mindmap.components.MindMapCanvas
 import com.materialchat.ui.screens.mindmap.components.MindMapTopBar
 import com.materialchat.ui.theme.ExpressiveShapes
@@ -53,7 +54,8 @@ fun MindMapScreen(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .padding(top = innerPadding.calculateTopPadding())
+                .sideInsetsPadding(),
             shape = ExpressiveShapes.ScreenContainer,
             color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {

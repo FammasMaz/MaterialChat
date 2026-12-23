@@ -26,9 +26,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import com.materialchat.ui.theme.CustomShapes
+import com.materialchat.ui.components.AppDropdownMenu
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.theme.SquircleShape
@@ -211,10 +210,9 @@ private fun ModelDropdownMenu(
     onDismiss: () -> Unit,
     onModelSelected: (AiModel) -> Unit
 ) {
-    DropdownMenu(
+    AppDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        shape = CustomShapes.ModelPicker,
         modifier = Modifier
             .heightIn(max = 300.dp)
     ) {

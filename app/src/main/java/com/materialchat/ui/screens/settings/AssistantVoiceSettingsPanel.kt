@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import com.materialchat.ui.components.AppDropdownMenu
 import java.util.Locale
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -419,7 +420,7 @@ private fun <T> VoiceChoice(label: String, value: String, choices: List<Pair<T, 
                 )
             }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
+        AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
             modifier = Modifier.heightIn(max = 280.dp)) {
             choices.forEach { (id, name) ->
                 DropdownMenuItem(text = { Text(name) }, onClick = { onSelect(id); expanded = false })

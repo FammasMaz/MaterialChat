@@ -32,6 +32,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.materialchat.ui.components.AppDropdownMenu
 import com.materialchat.ui.components.ExpressiveButton
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -39,7 +40,6 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.materialchat.ui.theme.SquircleShape
 import com.materialchat.ui.theme.ExpressiveSizes
@@ -60,7 +60,6 @@ import com.materialchat.domain.model.ProviderType
 import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.rememberHapticFeedback
 import com.materialchat.ui.screens.settings.ProviderUiItem
-import com.materialchat.ui.theme.CustomShapes
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.components.HomeSettingsSlot
 import com.materialchat.ui.components.rememberHomeSettingsPalette
@@ -252,10 +251,9 @@ fun ProviderCard(
                             }
                         }
                     )
-                    DropdownMenu(
+                    AppDropdownMenu(
                         expanded = actionsExpanded,
-                        onDismissRequest = { actionsExpanded = false },
-                        shape = CustomShapes.Dropdown
+                        onDismissRequest = { actionsExpanded = false }
                     ) {
                         if (!provider.isActive) {
                             DropdownMenuItem(
