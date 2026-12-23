@@ -105,6 +105,7 @@ import com.materialchat.ui.components.dialogEntrance
 import androidx.compose.material3.Text
 import com.materialchat.ui.components.ExpressiveButtonStyle
 import androidx.compose.material3.TopAppBarDefaults
+import com.materialchat.ui.components.sideInsetsPadding
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.Composable
@@ -743,6 +744,7 @@ private fun SettingsContent(
         modifier = Modifier
             .fillMaxSize()
             .padding(top = paddingValues.calculateTopPadding())
+            .sideInsetsPadding()
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),

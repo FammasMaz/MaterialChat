@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.WindowInsets
+import com.materialchat.ui.components.sideInsetsPadding
 import java.time.ZonedDateTime
 import java.time.Duration
 import androidx.lifecycle.repeatOnLifecycle
@@ -276,7 +277,9 @@ fun ConversationsScreen(
                 if (searchActive) {
                     // Search mode - show search bar
                     Surface(
-                        modifier = Modifier.statusBarsPadding(),
+                        modifier = Modifier
+                            .statusBarsPadding()
+                            .sideInsetsPadding(),
                         color = MaterialTheme.colorScheme.surfaceContainer
                     ) {
                         ChatSearchBar(
@@ -541,6 +544,7 @@ internal fun ConversationsTopBar(
             modifier = Modifier
                 // Inside the surface, which clips: outside, the gear was cut flat below the status bar.
                 .statusBarsPadding()
+                .sideInsetsPadding()
                 .height(barHeight)
                 .padding(horizontal = 16.dp)
         ) {

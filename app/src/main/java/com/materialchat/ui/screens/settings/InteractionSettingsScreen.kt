@@ -39,6 +39,7 @@ import com.materialchat.ui.components.ExpressiveFilledIconButton
 import com.materialchat.ui.components.ExpressiveSwitch
 import com.materialchat.ui.components.ExpressiveTopBarTitle
 import com.materialchat.ui.components.HapticPattern
+import com.materialchat.ui.components.sideInsetsPadding
 import com.materialchat.ui.theme.LocalHapticsEnabled
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.components.ExpressiveFilterChip
@@ -75,7 +76,9 @@ fun InteractionSettingsScreen(
         }
     ) { paddingValues ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .sideInsetsPadding(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -177,10 +180,15 @@ private fun HapticToggleRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
         ExpressiveSwitch(checked = enabled, onCheckedChange = onToggle)
     }
 }

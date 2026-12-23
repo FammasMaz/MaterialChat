@@ -45,6 +45,7 @@ import com.materialchat.ui.components.ErrorContentCopy
 import com.materialchat.ui.components.ExpressiveSnackbar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import com.materialchat.ui.components.sideInsetsPadding
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.currentCoroutineContext
 import androidx.compose.foundation.lazy.LazyListState
@@ -921,7 +922,8 @@ internal fun ChatContent(
     Surface(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = paddingValues.calculateTopPadding()),
+            .padding(top = paddingValues.calculateTopPadding())
+            .sideInsetsPadding(),
         shape = ExpressiveShapes.ScreenContainer,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {

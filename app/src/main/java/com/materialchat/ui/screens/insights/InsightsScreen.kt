@@ -35,6 +35,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.materialchat.domain.model.InsightsData
 import com.materialchat.domain.model.InsightsTimeRange
+import com.materialchat.ui.components.sideInsetsPadding
 import com.materialchat.ui.screens.insights.components.ActivityHeatmap
 import com.materialchat.ui.screens.insights.components.InsightsTopBar
 import com.materialchat.ui.screens.insights.components.ModelComparisonCard
@@ -79,7 +80,8 @@ fun InsightsScreen(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .padding(top = innerPadding.calculateTopPadding())
+                .sideInsetsPadding(),
             shape = ExpressiveShapes.ScreenContainer,
             color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {

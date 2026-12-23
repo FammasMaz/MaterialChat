@@ -69,8 +69,8 @@ import com.materialchat.ui.components.HomeSettingsSlot
 import com.materialchat.ui.components.rememberHomeSettingsPalette
 import com.materialchat.ui.components.rememberDeviceTilt
 import com.materialchat.ui.components.rememberHapticFeedback
+import com.materialchat.ui.components.sideInsetsPadding
 import com.materialchat.ui.screens.conversations.listBottomClearance
-import com.materialchat.ui.screens.conversations.sideInsetsPadding
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.MaterialChatMotion
 import com.materialchat.ui.theme.particles.rememberParticleMotionGate
