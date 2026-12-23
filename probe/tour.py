@@ -210,7 +210,9 @@ for _ in range(10):  # the first call can arrive before the emulator accepts con
 else: sys.exit("no root")
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 11434), Fake).serve_forever, daemon=True).start()
 adb("install", "apks/new.apk"); start(); time.sleep(4)
-assert find("Welcome to Material", 40)
+if not find("Welcome to Material", 120):
+    shot("no-welcome"); open(f"{OUT}/logcat.txt", "w").write(adb("logcat", "-d"))
+    print([n.get("text") for n in nodes()]); sys.exit("no welcome screen")
 step("light-onboarding")
 for _ in range(5):
     if find("Skip and explore the app", 1): break
