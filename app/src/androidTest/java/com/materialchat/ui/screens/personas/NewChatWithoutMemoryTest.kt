@@ -10,8 +10,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
@@ -87,7 +88,11 @@ class NewChatWithoutMemoryTest {
             }
         }
         compose.waitForIdle()
-        if (android.os.Build.VERSION.SDK_INT >= 28) saveScreenshot("new-chat-sheet")
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            // The page behind the sheet is a root of the same size, so pick the sheet by what is in it.
+            val sheet = compose.onNode(isRoot() and hasAnyDescendant(hasText("No persona")))
+            saveBitmap("new-chat-sheet", sheet.captureToImage().asAndroidBitmap())
+        }
         // Not a touch: on a small screen the half-open sheet leaves the last row below the edge.
         compose.onNodeWithText("No persona").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("Pirate").performSemanticsAction(SemanticsActions.OnClick)
@@ -161,8 +166,10 @@ class NewChatWithoutMemoryTest {
     }
 
     private fun saveScreenshot(name: String) {
-        // A bottom sheet is its own window, so its root comes after the one of the page behind it.
-        val bitmap = compose.onAllNodes(isRoot()).onLast().captureToImage().asAndroidBitmap()
+        // The bottom sheet is its own window, so there can be two roots; capture the visible one.
+        val roots = compose.onAllNodes(isRoot())
+        val index = roots.fetchSemanticsNodes().withIndex().maxBy { it.value.size.width * it.value.size.height }.index
+        val bitmap = roots[index].captureToImage().asAndroidBitmap()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         val directory = if (output != null) File(output, "new-chat-without-memory")
