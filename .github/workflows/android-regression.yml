@@ -27,7 +27,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [26, 35]
+        include:
+          - {api: 26, gpu: swiftshader_indirect}
+          # The emulator's default graphics driver crashes the emulator itself while it draws glass
+          # (segfault in its RenderThread, also with the app alive). Lavapipe draws the same screens.
+          - {api: 35, gpu: lavapipe}
 
     steps:
       - name: Checkout tested revision
@@ -68,7 +72,7 @@ jobs:
           ram-size: 2048M
           disk-size: 2048M
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none -camera-front none
           script: |
             bash scripts/run-connected-tests.sh
             bash scripts/check-assistant-window.sh test-evidence/assistant

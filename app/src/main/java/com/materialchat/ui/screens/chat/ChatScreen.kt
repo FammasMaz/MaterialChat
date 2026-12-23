@@ -345,6 +345,8 @@ fun ChatScreen(
 
     val isEphemeral = (uiState as? ChatUiState.Success)?.isEphemeral == true
     var composerHeightPx by remember { mutableIntStateOf(0) }
+    // How much room a notice like "Message copied" takes above the composer; 0 without one.
+    var noticeHeightPx by remember { mutableIntStateOf(0) }
 
     // Predictive back. A normal conversation never intercepts the gesture: the NavHost pops the
     // chat itself, so the system's native predictive-back animation plays. Only a temporary
@@ -456,6 +458,7 @@ fun ChatScreen(
                             Modifier.navigationBarsPadding()
                         }
                     )
+                    .onSizeChanged { noticeHeightPx = it.height }
             ) { snackbarData ->
                 ExpressiveSnackbar(snackbarData = snackbarData)
             }
@@ -562,7 +565,8 @@ fun ChatScreen(
                     onQuoteMessage = { messageId -> viewModel.quoteMessage(messageId) },
                     onClearQuote = { viewModel.clearQuote() },
                     quotedMessage = state.quotedMessage,
-                    onComposerHeightChange = { composerHeightPx = it }
+                    onComposerHeightChange = { composerHeightPx = it },
+                    noticeHeightPx = { noticeHeightPx }
                 )
 
                 // Export bottom sheet
@@ -673,7 +677,8 @@ internal fun ChatContent(
     onQuoteMessage: (String) -> Unit = {},
     onClearQuote: () -> Unit = {},
     quotedMessage: com.materialchat.domain.model.Message? = null,
-    onComposerHeightChange: (Int) -> Unit = {}
+    onComposerHeightChange: (Int) -> Unit = {},
+    noticeHeightPx: () -> Int = { 0 }
 ) {
     val haptics = rememberHapticFeedback()
     val density = LocalDensity.current
@@ -1116,6 +1121,7 @@ internal fun ChatContent(
                     }
                 },
                 hapticsEnabled = state.hapticsEnabled,
+                noticeHeightPx = noticeHeightPx,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(imePadding)

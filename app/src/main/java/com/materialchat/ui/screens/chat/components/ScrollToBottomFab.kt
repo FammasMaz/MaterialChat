@@ -6,6 +6,7 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -19,6 +20,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.materialchat.R
 import com.materialchat.ui.components.HapticPattern
@@ -53,6 +56,7 @@ import com.materialchat.ui.glass.GlassScope
 import com.materialchat.ui.glass.glassScope
 import com.materialchat.ui.glass.glassShrink
 import com.materialchat.ui.theme.ExpressiveMotion
+import com.materialchat.ui.theme.ExpressiveSpacing
 import com.materialchat.ui.theme.particles.rememberParticleMotionGate
 
 /** Resting corner of the scroll FAB (M3E small FAB: 16dp). */
@@ -91,9 +95,18 @@ fun ScrollToBottomFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     hapticsEnabled: Boolean = true,
-    unreadCount: Int = 0
+    unreadCount: Int = 0,
+    noticeHeightPx: () -> Int = { 0 }
 ) {
     val haptics = rememberHapticFeedback()
+    // A notice opens where this button stands, so the button makes room for it.
+    val noticeMargin = with(LocalDensity.current) { ExpressiveSpacing.Inset.roundToPx() }
+    val lift = animateIntAsState(
+        targetValue = (noticeHeightPx() - noticeMargin).coerceAtLeast(0),
+        animationSpec = ExpressiveMotion.Spatial.default(),
+        label = "scroll_button_lift"
+    )
+    val place = modifier.offset { IntOffset(0, -lift.value) }
     val glass = glassScope()
     if (glass != null) {
         glass.GlassScrollButton(
@@ -104,14 +117,14 @@ fun ScrollToBottomFab(
                 haptics.perform(HapticPattern.CLICK, hapticsEnabled)
                 onClick()
             },
-            modifier = modifier
+            modifier = place
         )
         return
     }
 
     AnimatedVisibility(
         visible = visible,
-        modifier = modifier,
+        modifier = place,
         enter = slideInVertically(
             animationSpec = ExpressiveMotion.Spatial.playful(),
             initialOffsetY = { it }

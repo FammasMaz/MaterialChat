@@ -35,6 +35,8 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -383,13 +385,36 @@ class ChatOpenAndFinishTest {
         assertTrue("height=$height", height >= with(compose.density) { 48.dp.roundToPx() })
     }
 
+    /** A notice like "Message bookmarked" opened under or over the jump button. */
+    @Test
+    fun theJumpButtonMakesRoomForANotice() {
+        val state = longChat()
+        val listState = LazyListState()
+        var notice by mutableStateOf(0)
+        compose.setContent { MaterialTheme { Chat(state, listState, notice = { notice }) } }
+        compose.onRoot().performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.5f) }
+        compose.waitForIdle()
+        val button = compose.onNodeWithContentDescription("Scroll to bottom")
+        val before = button.fetchSemanticsNode().boundsInRoot.bottom
+
+        notice = with(compose.density) { 80.dp.roundToPx() }
+        compose.waitForIdle()
+        val lifted = before - button.fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue("lifted by $lifted of $notice px", lifted >= notice * 0.75f)
+
+        notice = 0
+        compose.waitForIdle()
+        assertEquals(before, button.fetchSemanticsNode().boundsInRoot.bottom, 1f)
+    }
+
     @Composable
     private fun Chat(
         state: ChatUiState.Success,
         listState: LazyListState,
         quoted: Message? = null,
         onQuote: (String) -> Unit = {},
-        onComposerHeight: (Int) -> Unit = {}
+        onComposerHeight: (Int) -> Unit = {},
+        notice: () -> Int = { 0 }
     ) {
         ChatContent(
             state = state,
@@ -422,7 +447,8 @@ class ChatOpenAndFinishTest {
             onCancelEdit = {},
             onQuoteMessage = onQuote,
             quotedMessage = quoted,
-            onComposerHeightChange = onComposerHeight
+            onComposerHeightChange = onComposerHeight,
+            noticeHeightPx = notice
         )
     }
 
