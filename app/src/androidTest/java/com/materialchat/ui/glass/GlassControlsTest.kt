@@ -408,6 +408,35 @@ class GlassControlsTest {
         compose.runOnIdle { assertEquals(listOf("search", "temporary", "new", "lisbon", "close"), log.toList()) }
     }
 
+    /** Glass in a menu cannot blur, so what is behind it has to be faint: black next to white barely shows. */
+    @Test
+    fun thePageIsFaintBehindGlassInAMenu() {
+        compose.setContent {
+            Themed {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawRect(Color.White)
+                    drawRect(Color.Black, size = Size(size.width / 2, size.height))
+                }
+                GlassHost(Modifier.fillMaxSize(), page = Color.Transparent) {
+                    glassScope()!!.GlassButton(
+                        onClick = {},
+                        containerColor = Color(0xFFE5DEFF),
+                        contentColor = Color.Black,
+                        size = 96.dp,
+                        minTint = GLASS_MENU_TINT,
+                        modifier = Modifier.align(Alignment.Center)
+                    ) {}
+                }
+            }
+        }
+        val page = picture()
+        save(page, "glass-menu-tint")
+        val step = (8 * compose.density.density).toInt()
+        fun green(x: Int) = android.graphics.Color.green(page.getPixel(page.width / 2 + x, page.height / 2))
+        val seen = green(step) - green(-step)
+        assertTrue("the page shows through, but faintly: $seen of 255", seen in 5..30)
+    }
+
     /** A clover has four leaves, with the page showing between them. */
     @Test
     fun anExpressiveShapeIsMadeOfGlass() {

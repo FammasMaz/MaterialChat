@@ -111,6 +111,12 @@ internal const val GLASS_ICON_CONTRAST = 3.0
 internal const val GLASS_TEXT_CONTRAST = 4.5
 
 /**
+ * The least tint of glass in a menu. A menu is a window of its own: its glass cannot blur the page, so
+ * with the usual tint the message behind it reads as sharply as the menu's own words.
+ */
+internal const val GLASS_MENU_TINT = 0.92f
+
+/**
  * The design's tint is 75% [container]; text and icons keep [minContrast] over the lightest and the
  * darkest thing the page can put behind the glass, so some colours need a denser tint.
  */
@@ -156,6 +162,7 @@ internal fun GlassScope.GlassButton(
     minContrast: Double = GLASS_ICON_CONTRAST,
     shape: ExpressiveShapeToken? = null,
     startAngle: Int = 0,
+    minTint: Float = 0f,
     content: @Composable BoxScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -170,7 +177,8 @@ internal fun GlassScope.GlassButton(
         label = "glassButtonCorner"
     )
     val tint by animateColorAsState(
-        targetValue = rememberGlassTint(containerColor, contentColor, minContrast),
+        targetValue = rememberGlassTint(containerColor, contentColor, minContrast)
+            .let { it.copy(alpha = it.alpha.coerceAtLeast(minTint)) },
         animationSpec = ExpressiveMotion.Effects.color(),
         label = "glassButtonTint"
     )

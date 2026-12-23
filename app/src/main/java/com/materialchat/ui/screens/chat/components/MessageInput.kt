@@ -106,6 +106,7 @@ import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.rememberHapticFeedback
+import com.materialchat.ui.glass.GLASS_MENU_TINT
 import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
 import com.materialchat.ui.glass.GlassAppearance
 import com.materialchat.ui.glass.GlassButton
@@ -719,7 +720,8 @@ private fun ImageActionPill(
             contentColor = contentColor,
             cornerRadius = 20.dp,
             group = glassGroup,
-            minContrast = GLASS_TEXT_CONTRAST
+            minContrast = GLASS_TEXT_CONTRAST,
+            minTint = GLASS_MENU_TINT
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
@@ -1082,6 +1084,7 @@ private fun ReasoningOptionPill(
             cornerRadius = if (selected) 16.dp else 24.dp,
             group = glassGroup,
             minContrast = GLASS_TEXT_CONTRAST,
+            minTint = GLASS_MENU_TINT,
             modifier = modifier
         ) {
             Row(
