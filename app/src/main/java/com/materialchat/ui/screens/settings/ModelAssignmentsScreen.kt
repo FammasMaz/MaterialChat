@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Title
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChipDefaults
@@ -56,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.domain.model.TaskModelAssignment
 import com.materialchat.domain.util.TaskModelAssignmentCodec
+import com.materialchat.ui.components.AppDropdownMenu
 import com.materialchat.ui.components.ExpressiveButton
 import com.materialchat.ui.components.ExpressiveButtonStyle
 import com.materialchat.ui.components.ExpressiveFilledIconButton
@@ -535,7 +535,7 @@ private fun TaskAssignmentCard(
                     )
                 }
             }
-            DropdownMenu(
+            AppDropdownMenu(
                 expanded = providerMenuExpanded && enabled,
                 onDismissRequest = { providerMenuExpanded = false },
                 modifier = Modifier.fillMaxWidth(0.92f)
@@ -623,7 +623,7 @@ private fun TaskAssignmentCard(
                     )
                 }
             }
-            DropdownMenu(
+            AppDropdownMenu(
                 expanded = menuExpanded && enabled,
                 onDismissRequest = { menuExpanded = false },
                 modifier = Modifier.fillMaxWidth(0.92f)

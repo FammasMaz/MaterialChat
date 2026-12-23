@@ -86,4 +86,13 @@ class ChatLabelLineTest {
         assertNull(ChatLabelLine.summaryFromQuestion(" \n "))
         assertTrue(ChatLabelLine.summaryFromQuestion("word ".repeat(100))!!.length <= 160)
     }
+
+    @Test
+    fun `a line that was cut off ends in an ellipsis`() {
+        assertEquals("Comparing offers", ChatLabelLine.shownSummary("Comparing offers"))
+        for (question in listOf("word ".repeat(100), "a".repeat(200))) {
+            val shown = ChatLabelLine.shownSummary(ChatLabelLine.summaryFromQuestion(question)!!)
+            assertTrue(shown, shown.endsWith("…") && !shown.endsWith(" …"))
+        }
+    }
 }

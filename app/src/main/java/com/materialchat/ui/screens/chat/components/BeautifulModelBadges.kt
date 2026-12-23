@@ -29,9 +29,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 
+import com.materialchat.ui.components.AppDropdownMenu
 import com.materialchat.ui.theme.CustomShapes
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.components.HapticPattern
@@ -283,7 +283,7 @@ private fun SearchField(
             focusedBorderColor = MaterialTheme.colorScheme.primary,
             unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
         ),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(
@@ -422,10 +422,9 @@ private fun ProviderFilterBadge(
         }
 
         // Provider dropdown menu with search
-        DropdownMenu(
+        AppDropdownMenu(
             expanded = isDropdownExpanded,
             onDismissRequest = { onDropdownToggle(false) },
-            shape = CustomShapes.ModelPicker,
             modifier = Modifier
                 .heightIn(max = 350.dp)
                 .width(240.dp)
@@ -703,10 +702,9 @@ private fun ModelPickerBadge(
         }
 
         // Dropdown menu with models and search
-        DropdownMenu(
+        AppDropdownMenu(
             expanded = isPickerExpanded,
             onDismissRequest = { onPickerToggle(false) },
-            shape = CustomShapes.ModelPicker,
             modifier = Modifier
                 .heightIn(max = 400.dp)
                 .width(280.dp)

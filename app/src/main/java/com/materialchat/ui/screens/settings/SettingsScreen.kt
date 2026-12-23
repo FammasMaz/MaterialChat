@@ -2,6 +2,7 @@
 
 package com.materialchat.ui.screens.settings
 
+import com.materialchat.ui.components.AppDropdownMenu
 import com.materialchat.ui.components.LoadErrorContent
 
 import android.Manifest
@@ -72,7 +73,6 @@ import com.materialchat.assistant.service.AssistantBindingStatus
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -2483,7 +2483,7 @@ private fun TitleGenerationModelField(
                             )
                         }
                     }
-                    DropdownMenu(
+                    AppDropdownMenu(
                         expanded = dropdownExpanded,
                         onDismissRequest = { dropdownExpanded = false },
                         modifier = Modifier

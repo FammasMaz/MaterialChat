@@ -22,6 +22,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import com.materialchat.ui.components.AppDropdownMenu
 import kotlinx.coroutines.delay
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -73,7 +74,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import com.materialchat.ui.components.ExpressiveButton
@@ -602,10 +602,9 @@ fun MessageBubble(
 
                 // User message floating context menu (long-press)
                 if (isUser && !isEditing) {
-                    DropdownMenu(
+                    AppDropdownMenu(
                         expanded = showUserContextMenu,
-                        onDismissRequest = { showUserContextMenu = false },
-                        shape = CustomShapes.Dropdown
+                        onDismissRequest = { showUserContextMenu = false }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 4.dp),
@@ -615,7 +614,7 @@ fun MessageBubble(
                                 onClick = { haptics.perform(HapticPattern.CLICK, hapticsEnabled); onCopy(); showUserContextMenu = false },
                                 icon = Icons.Filled.ContentCopy,
                                 contentDescription = "Copy",
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (onQuoteMessage != null) {
@@ -623,7 +622,7 @@ fun MessageBubble(
                                     onClick = { haptics.perform(HapticPattern.CLICK, hapticsEnabled); onQuoteMessage(); showUserContextMenu = false },
                                     icon = Icons.AutoMirrored.Outlined.Reply,
                                     contentDescription = "Quote",
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -632,7 +631,7 @@ fun MessageBubble(
                                     onClick = { haptics.perform(HapticPattern.CLICK, hapticsEnabled); onEdit(); showUserContextMenu = false },
                                     icon = Icons.Outlined.Edit,
                                     contentDescription = "Edit",
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }

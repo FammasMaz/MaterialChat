@@ -26,6 +26,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.materialchat.domain.usecase.ChatLabelLine
 import com.materialchat.ui.theme.ExpressiveShapes
 
 /** The title of a chat row, bold and with a dot while it holds an answer the user has not seen. */
@@ -62,7 +63,7 @@ internal fun RowTitle(
 @Composable
 internal fun RowSummary(text: String) {
     Text(
-        text = text,
+        text = ChatLabelLine.shownSummary(text),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,

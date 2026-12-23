@@ -69,10 +69,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.materialchat.domain.model.AiModel
+import com.materialchat.ui.components.AppDropdownMenu
 import com.materialchat.ui.components.ExpressiveFilledIconButton
 import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.rememberHapticFeedback
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import com.materialchat.ui.screens.chat.ContextWindowUsage
@@ -279,10 +279,9 @@ fun ChatTopBar(
                         containerColor = scheme.surfaceContainerLow,
                         contentColor = if (isEphemeral) scheme.onTertiaryContainer else scheme.onSurfaceVariant
                     )
-                    DropdownMenu(
+                    AppDropdownMenu(
                         expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                        shape = CustomShapes.Dropdown
+                        onDismissRequest = { showMenu = false }
                     ) {
                         DropdownMenuItem(
                             text = { Text("Export") },

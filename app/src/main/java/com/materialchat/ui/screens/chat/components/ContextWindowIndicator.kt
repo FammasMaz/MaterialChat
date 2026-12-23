@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,11 +33,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.materialchat.ui.components.AppDropdownMenu
 import com.materialchat.ui.screens.chat.ContextWindowLevel
 import com.materialchat.ui.screens.chat.ContextWindowUsage
 import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.rememberHapticFeedback
-import com.materialchat.ui.theme.CustomShapes
 import com.materialchat.ui.theme.ExpressiveMotion
 import java.util.Locale
 import kotlin.math.PI
@@ -83,10 +82,9 @@ fun ContextWindowIndicator(
             }
         }
 
-        DropdownMenu(
+        AppDropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false },
-            shape = CustomShapes.Dropdown
+            onDismissRequest = { expanded = false }
         ) {
             // Fixed width: the popup sits against the screen's end edge, and a width that
             // depended on leftover space let the token label wrap to one glyph per line.

@@ -50,7 +50,8 @@ fun chatEmptyStateCopy(
  * other empty screen.
  *
  * Motion is a single one-shot entrance spring ([ExpressiveMotion.Spatial.container]) that
- * scales the card in from 0.92 and fades it up; nothing animates continuously. When the
+ * scales the card in from 0.92; the page around it already fades in, so a second fade here only
+ * left the chat blank for a moment. Nothing animates continuously. When the
  * decoration motion gate denies motion (power saver, animator scale 0, stopped host) the
  * card snaps straight to its resting state.
  */
@@ -77,7 +78,6 @@ fun ChatEmptyState(
         accent = EmptyStateAccent.Primary,
         modifier = modifier.graphicsLayer {
             val p = entrance.value
-            alpha = p
             scaleX = 0.92f + 0.08f * p
             scaleY = 0.92f + 0.08f * p
         }

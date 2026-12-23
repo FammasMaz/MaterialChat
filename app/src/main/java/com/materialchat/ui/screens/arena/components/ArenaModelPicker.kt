@@ -12,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -27,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.materialchat.domain.model.AiModel
+import com.materialchat.ui.components.AppDropdownMenu
 import com.materialchat.ui.screens.arena.ContenderUi
 import com.materialchat.domain.model.Provider
 import com.materialchat.ui.components.ExpressiveFilterChip
@@ -94,7 +94,7 @@ fun ArenaModelPicker(
             }
         }
 
-        DropdownMenu(
+        AppDropdownMenu(
             expanded = providerMenuOpen,
             onDismissRequest = { providerMenuOpen = false }
         ) {
