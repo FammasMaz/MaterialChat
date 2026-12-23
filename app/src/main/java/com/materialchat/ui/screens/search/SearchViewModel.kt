@@ -142,8 +142,7 @@ class SearchViewModel @Inject constructor(
             matchType = matchType,
             matchingMessages = matchingMessages.map { it.toSnippet(query) },
             // As on the row it opens.
-            timestamp = RelativeDateLabel.format(conversation.updatedAt, nowMs = System.currentTimeMillis()),
-            modelName = conversation.modelName
+            timestamp = RelativeDateLabel.format(conversation.updatedAt, nowMs = System.currentTimeMillis())
         )
     }
 

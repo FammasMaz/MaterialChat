@@ -58,7 +58,6 @@ sealed interface SearchUiState {
  * @property matchType How the result matched (title, content, or both)
  * @property matchingMessages Preview snippets of matching messages
  * @property timestamp Human-readable relative time
- * @property modelName The AI model used in this conversation
  */
 data class SearchResultUiItem(
     val id: String,
@@ -67,8 +66,7 @@ data class SearchResultUiItem(
     val icon: String?,
     val matchType: MatchType,
     val matchingMessages: List<MessageSnippet>,
-    val timestamp: String,
-    val modelName: String
+    val timestamp: String
 )
 
 /**

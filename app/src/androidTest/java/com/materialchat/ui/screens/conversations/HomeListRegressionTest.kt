@@ -321,7 +321,7 @@ class HomeListRegressionTest {
         lateinit var view: View
         val hit = SearchResultUiItem(
             id = "1", conversationId = "1", title = "Trip to Lisbon", icon = null, matchType = MatchType.TITLE,
-            matchingMessages = emptyList(), timestamp = "2h", modelName = "gpt-5"
+            matchingMessages = emptyList(), timestamp = "2h"
         )
         show {
             view = LocalView.current
@@ -467,7 +467,7 @@ class HomeListRegressionTest {
         fun hit(id: String, title: String, icon: String?, type: MatchType, vararg snippets: String) = SearchResultUiItem(
             id = id, conversationId = id, title = title, icon = icon, matchType = type,
             matchingMessages = snippets.mapIndexed { i, text -> MessageSnippet("$id$i", if (i == 0) "user" else "assistant", text, "lisbon") },
-            timestamp = "2h", modelName = "gpt-5"
+            timestamp = "2h"
         )
         var state by mutableStateOf<SearchUiState>(
             SearchUiState.Results(
@@ -480,9 +480,18 @@ class HomeListRegressionTest {
                 totalResults = 3
             )
         )
-        show { SearchContent(searchState = state, paddingValues = PaddingValues(), onResultClick = {}, onRetry = {}) }
+        var held: String? = null
+        show {
+            SearchContent(
+                searchState = state, paddingValues = PaddingValues(), onResultClick = {}, onRetry = {},
+                onResultLongClick = { held = it }
+            )
+        }
         compose.waitForIdle()
         save("search-results")
+        // The provider and model are in the chat's details, as on the home list.
+        compose.onNode(hasText("Lisbon hotels") and hasClickAction()).performTouchInput { longClick() }
+        compose.runOnIdle { assertEquals("2", held) }
         fun row(title: String) = compose.onNode(hasText(title) and hasClickAction()).fetchSemanticsNode().boundsInRoot
         val gap = row("Lisbon hotels").top - row("Trip to Lisbon").bottom
         assertTrue("rows form one stack, gap was $gap px", gap < 12f)

@@ -363,7 +363,7 @@ class ConversationsViewModelTest {
         val found = SearchUiState.Results(
             query = "q",
             results = listOf("kept", "branch", "gone", "archived").map {
-                SearchResultUiItem(it, it, it, null, MatchType.TITLE, emptyList(), "", "model")
+                SearchResultUiItem(it, it, it, null, MatchType.TITLE, emptyList(), "")
             },
             totalResults = 4
         )

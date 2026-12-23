@@ -9,10 +9,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,6 +67,7 @@ import com.materialchat.ui.theme.SquircleShape
  * @param item The search result to display
  * @param corners Resting corners for the row's place in the stack
  * @param onClick Callback when the item is clicked
+ * @param onLongClick Shows the chat's details (provider, model), like a home row
  * @param modifier Modifier for the item
  */
 @Composable
@@ -75,7 +75,8 @@ fun SearchResultItem(
     item: SearchResultUiItem,
     corners: SwipeCornerSpec,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLongClick: () -> Unit = {}
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -110,10 +111,13 @@ fun SearchResultItem(
             .scale(scale)
             .clip(rowShape)
             .background(backgroundColor)
-            .clickable(
+            .combinedClickable(
                 interactionSource = interactionSource,
-                indication = ripple()
-            ) { onClick() }
+                indication = ripple(),
+                onClick = onClick,
+                onLongClickLabel = "Chat info",
+                onLongClick = onLongClick
+            )
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         // Main conversation row
@@ -159,48 +163,32 @@ fun SearchResultItem(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // Match type badge and model
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Match type badge
-                    Text(
-                        text = when (item.matchType) {
-                            MatchType.TITLE -> "Title"
-                            MatchType.CONTENT -> "Content"
-                            MatchType.BOTH -> "Title & content"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        // Resolved against the half-alpha container over the row fill
-                        // (HomeSettingsSlot.SearchMatch*), not the raw accent role.
-                        color = when (item.matchType) {
-                            MatchType.TITLE -> palette[HomeSettingsSlot.SearchMatchTitle]
-                            MatchType.CONTENT -> palette[HomeSettingsSlot.SearchMatchContent]
-                            MatchType.BOTH -> palette[HomeSettingsSlot.SearchMatchBoth]
-                        },
-                        modifier = Modifier
-                            .clip(CustomShapes.Pill)
-                            .background(
-                                when (item.matchType) {
-                                    MatchType.TITLE -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                    MatchType.CONTENT -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-                                    MatchType.BOTH -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
-                                }
-                            )
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-
-                    // Model name
-                    Text(
-                        text = item.modelName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                }
+                // Match type badge
+                Text(
+                    text = when (item.matchType) {
+                        MatchType.TITLE -> "Title"
+                        MatchType.CONTENT -> "Content"
+                        MatchType.BOTH -> "Title & content"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    // Resolved against the half-alpha container over the row fill
+                    // (HomeSettingsSlot.SearchMatch*), not the raw accent role.
+                    color = when (item.matchType) {
+                        MatchType.TITLE -> palette[HomeSettingsSlot.SearchMatchTitle]
+                        MatchType.CONTENT -> palette[HomeSettingsSlot.SearchMatchContent]
+                        MatchType.BOTH -> palette[HomeSettingsSlot.SearchMatchBoth]
+                    },
+                    modifier = Modifier
+                        .clip(CustomShapes.Pill)
+                        .background(
+                            when (item.matchType) {
+                                MatchType.TITLE -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                MatchType.CONTENT -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                                MatchType.BOTH -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
+                            }
+                        )
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                )
             }
 
             Spacer(modifier = Modifier.width(8.dp))

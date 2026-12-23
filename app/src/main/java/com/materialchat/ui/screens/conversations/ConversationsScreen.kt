@@ -329,6 +329,7 @@ fun ConversationsScreen(
                 searchState = remember(searchUiState, uiState) { searchUiState.onlyChatsOf(uiState) },
                 paddingValues = paddingValues,
                 onRetry = { searchViewModel.retry() },
+                onResultLongClick = { metadataConversation = uiState.findConversationItem(it) },
                 onResultClick = { conversationId ->
                     searchViewModel.clearSearch()
                     isSearchActive = false
@@ -826,12 +827,14 @@ private fun ConversationsUiState.canPin(conversation: com.materialchat.domain.mo
         conversationGroups.any { it.parent.conversation.id == conversation.id }
 
 /** The chat with this [id] as the list shows it now, among chats, archived chats and their branches. */
-private fun ConversationsUiState.findConversation(id: String): com.materialchat.domain.model.Conversation? {
+private fun ConversationsUiState.findConversation(id: String): com.materialchat.domain.model.Conversation? =
+    findConversationItem(id)?.conversation
+
+private fun ConversationsUiState.findConversationItem(id: String): ConversationUiItem? {
     if (this !is ConversationsUiState.Success) return null
     return (conversationGroups + archivedConversationGroups)
         .flatMap { it.branches + it.parent }
         .find { it.conversation.id == id }
-        ?.conversation
 }
 
 /**
@@ -1457,7 +1460,8 @@ internal fun SearchContent(
     searchState: SearchUiState,
     paddingValues: PaddingValues,
     onResultClick: (String) -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onResultLongClick: (String) -> Unit = {}
 ) {
     Surface(
         modifier = Modifier
@@ -1481,7 +1485,8 @@ internal fun SearchContent(
             is SearchUiState.Results -> {
                 SearchResultsList(
                     results = searchState.results,
-                    onResultClick = onResultClick
+                    onResultClick = onResultClick,
+                    onResultLongClick = onResultLongClick
                 )
             }
             is SearchUiState.Empty -> {
@@ -1569,7 +1574,8 @@ private fun SearchLoadingContent() {
 @Composable
 private fun SearchResultsList(
     results: List<com.materialchat.ui.screens.search.SearchResultUiItem>,
-    onResultClick: (String) -> Unit
+    onResultClick: (String) -> Unit,
+    onResultLongClick: (String) -> Unit
 ) {
     val listState = rememberLazyListState()
 
@@ -1592,6 +1598,7 @@ private fun SearchResultsList(
                 item = item,
                 corners = SegmentedRowShapes.corners(index, results.size),
                 onClick = { onResultClick(item.conversationId) },
+                onLongClick = { onResultLongClick(item.conversationId) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .animateItem(
