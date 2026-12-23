@@ -219,7 +219,8 @@ private class GlassBatchRenderer(private val surface: GlassBackdrop.Surface) {
         val groupMergePx = batch.mergeRadius.toPx()
         val shapes = batch.members.map { it.bounds.copy(mergeRadius = maxOf(it.bounds.mergeRadius, groupMergePx)) }
         val blurRadiusPx = appearance.blurRadius.toPx()
-        val reach = glassSampleReach(appearance, shapes.maxOf { it.mergeRadius }, blurRadiusPx)
+        val thinnest = shapes.minOf { 2f * minOf(it.halfSize.width, it.halfSize.height) }
+        val reach = glassSampleReach(appearance, shapes.maxOf { it.mergeRadius }, blurRadiusPx, thinnest)
         val bounds = shapes
             .map { Rect(it.center - Offset(it.halfSize.width, it.halfSize.height), it.halfSize * 2f) }
             .reduce(Rect::union)

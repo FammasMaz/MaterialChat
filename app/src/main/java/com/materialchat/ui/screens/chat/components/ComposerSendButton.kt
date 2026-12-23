@@ -44,7 +44,7 @@ import androidx.graphics.shapes.toPath
 import com.materialchat.R
 import com.materialchat.ui.glass.GlassButton
 import com.materialchat.ui.glass.GlassGroup
-import com.materialchat.ui.glass.LocalGlassScope
+import com.materialchat.ui.glass.glassScope
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveSizes
 import com.materialchat.ui.theme.SquircleShape
@@ -160,7 +160,7 @@ internal fun ComposerSendButton(
             ComposerSendState.Idle -> Unit
         }
     }
-    val glass = LocalGlassScope.current
+    val glass = glassScope()
     if (glass != null) {
         glass.GlassButton(
             onClick = onClick,

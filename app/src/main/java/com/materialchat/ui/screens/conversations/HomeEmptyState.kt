@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.conversations
 
+import com.materialchat.ui.glass.endlessDecorationAllowed
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateFloat
@@ -37,7 +38,6 @@ import com.materialchat.ui.components.ExpressiveButtonStyle
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveSizes
 import com.materialchat.ui.theme.MaterialChatMotion
-import com.materialchat.ui.theme.particles.rememberParticleMotionGate
 import kotlinx.coroutines.delay
 
 /** Which tonal container tints the hero shape of the empty-state cluster. */
@@ -159,8 +159,7 @@ private fun EmptyStateShapeCluster(
     // The slow drift is the only continuous animation on this screen, so it obeys the same
     // host gate as every other decoration: no frames while the window is stopped, the device
     // is in power saver, or animations are switched off.
-    val gate = rememberParticleMotionGate()
-    val backdropSpin = if (gate.motionAllowed) {
+    val backdropSpin = if (endlessDecorationAllowed()) {
         rememberInfiniteTransition(label = "emptyClusterDrift").animateFloat(
             initialValue = 0f,
             targetValue = 360f,

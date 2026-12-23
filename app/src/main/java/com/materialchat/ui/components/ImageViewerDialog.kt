@@ -1,10 +1,14 @@
 package com.materialchat.ui.components
 
+import com.materialchat.ui.glass.glassScope
+import com.materialchat.ui.glass.GlassButton
+import com.materialchat.ui.glass.GlassHost
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.Arrangement
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -58,7 +62,6 @@ fun ImageViewerDialog(
     // control colour resolved against it (inverseOnSurface where it reads, onSurface otherwise)
     // so the share/save/close glyphs pass 3:1 on every palette; ChatContrastTest asserts the pair.
     val scheme = MaterialTheme.colorScheme
-    val viewer = rememberChatSurfacePalette()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -67,7 +70,7 @@ fun ImageViewerDialog(
             decorFitsSystemWindows = false
         )
     ) {
-        Box(
+        GlassHost(
             modifier = Modifier
                 .fillMaxSize()
                 .background(scheme.scrim.copy(alpha = 0.96f))
@@ -115,38 +118,48 @@ fun ImageViewerDialog(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
-                    .padding(8.dp)
+                    .padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (glassScope() != null) 8.dp else 0.dp)
             ) {
-                val colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = viewer.imageViewerScrim.content.copy(alpha = 0.14f),
-                    contentColor = viewer.imageViewerChip.content
-                )
-                IconButton(
-                    colors = colors,
-                    onClick = {
-                        runCatching { GeneratedImageActions.share(context, uri, mimeType) }
-                            .onFailure {
-                                Toast.makeText(context, "Could not share image", Toast.LENGTH_SHORT).show()
-                            }
-                    }
-                ) { Icon(Icons.Filled.Share, contentDescription = "Share") }
-                IconButton(
-                    colors = colors,
-                    onClick = {
-                        scope.launch {
-                            val saved = GeneratedImageActions.saveToGallery(context, uri, mimeType)
-                            Toast.makeText(
-                                context,
-                                if (saved) "Saved to Pictures/MaterialChat" else "Could not save image",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                ViewerButton(Icons.Filled.Share, "Share") {
+                    runCatching { GeneratedImageActions.share(context, uri, mimeType) }
+                        .onFailure {
+                            Toast.makeText(context, "Could not share image", Toast.LENGTH_SHORT).show()
                         }
-                    }
-                ) { Icon(Icons.Filled.Download, contentDescription = "Save") }
-                IconButton(colors = colors, onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close")
                 }
+                ViewerButton(Icons.Filled.Download, "Save") {
+                    scope.launch {
+                        val saved = GeneratedImageActions.saveToGallery(context, uri, mimeType)
+                        Toast.makeText(
+                            context,
+                            if (saved) "Saved to Pictures/MaterialChat" else "Could not save image",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                ViewerButton(Icons.Filled.Close, "Close", onDismiss)
             }
         }
     }
+}
+
+@Composable
+private fun ViewerButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    val viewer = rememberChatSurfacePalette()
+    val glass = glassScope()
+    if (glass != null) {
+        glass.GlassButton(
+            onClick = onClick,
+            containerColor = MaterialTheme.colorScheme.scrim,
+            contentColor = viewer.imageViewerChip.content
+        ) { Icon(icon, contentDescription = description) }
+        return
+    }
+    IconButton(
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = viewer.imageViewerScrim.content.copy(alpha = 0.14f),
+            contentColor = viewer.imageViewerChip.content
+        ),
+        onClick = onClick
+    ) { Icon(icon, contentDescription = description) }
 }

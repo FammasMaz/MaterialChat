@@ -1,5 +1,25 @@
 package com.materialchat.ui.glass
 
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
+import com.materialchat.ui.screens.search.components.ChatSearchBar
+import com.materialchat.ui.screens.conversations.ConversationsTopBar
+import com.materialchat.ui.screens.chat.components.rememberChatHeaderScrollState
+import com.materialchat.ui.screens.chat.components.ChatTopBar
+import com.materialchat.ui.screens.chat.components.ChatHeaderScrollState
+import com.materialchat.ui.components.ExpressiveFab
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.remember
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Box
 import android.graphics.Bitmap
 import android.view.View
 import androidx.compose.foundation.Canvas
@@ -82,7 +102,7 @@ class GlassControlsTest {
                             )
                         }
                     }
-                    LocalGlassScope.current!!.GlassButton(
+                    glassScope()!!.GlassButton(
                         onClick = { taps++ },
                         containerColor = Color(0xFF3050A0),
                         contentColor = Color.White,
@@ -113,7 +133,7 @@ class GlassControlsTest {
         lateinit var view: View
         compose.setContent {
             view = LocalView.current
-            Themed { Chat(listState, onInput = { typed = it }, onSend = { sent++ }) }
+            Themed { GlassHost(Modifier.fillMaxSize()) { Chat(listState, onInput = { typed = it }, onSend = { sent++ }) } }
         }
         compose.waitForIdle()
         fun box() = compose.onNodeWithText("Draft").fetchSemanticsNode().boundsInRoot
@@ -153,7 +173,7 @@ class GlassControlsTest {
     @Test
     fun theDarkChatIsDrawnWithGlassToo() {
         val listState = LazyListState()
-        compose.setContent { Themed(dark = true) { Chat(listState) } }
+        compose.setContent { Themed(dark = true) { GlassHost(Modifier.fillMaxSize()) { Chat(listState) } } }
         compose.onRoot().performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.5f) }
         compose.waitForIdle()
         save(compose.onRoot().captureToImage().asAndroidBitmap(), "glass-chat-dark")
@@ -172,7 +192,7 @@ class GlassControlsTest {
             Themed {
                 GlassHost(Modifier.fillMaxSize()) {
                     Surface(Modifier.fillMaxSize()) {}
-                    LocalGlassScope.current!!.GlassNavBar(
+                    glassScope()!!.GlassNavBar(
                         visible = visible,
                         currentRoute = TopLevelTab.CHAT.route,
                         onTabSelected = { log += it.name },
@@ -213,6 +233,139 @@ class GlassControlsTest {
         compose.onNodeWithContentDescription("New chat").assertDoesNotExist()
     }
 
+    /** The messages scroll behind the folded header; the first one still starts below it. */
+    @Test
+    fun messagesPassBehindTheFoldedHeaderAndItsTitleStillUnfoldsIt() {
+        val listState = LazyListState()
+        lateinit var header: ChatHeaderScrollState
+        var headerHeight by mutableStateOf(0.dp)
+        compose.setContent {
+            header = rememberChatHeaderScrollState(startCollapsed = true)
+            val density = LocalDensity.current
+            Themed {
+                GlassHost(Modifier.fillMaxSize()) {
+                    Chat(listState, headerHeight = headerHeight)
+                    Box(Modifier.testTag("header").onSizeChanged { headerHeight = with(density) { it.height.toDp() } }) {
+                        ChatTopBar(
+                            title = "Weekend plans",
+                            modelName = "openai/gpt-5",
+                            providerName = "Test",
+                            isStreaming = false,
+                            availableModels = emptyList(),
+                            isLoadingModels = false,
+                            onNavigateBack = {},
+                            onExportClick = {},
+                            onModelSelected = {},
+                            onLoadModels = {},
+                            headerScrollState = header
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        fun headerBottom() = compose.onNodeWithTag("header").fetchSemanticsNode().boundsInRoot.bottom
+        val firstVisibleTop = compose.runOnIdle {
+            listState.layoutInfo.visibleItemsInfo.first().offset + listState.layoutInfo.beforeContentPadding
+        }
+        assertTrue("messages are behind the header", firstVisibleTop < headerBottom())
+        save(compose.onRoot().captureToImage().asAndroidBitmap(), "glass-header-folded")
+
+        compose.runOnIdle { listState.requestScrollToItem(0) }
+        compose.waitForIdle()
+        val first = compose.onNodeWithText("Message 0.", substring = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("the first message starts below the header", first.top >= headerBottom())
+
+        compose.onNodeWithContentDescription("Weekend plans. Tap to expand header").performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { assertFalse(header.isCollapsed) }
+        save(compose.onRoot().captureToImage().asAndroidBitmap(), "glass-header-open")
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Export").assertExists()
+    }
+
+    /** Glass draws on its page, so a menu, a sheet and a scrolling list must fall back to solid controls. */
+    @Test
+    fun menusAndListsUseSolidControls() {
+        var onPage: GlassScope? = null
+        var inMenu: GlassScope? = null
+        var inList: GlassScope? = null
+        var menuShown = false
+        compose.setContent {
+            Themed {
+                GlassHost(Modifier.fillMaxSize()) {
+                    onPage = glassScope()
+                    NoGlass { inList = glassScope() }
+                    Popup {
+                        inMenu = glassScope()
+                        menuShown = true
+                    }
+                }
+            }
+        }
+        compose.runOnIdle {
+            assertNotNull(onPage)
+            assertTrue(menuShown)
+            assertNull(inList)
+            assertNull(inMenu)
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun theHomeButtonsTheSearchFieldAndTheNewButtonAreGlassAndWork() {
+        val log = mutableListOf<String>()
+        var search by mutableStateOf(false)
+        compose.setContent {
+            Themed {
+                GlassHost(Modifier.fillMaxSize()) {
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
+                        if (search) {
+                            var query by remember { mutableStateOf("") }
+                            Box {
+                                ChatSearchBar(
+                                    query = query,
+                                    onQueryChange = { query = it; log += it },
+                                    onClear = { query = "" },
+                                    onClose = { log += "close" }
+                                )
+                            }
+                        } else {
+                            Box(contentAlignment = Alignment.TopStart) {
+                                ConversationsTopBar(
+                                    scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(),
+                                    statusText = "12 chats",
+                                    onSearchClick = { log += "search" },
+                                    onTempChatClick = { log += "temporary" }
+                                )
+                            }
+                        }
+                    }
+                    ExpressiveFab(
+                        onClick = { log += "new" },
+                        icon = Icons.Filled.Add,
+                        contentDescription = "Create",
+                        expanded = true,
+                        text = "New persona",
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        save(compose.onRoot().captureToImage().asAndroidBitmap(), "glass-home")
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNodeWithContentDescription("Temporary chat").performClick()
+        compose.onNodeWithText("New persona").performClick()
+        search = true
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("lisbon")
+        compose.waitForIdle()
+        save(compose.onRoot().captureToImage().asAndroidBitmap(), "glass-search")
+        compose.onNodeWithContentDescription("Close search").performClick()
+        compose.runOnIdle { assertEquals(listOf("search", "temporary", "new", "lisbon", "close"), log.toList()) }
+    }
+
     @Composable
     private fun Themed(dark: Boolean = false, content: @Composable () -> Unit) = MaterialChatTheme(
         themeMode = if (dark) AppPreferences.ThemeMode.DARK else AppPreferences.ThemeMode.LIGHT,
@@ -222,7 +375,12 @@ class GlassControlsTest {
     )
 
     @Composable
-    private fun Chat(listState: LazyListState, onInput: (String) -> Unit = {}, onSend: () -> Unit = {}) {
+    private fun Chat(
+        listState: LazyListState,
+        onInput: (String) -> Unit = {},
+        onSend: () -> Unit = {},
+        headerHeight: Dp = 0.dp
+    ) {
         val messages = List(40) { index ->
             Message(
                 id = "m$index",
@@ -241,7 +399,7 @@ class GlassControlsTest {
                 inputText = "Draft",
                 hapticsEnabled = false
             ),
-            paddingValues = PaddingValues(),
+            paddingValues = PaddingValues(top = headerHeight),
             listState = listState,
             onInputChange = onInput,
             onSendMessage = onSend,

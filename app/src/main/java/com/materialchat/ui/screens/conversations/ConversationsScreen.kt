@@ -1,5 +1,10 @@
 package com.materialchat.ui.screens.conversations
 
+import androidx.compose.animation.EnterExitState
+import com.materialchat.ui.glass.GlassButton
+import com.materialchat.ui.glass.glassShrink
+import com.materialchat.ui.glass.glassScope
+import com.materialchat.ui.glass.endlessDecorationAllowed
 import android.os.SystemClock
 import androidx.compose.runtime.key
 import androidx.compose.ui.semantics.semantics
@@ -148,7 +153,6 @@ import com.materialchat.ui.screens.search.SearchViewModel
 import com.materialchat.ui.screens.search.components.ChatSearchBar
 import com.materialchat.ui.screens.search.components.SearchResultItem
 import com.materialchat.ui.theme.CustomShapes
-import com.materialchat.ui.theme.particles.rememberParticleMotionGate
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.components.dialogActionButtonColors
 import com.materialchat.ui.components.dialogDestructiveButtonColors
@@ -275,6 +279,8 @@ fun ConversationsScreen(
                 },
                 label = "topBarTransition"
             ) { searchActive ->
+                // Glass does not fade with this transition; it grows and shrinks with it.
+                val shown = transition.animateFloat(label = "homeBarShown") { if (it == EnterExitState.Visible) 1f else 0f }
                 if (searchActive) {
                     // Search mode - show search bar
                     Surface(
@@ -290,7 +296,8 @@ fun ConversationsScreen(
                             onClose = {
                                 searchViewModel.clearSearch()
                                 isSearchActive = false
-                            }
+                            },
+                            glassShown = { shown.value }
                         )
                     }
                 } else {
@@ -299,7 +306,8 @@ fun ConversationsScreen(
                         scrollBehavior = scrollBehavior,
                         statusText = statusText,
                         onSearchClick = { isSearchActive = true },
-                        onTempChatClick = { viewModel.createTemporaryConversation() }
+                        onTempChatClick = { viewModel.createTemporaryConversation() },
+                        glassShown = { shown.value }
                     )
                 }
             }
@@ -470,7 +478,8 @@ internal fun ConversationsTopBar(
     scrollBehavior: TopAppBarScrollBehavior,
     statusText: String?,
     onSearchClick: () -> Unit = {},
-    onTempChatClick: () -> Unit = {}
+    onTempChatClick: () -> Unit = {},
+    glassShown: () -> Float = { 1f }
 ) {
     val expandedHeight = 152.dp
     val collapsedHeight = 72.dp
@@ -554,7 +563,7 @@ internal fun ConversationsTopBar(
             if (decorAlpha > 0f) {
                 // Three shapes, top-right only: the left half belongs to the status line and the
                 // wordmark, so nothing decorative ever sits under them.
-                val motion = rememberParticleMotionGate().motionAllowed
+                val motion = endlessDecorationAllowed()
 
                 val gears = if (motion) rememberInfiniteTransition(label = "bannerGears") else null
                 // Read only while drawing: reading it here recomposed the whole bar every frame.
@@ -674,7 +683,8 @@ internal fun ConversationsTopBar(
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(bottom = baseBottomPadding),
+                    .padding(bottom = baseBottomPadding)
+                    .glassShrink(aboutEachCenter = true, scale = glassShown),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -719,6 +729,19 @@ private fun TopBarShapeAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val glass = glassScope()
+    if (glass != null) {
+        glass.GlassButton(
+            onClick = onClick,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            size = ExpressiveSizes.Target,
+            modifier = modifier
+        ) {
+            Icon(imageVector = icon, contentDescription = contentDescription)
+        }
+        return
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val preferredShape = LocalMainButtonShape.current

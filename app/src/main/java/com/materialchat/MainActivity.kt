@@ -2,7 +2,7 @@ package com.materialchat
 
 import com.materialchat.ui.glass.GlassHost
 import com.materialchat.ui.glass.GlassSupported
-import com.materialchat.ui.glass.LocalGlassScope
+import com.materialchat.ui.glass.glassScope
 import com.materialchat.ui.navigation.GlassNavBar
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -453,7 +453,7 @@ fun MaterialChatApp(
                 }
             }
         }
-        val glass = LocalGlassScope.current
+        val glass = glassScope()
         glass?.GlassNavBar(
             visible = showBottomBar,
             currentRoute = currentRoute,

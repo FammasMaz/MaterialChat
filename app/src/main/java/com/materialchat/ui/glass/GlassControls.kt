@@ -1,5 +1,8 @@
 package com.materialchat.ui.glass
 
+import com.materialchat.ui.theme.particles.rememberParticleMotionGate
+import androidx.compose.ui.platform.LocalView
+import android.view.View
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -34,8 +37,28 @@ import com.materialchat.ui.theme.ThemeContrast
 /** Glass needs a runtime shader. */
 val GlassSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-/** Where the floating controls draw their glass; null when "Glass controls" is off. */
-val LocalGlassScope = compositionLocalOf<GlassScope?> { null }
+private class GlassPage(val scope: GlassScope, val view: View)
+
+private val LocalGlassPage = compositionLocalOf<GlassPage?> { null }
+
+/**
+ * Where the floating controls of this page draw their glass; null when "Glass controls" is off. Also
+ * null in a menu or a sheet: those are windows of their own, where the page's glass cannot draw.
+ */
+@Composable
+fun glassScope(): GlassScope? {
+    val page = LocalGlassPage.current
+    val view = LocalView.current
+    return page?.scope?.takeIf { page.view === view }
+}
+
+/** Content that scrolls. Glass draws above the whole page, so a glass button in here would slide over the header. */
+@Composable
+fun NoGlass(content: @Composable () -> Unit) = CompositionLocalProvider(LocalGlassPage provides null, content)
+
+/** Decoration that never stops, stops with glass: each of its frames would draw all glass on the page again. */
+@Composable
+fun endlessDecorationAllowed(): Boolean = rememberParticleMotionGate().motionAllowed && !LocalGlassControls.current
 
 /**
  * A page whose floating controls can be glass. Its other content is what the glass bends, and the
@@ -51,8 +74,10 @@ fun GlassHost(modifier: Modifier = Modifier, content: @Composable BoxScope.() ->
     } else {
         modifier
     }
+    val view = LocalView.current
+    val page = remember(scope, view, on) { if (on) GlassPage(scope, view) else null }
     Box(host) {
-        CompositionLocalProvider(LocalGlassScope provides scope.takeIf { on }) { content() }
+        CompositionLocalProvider(LocalGlassPage provides page) { content() }
     }
 }
 
@@ -105,6 +130,7 @@ internal fun GlassScope.GlassButton(
     appearance: GlassAppearance = GlassAppearance().sizedFor(size),
     onLongClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
+    minContrast: Double = GLASS_ICON_CONTRAST,
     content: @Composable BoxScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -119,7 +145,7 @@ internal fun GlassScope.GlassButton(
         label = "glassButtonCorner"
     )
     val tint by animateColorAsState(
-        targetValue = rememberGlassTint(containerColor, contentColor),
+        targetValue = rememberGlassTint(containerColor, contentColor, minContrast),
         animationSpec = ExpressiveMotion.Effects.color(),
         label = "glassButtonTint"
     )

@@ -1,5 +1,18 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
+import com.materialchat.ui.glass.rememberGlassTint
+import com.materialchat.ui.glass.sizedFor
+import com.materialchat.ui.glass.GlassAppearance
+import com.materialchat.ui.glass.glassShrink
+import com.materialchat.ui.glass.glassScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.EnterExitState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.AnimatedVisibility
@@ -166,6 +179,8 @@ fun ChatTopBar(
 
     // One tone in every scroll and fold state: the same colour as the scaffold behind the bar,
     // so neither a colour shift nor the bar's bottom corners show while the list scrolls.
+    // Glass: the messages pass behind the folded header, so it has the colour of their page.
+    val glass = glassScope()
     val containerColor by animateColorAsState(
         targetValue = when (
             resolveChatHeaderTone(
@@ -175,7 +190,7 @@ fun ChatTopBar(
             )
         ) {
             ChatHeaderTone.Ephemeral -> scheme.tertiaryContainer
-            ChatHeaderTone.Standard -> scheme.surfaceContainer
+            ChatHeaderTone.Standard -> if (glass != null) scheme.surfaceContainerLow else scheme.surfaceContainer
         },
         animationSpec = ExpressiveMotion.Effects.color(),
         label = "chatHeaderContainer"
@@ -192,11 +207,18 @@ fun ChatTopBar(
     )
     val streamingLabel = chatHeaderStreamingLabel(isStreaming)
 
+    val cover by animateFloatAsState(
+        targetValue = if (isCollapsed) 0f else 1f,
+        animationSpec = ExpressiveMotion.Effects.reveal(),
+        label = "chatHeaderCover"
+    )
     Surface(
-        shape = CustomShapes.TopAppBar,
-        color = containerColor,
+        shape = if (glass != null) RectangleShape else CustomShapes.TopAppBar,
+        color = if (glass != null) Color.Transparent else containerColor,
         contentColor = contentColor,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (glass != null) Modifier.drawBehind { drawHeaderCover(containerColor, cover) } else Modifier)
     ) {
         Column(
             modifier = Modifier
@@ -208,7 +230,7 @@ fun ChatTopBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .padding(horizontal = 6.dp),
+                    .padding(horizontal = if (glass != null) 12.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ExpressiveFilledIconButton(
@@ -231,16 +253,32 @@ fun ChatTopBar(
                         exit = fadeOut(ExpressiveMotion.Effects.reveal()) +
                             slideOutVertically(ExpressiveMotion.Spatial.collapse<IntOffset>()) { it / 2 }
                     ) {
+                        val shown = transition.animateFloat(label = "chatTitlePillShown") {
+                            if (it == EnterExitState.Visible) 1f else 0f
+                        }
+                        val pill = if (glass == null) Modifier.fillMaxWidth() else with(glass) {
+                            Modifier
+                                .padding(horizontal = 8.dp)
+                                .glassShrink { shown.value }
+                                .glass(
+                                    cornerRadius = 24.dp,
+                                    tint = rememberGlassTint(
+                                        if (isEphemeral) scheme.tertiaryContainer else scheme.surfaceContainerLow,
+                                        contentColor,
+                                        GLASS_TEXT_CONTRAST
+                                    ),
+                                    appearance = GlassAppearance().sizedFor(48.dp)
+                                )
+                        }
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
+                            modifier = pill
                                 .clip(CustomShapes.Pill)
                                 .clickable(role = Role.Button) {
                                     haptics.perform(HapticPattern.CLICK)
                                     headerScrollState?.reset(collapsed = false)
                                 }
                                 .heightIn(min = 48.dp)
-                                .padding(horizontal = 8.dp)
+                                .padding(horizontal = if (glass != null) 16.dp else 8.dp)
                                 .semantics { contentDescription = "$title. Tap to expand header" },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -269,7 +307,7 @@ fun ChatTopBar(
                 }
                 ContextWindowIndicator(
                     usage = contextWindowUsage,
-                    modifier = Modifier.padding(end = 2.dp)
+                    modifier = Modifier.padding(end = if (glass != null) 8.dp else 2.dp)
                 )
                 Box {
                     ExpressiveFilledIconButton(
@@ -429,6 +467,24 @@ fun ChatTopBar(
             }
         }
     }
+}
+
+/**
+ * What is behind the header with glass controls: the page's colour while the masthead is open
+ * ([cover] 1), and only enough to quiet the messages under the status bar while it is folded (0).
+ */
+private fun DrawScope.drawHeaderCover(color: Color, cover: Float) {
+    val end = size.height + 16.dp.toPx()
+    val folded = 1f - cover.coerceIn(0f, 1f)
+    drawRect(
+        brush = Brush.verticalGradient(
+            0f to color.copy(alpha = 1f - 0.1f * folded),
+            size.height / end to color.copy(alpha = 1f - 0.7f * folded),
+            1f to color.copy(alpha = 0f),
+            endY = end
+        ),
+        size = size.copy(height = end)
+    )
 }
 
 /**

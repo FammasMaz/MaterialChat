@@ -1,5 +1,11 @@
 package com.materialchat.ui.components
 
+import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
+import com.materialchat.ui.glass.rememberGlassTint
+import com.materialchat.ui.glass.sizedFor
+import com.materialchat.ui.glass.GlassAppearance
+import com.materialchat.ui.glass.glassShrink
+import com.materialchat.ui.glass.glassScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
@@ -458,39 +464,28 @@ fun ExpressiveFastScrollBar(
 
             val label = activeDragLabel ?: retainedDragLabel
             if (labelAlpha > 0f && !label.isNullOrBlank()) {
-                Surface(
-                    modifier = Modifier
-                        .offset {
-                            val stats = metrics()
-                            val displayProgress = if (isDragging && dragProgress >= 0f) dragProgress else displayedProgress.value
-                            val handleY = displayProgress * stats.scrollableHeightPx
-                            val labelWidthPx = with(density) { dragLabelMaxWidth.toPx() }
-                            val labelHeightPx = with(density) { dragLabelMinHeight.toPx() }
-                            val labelGapPx = with(density) { dragLabelGap.toPx() }
-                            val labelSlidePx = with(density) { labelSlide.toPx() }
-                            val paddingEndPx = with(density) { paddingEnd.toPx() }
-                            val animatedWidthPx = with(density) { animatedWidth.toPx() }
-                            val maxWidthPx = with(density) { constraintsMaxWidth.toPx() }
-                            val indicatorX = maxWidthPx - paddingEndPx - animatedWidthPx
-                            val x = (indicatorX - labelWidthPx - labelGapPx - labelSlidePx)
-                                .coerceAtLeast(0f)
-                            val y = (handleY + (minHeightPx / 2f) - (labelHeightPx / 2f))
-                                .coerceIn(0f, (maxHeightPx - labelHeightPx).coerceAtLeast(0f))
-                            IntOffset(x = x.toInt(), y = y.toInt())
-                        }
-                        .width(dragLabelMaxWidth)
-                        .heightIn(min = dragLabelMinHeight)
-                        .graphicsLayer {
-                            alpha = labelAlpha
-                            scaleX = labelScale
-                            scaleY = labelScale
-                        },
-                    shape = ExpressiveShapes.DisclosurePanel,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    tonalElevation = 6.dp,
-                    shadowElevation = 0.dp
-                ) {
+                val place = Modifier
+                    .offset {
+                        val stats = metrics()
+                        val displayProgress = if (isDragging && dragProgress >= 0f) dragProgress else displayedProgress.value
+                        val handleY = displayProgress * stats.scrollableHeightPx
+                        val labelWidthPx = with(density) { dragLabelMaxWidth.toPx() }
+                        val labelHeightPx = with(density) { dragLabelMinHeight.toPx() }
+                        val labelGapPx = with(density) { dragLabelGap.toPx() }
+                        val labelSlidePx = with(density) { labelSlide.toPx() }
+                        val paddingEndPx = with(density) { paddingEnd.toPx() }
+                        val animatedWidthPx = with(density) { animatedWidth.toPx() }
+                        val maxWidthPx = with(density) { constraintsMaxWidth.toPx() }
+                        val indicatorX = maxWidthPx - paddingEndPx - animatedWidthPx
+                        val x = (indicatorX - labelWidthPx - labelGapPx - labelSlidePx)
+                            .coerceAtLeast(0f)
+                        val y = (handleY + (minHeightPx / 2f) - (labelHeightPx / 2f))
+                            .coerceIn(0f, (maxHeightPx - labelHeightPx).coerceAtLeast(0f))
+                        IntOffset(x = x.toInt(), y = y.toInt())
+                    }
+                    .width(dragLabelMaxWidth)
+                    .heightIn(min = dragLabelMinHeight)
+                val body: @Composable () -> Unit = {
                     Box(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         contentAlignment = Alignment.Center
@@ -505,6 +500,35 @@ fun ExpressiveFastScrollBar(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+                val glass = glassScope()
+                if (glass != null) {
+                    val tint = rememberGlassTint(
+                        MaterialTheme.colorScheme.secondaryContainer,
+                        MaterialTheme.colorScheme.onSecondaryContainer,
+                        GLASS_TEXT_CONTRAST
+                    )
+                    Box(
+                        modifier = with(glass) {
+                            place
+                                .glassShrink { labelAlpha }
+                                .glass(20.dp, tint, appearance = GlassAppearance().sizedFor(56.dp))
+                        },
+                        contentAlignment = Alignment.Center
+                    ) { body() }
+                } else {
+                    Surface(
+                        modifier = place.graphicsLayer {
+                            alpha = labelAlpha
+                            scaleX = labelScale
+                            scaleY = labelScale
+                        },
+                        shape = ExpressiveShapes.DisclosurePanel,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        tonalElevation = 6.dp,
+                        shadowElevation = 0.dp
+                    ) { body() }
                 }
             }
         }

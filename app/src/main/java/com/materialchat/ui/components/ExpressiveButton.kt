@@ -1,5 +1,8 @@
 package com.materialchat.ui.components
 
+import com.materialchat.ui.glass.glassScope
+import com.materialchat.ui.glass.GlassButton
+import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -495,6 +498,46 @@ fun ExpressiveFab(
         { haptics.perform(HapticPattern.CLICK); onClick() }
     }
 
+    val content: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = if (expanded) 20.dp else 16.dp,
+                vertical = 16.dp
+            ),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = if (!expanded) contentDescription else null,
+                modifier = Modifier.size(ExpressiveSizes.IconLarge)
+            )
+
+            if (expanded && text.isNotEmpty()) {
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    }
+
+    val glass = glassScope()
+    if (glass != null) {
+        glass.GlassButton(
+            onClick = clickWithHaptics,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = modifier,
+            size = 56.dp,
+            cornerRadius = 16.dp,
+            minContrast = GLASS_TEXT_CONTRAST
+        ) { content() }
+        return
+    }
+
     // M3 Expressive SPATIAL spring for playful scale (FAB is a hero element)
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.92f else 1f,
@@ -530,31 +573,7 @@ fun ExpressiveFab(
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shadowElevation = elevation,
         interactionSource = interactionSource
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = if (expanded) 20.dp else 16.dp,
-                vertical = 16.dp
-            ),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = if (!expanded) contentDescription else null,
-                modifier = Modifier.size(ExpressiveSizes.IconLarge)
-            )
-
-            if (expanded && text.isNotEmpty()) {
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-        }
-    }
+    ) { content() }
 }
 
 /**

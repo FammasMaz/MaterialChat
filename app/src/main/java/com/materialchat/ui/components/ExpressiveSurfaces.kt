@@ -1,5 +1,7 @@
 package com.materialchat.ui.components
 
+import com.materialchat.ui.glass.GlassButton
+import com.materialchat.ui.glass.glassScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -219,6 +221,23 @@ fun ExpressiveFilledIconButton(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     contentColor: Color = MaterialTheme.colorScheme.onSurface
 ) {
+    val glass = glassScope()
+    if (glass != null) {
+        glass.GlassButton(
+            onClick = onClick,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            modifier = modifier,
+            enabled = enabled
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) contentColor else contentColor.copy(alpha = MaterialChatMotion.Alphas.Disabled)
+            )
+        }
+        return
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(

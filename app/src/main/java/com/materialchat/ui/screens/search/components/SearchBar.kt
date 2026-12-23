@@ -1,5 +1,11 @@
 package com.materialchat.ui.screens.search.components
 
+import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
+import com.materialchat.ui.glass.rememberGlassTint
+import com.materialchat.ui.glass.sizedFor
+import com.materialchat.ui.glass.GlassAppearance
+import com.materialchat.ui.glass.glassShrink
+import com.materialchat.ui.glass.glassScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -52,8 +58,12 @@ fun ChatSearchBar(
     onQueryChange: (String) -> Unit,
     onClear: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    glassShown: () -> Float = { 1f }
 ) {
+    val container = MaterialTheme.colorScheme.surfaceContainerHigh
+    val glass = glassScope()
+    val glassTint = rememberGlassTint(container, MaterialTheme.colorScheme.onSurfaceVariant, GLASS_TEXT_CONTRAST)
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val haptics = rememberHapticFeedback()
@@ -69,6 +79,13 @@ fun ChatSearchBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
+            .then(
+                if (glass == null) Modifier else with(glass) {
+                    Modifier
+                        .glassShrink(scale = glassShown)
+                        .glass(cornerRadius = 28.dp, tint = glassTint, appearance = GlassAppearance().sizedFor(56.dp))
+                }
+            )
             .focusRequester(focusRequester),
         placeholder = {
             Text(
@@ -115,8 +132,8 @@ fun ChatSearchBar(
         ),
         shape = CustomShapes.SearchBar,
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedContainerColor = if (glass == null) container else Color.Transparent,
+            unfocusedContainerColor = if (glass == null) container else Color.Transparent,
             // An M3 search bar is a filled container; only a text field has an outline.
             focusedBorderColor = Color.Transparent,
             unfocusedBorderColor = Color.Transparent,

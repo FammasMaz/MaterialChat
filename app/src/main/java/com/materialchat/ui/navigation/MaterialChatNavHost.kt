@@ -1,5 +1,10 @@
 package com.materialchat.ui.navigation
 
+import com.materialchat.ui.glass.GlassHost
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.animation.AnimatedContentScope
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavController
 import androidx.navigation.NavBackStackEntry
 import com.materialchat.ui.theme.LocalChatHapticsEnabled
@@ -54,6 +59,16 @@ val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { nu
  * CompositionLocal for AnimatedVisibilityScope - required for shared element transitions.
  */
 val LocalAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/** A destination. Its floating controls draw their glass on this page, so they move and fade with it. */
+private fun NavGraphBuilder.page(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit
+) = composable(route = route, arguments = arguments) { entry ->
+    val page = this
+    GlassHost(Modifier.fillMaxSize()) { page.content(entry) }
+}
 
 /**
  * Shared element key for FAB-to-Input container transform.
@@ -126,7 +141,7 @@ fun MaterialChatNavHost(
                 )
         }
     ) {
-        composable(route = Screen.Onboarding.route) {
+        page(route = Screen.Onboarding.route) {
             OnboardingScreen(
                 onComplete = {
                     navController.navigate(Screen.Conversations.route) {
@@ -144,9 +159,9 @@ fun MaterialChatNavHost(
         }
 
         // Conversations list screen (home)
-        composable(route = Screen.Conversations.route) { entry ->
+        page(route = Screen.Conversations.route) { entry ->
             CompositionLocalProvider(
-                LocalAnimatedVisibilityScope provides this@composable
+                LocalAnimatedVisibilityScope provides this@page
             ) {
                 ConversationsScreen(
                     onNavigateToChat = { conversationId ->
@@ -159,7 +174,7 @@ fun MaterialChatNavHost(
             }
         }
 
-        // Chat screen with conversation ID argument
+        // Chat screen with conversation ID argument. It hosts its own glass, inside its back gesture.
         composable(
             route = Screen.Chat.route,
             arguments = listOf(
@@ -201,7 +216,7 @@ fun MaterialChatNavHost(
         }
 
         // Settings screen
-        composable(route = Screen.Settings.route) { entry ->
+        page(route = Screen.Settings.route) { entry ->
             SettingsScreen(
                 onNavigateToInteractionSettings = {
                     navController.navigateFrom(entry, Screen.InteractionSettings.route)
@@ -218,26 +233,26 @@ fun MaterialChatNavHost(
             )
         }
 
-        composable(route = Screen.InteractionSettings.route) { entry ->
+        page(route = Screen.InteractionSettings.route) { entry ->
             InteractionSettingsScreen(
                 onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
-        composable(route = Screen.OnDeviceModels.route) { entry ->
+        page(route = Screen.OnDeviceModels.route) { entry ->
             OnDeviceModelsScreen(
                 onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
-        composable(route = Screen.ModelAssignments.route) { entry ->
+        page(route = Screen.ModelAssignments.route) { entry ->
             ModelAssignmentsScreen(
                 onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
         // Arena mode screen
-        composable(route = Screen.Arena.route) { entry ->
+        page(route = Screen.Arena.route) { entry ->
             ArenaScreen(
                 onNavigateBack = { navController.popFrom(entry) },
                 onNavigateToLeaderboard = {
@@ -247,28 +262,28 @@ fun MaterialChatNavHost(
         }
 
         // Arena leaderboard screen
-        composable(route = Screen.ArenaLeaderboard.route) { entry ->
+        page(route = Screen.ArenaLeaderboard.route) { entry ->
             ArenaLeaderboard(
                 onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
         // Insights dashboard screen
-        composable(route = Screen.Insights.route) { entry ->
+        page(route = Screen.Insights.route) { entry ->
             InsightsScreen(
                 onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
         // Persona studio screen
-        composable(route = Screen.PersonaStudio.route) { entry ->
+        page(route = Screen.PersonaStudio.route) { entry ->
             PersonaStudioScreen(
                 onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
         // Bookmarks knowledge base screen
-        composable(route = Screen.Bookmarks.route) { entry ->
+        page(route = Screen.Bookmarks.route) { entry ->
             BookmarksScreen(
                 onNavigateBack = { navController.popFrom(entry) },
                 onNavigateToConversation = { conversationId ->
@@ -277,14 +292,14 @@ fun MaterialChatNavHost(
             )
         }
 
-        composable(route = Screen.Memories.route) { entry ->
+        page(route = Screen.Memories.route) { entry ->
             MemoriesScreen(
                 onNavigateBack = { navController.popFrom(entry) }
             )
         }
 
         // Smart Canvas screen for rendering live artifacts
-        composable(
+        page(
             route = Screen.Canvas.route,
             arguments = listOf(
                 navArgument(Screen.Canvas.ARG_ARTIFACT_DATA) {
@@ -298,7 +313,7 @@ fun MaterialChatNavHost(
         }
 
         // Mind Map screen for conversation branch visualization
-        composable(
+        page(
             route = Screen.MindMap.route,
             arguments = listOf(
                 navArgument(Screen.MindMap.ARG_CONVERSATION_ID) {
@@ -315,7 +330,7 @@ fun MaterialChatNavHost(
         }
 
         // Workflows list screen
-        composable(route = Screen.Workflows.route) { entry ->
+        page(route = Screen.Workflows.route) { entry ->
             WorkflowsScreen(
                 onNavigateBack = { navController.popFrom(entry) },
                 onNavigateToBuilder = { workflowId ->
@@ -328,7 +343,7 @@ fun MaterialChatNavHost(
         }
 
         // Workflow builder screen
-        composable(
+        page(
             route = Screen.WorkflowBuilder.route,
             arguments = listOf(
                 navArgument(Screen.WorkflowBuilder.ARG_WORKFLOW_ID) {
@@ -342,7 +357,7 @@ fun MaterialChatNavHost(
         }
 
         // Workflow execution screen
-        composable(
+        page(
             route = Screen.WorkflowExecution.route,
             arguments = listOf(
                 navArgument(Screen.WorkflowExecution.ARG_WORKFLOW_ID) {
@@ -356,7 +371,7 @@ fun MaterialChatNavHost(
         }
 
         // Generated image library
-        composable(route = Screen.GeneratedImages.route) { entry ->
+        page(route = Screen.GeneratedImages.route) { entry ->
             GeneratedImagesScreen(
                 onNavigateBack = { navController.popFrom(entry) },
                 onNavigateToConversation = { conversationId ->
@@ -366,7 +381,7 @@ fun MaterialChatNavHost(
         }
 
         // Explore hub screen
-        composable(route = Screen.Explore.route) { entry ->
+        page(route = Screen.Explore.route) { entry ->
             ExploreScreen(
                 onNavigateToArena = {
                     navController.navigateFrom(entry, Screen.Arena.route)

@@ -50,7 +50,7 @@ import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.rememberHapticFeedback
 import com.materialchat.ui.glass.GlassButton
 import com.materialchat.ui.glass.GlassScope
-import com.materialchat.ui.glass.LocalGlassScope
+import com.materialchat.ui.glass.glassScope
 import com.materialchat.ui.glass.glassShrink
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.particles.rememberParticleMotionGate
@@ -94,7 +94,7 @@ fun ScrollToBottomFab(
     unreadCount: Int = 0
 ) {
     val haptics = rememberHapticFeedback()
-    val glass = LocalGlassScope.current
+    val glass = glassScope()
     if (glass != null) {
         glass.GlassScrollButton(
             visible = visible,

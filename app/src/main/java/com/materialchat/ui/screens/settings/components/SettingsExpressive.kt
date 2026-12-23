@@ -159,9 +159,22 @@ fun SettingsToggleRow(
     switchModifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
-    val titleColor = if (enabled) scheme.onSurface else SettingsToggleRowDefaults.disabledTitle(scheme)
-    val supportingColor = if (enabled) scheme.onSurfaceVariant else SettingsToggleRowDefaults.disabledSupporting(scheme)
-    val iconColor = if (enabled) scheme.primary else SettingsToggleRowDefaults.disabledIcon(scheme)
+    // A row that is on is filled with secondaryContainer, so its text has that container's own colour.
+    val titleColor = when {
+        !enabled -> SettingsToggleRowDefaults.disabledTitle(scheme)
+        checked -> scheme.onSecondaryContainer
+        else -> scheme.onSurface
+    }
+    val supportingColor = when {
+        !enabled -> SettingsToggleRowDefaults.disabledSupporting(scheme)
+        checked -> scheme.onSecondaryContainer
+        else -> scheme.onSurfaceVariant
+    }
+    val iconColor = when {
+        !enabled -> SettingsToggleRowDefaults.disabledIcon(scheme)
+        checked -> scheme.onSecondaryContainer
+        else -> scheme.primary
+    }
     ListItem(
         checked = checked,
         onCheckedChange = onCheckedChange,
@@ -170,6 +183,7 @@ fun SettingsToggleRow(
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
         colors = ListItemDefaults.segmentedColors(
             containerColor = scheme.surfaceContainerHigh,
+            selectedContainerColor = scheme.secondaryContainer,
             leadingContentColor = scheme.primary,
             disabledContainerColor = scheme.surfaceContainerHigh
         ),

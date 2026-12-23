@@ -1,5 +1,8 @@
 package com.materialchat.ui.screens.chat
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.RectangleShape
+import com.materialchat.ui.glass.NoGlass
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
@@ -368,19 +371,24 @@ fun ChatScreen(
         headerScrollState.reset(collapsed = shortScreen)
     }
 
-    Scaffold(
+    GlassHost(
+        modifier = Modifier.graphicsLayer {
+            val transform = chatBackTransform(backProgress.value)
+            scaleX = transform.scale
+            scaleY = transform.scale
+            translationX = size.width * transform.translationXFraction
+            alpha = transform.alpha
+        }
+    ) { Scaffold(
         modifier = Modifier
-            .graphicsLayer {
-                val transform = chatBackTransform(backProgress.value)
-                scaleX = transform.scale
-                scaleY = transform.scale
-                translationX = size.width * transform.translationXFraction
-                alpha = transform.alpha
-            }
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .nestedScroll(headerScrollState.nestedScrollConnection),
-        containerColor = if (isEphemeral) MaterialTheme.colorScheme.tertiaryContainer
-                         else MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = when {
+            isEphemeral -> MaterialTheme.colorScheme.tertiaryContainer
+            // The glass header has the messages' page colour, also while the chat loads.
+            LocalGlassControls.current -> MaterialTheme.colorScheme.surfaceContainerLow
+            else -> MaterialTheme.colorScheme.surfaceContainer
+        },
         contentWindowInsets = WindowInsets(0, 0, 0, 0), // Draw edge-to-edge
         topBar = {
             when (val state = uiState) {
@@ -597,7 +605,7 @@ fun ChatScreen(
                 )
             }
         }
-    }
+    } }
 }
 
 /**
@@ -710,7 +718,13 @@ internal fun ChatContent(
     var belowListPx by remember { mutableIntStateOf(0) }
     val glassControls by rememberUpdatedState(LocalGlassControls.current)
     val coveredPx = remember { { if (glassControls) belowListPx else 0 } }
-    val listPadding = remember(density) { MessageListPadding(density, coveredPx) }
+    // They pass behind the header too: the list starts at the top of the screen.
+    val headerPadding by rememberUpdatedState(paddingValues)
+    val listPadding = remember(density) {
+        MessageListPadding(density, coveredPx) {
+            if (glassControls) headerPadding.calculateTopPadding() + 12.dp else 0.dp
+        }
+    }
     val bottomThresholdPx = remember(density) { with(density) { 24.dp.toPx() } }
 
     // Sibling switching slide animation (M3 Expressive spring physics)
@@ -935,21 +949,38 @@ internal fun ChatContent(
     Surface(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = paddingValues.calculateTopPadding())
+            .padding(top = if (glassControls) 0.dp else paddingValues.calculateTopPadding())
             .sideInsetsPadding(),
-        shape = ExpressiveShapes.ScreenContainer,
+        shape = if (glassControls) RectangleShape else ExpressiveShapes.ScreenContainer,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         // Fix 3: Apply nestedScroll to detect upward scroll gestures immediately
-        GlassHost(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(imePadding)
                     .nestedScroll(autoScrollConnection)
             ) {
+            val listModifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val covered = coveredPx()
+                    val list = measurable.measure(
+                        constraints.copy(
+                            minHeight = constraints.minHeight + covered,
+                            maxHeight = constraints.maxHeight + covered
+                        )
+                    )
+                    layout(list.width, list.height - covered) { list.place(0, 0) }
+                }
+                .graphicsLayer {
+                    translationX = slideOffset.value * size.width * 0.3f
+                    alpha = 1f - (kotlin.math.abs(slideOffset.value) * 0.2f)
+                }
             // Message list with sibling slide animation
-            MessageList(
+            NoGlass { MessageList(
                 messages = state.messages,
                 listState = listState,
                 onCopyMessage = onCopyMessage,
@@ -993,24 +1024,8 @@ internal fun ChatContent(
                 } else {
                     null
                 },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .layout { measurable, constraints ->
-                        val covered = coveredPx()
-                        val list = measurable.measure(
-                            constraints.copy(
-                                minHeight = constraints.minHeight + covered,
-                                maxHeight = constraints.maxHeight + covered
-                            )
-                        )
-                        layout(list.width, list.height - covered) { list.place(0, 0) }
-                    }
-                    .graphicsLayer {
-                        translationX = slideOffset.value * size.width * 0.3f
-                        alpha = 1f - (kotlin.math.abs(slideOffset.value) * 0.2f)
-                    }
-            )
+                modifier = listModifier
+            ) }
 
             val page = MaterialTheme.colorScheme.surfaceContainerLow
             Column(
@@ -1110,12 +1125,17 @@ internal fun ChatContent(
 
 /**
  * The message list's own margins (symmetric, so bubble edges are never clipped unevenly) plus the part
- * of the list that lies [covered] behind the message box, read while the list is measured.
+ * of the list that lies [covered] behind the message box and behind the [header], read while the list
+ * is measured.
  */
-private class MessageListPadding(private val density: Density, private val covered: () -> Int) : PaddingValues {
+private class MessageListPadding(
+    private val density: Density,
+    private val covered: () -> Int,
+    private val header: () -> Dp
+) : PaddingValues {
     override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 16.dp
     override fun calculateRightPadding(layoutDirection: LayoutDirection) = 16.dp
-    override fun calculateTopPadding() = 4.dp
+    override fun calculateTopPadding() = 4.dp + header()
     override fun calculateBottomPadding() = 4.dp + with(density) { covered().toDp() }
 }
 
@@ -1189,7 +1209,7 @@ internal fun MessageList(
                 copy = emptyStateCopy,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(bottom = contentPadding.calculateBottomPadding())
+                    .padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding())
             )
         }
         LazyColumn(

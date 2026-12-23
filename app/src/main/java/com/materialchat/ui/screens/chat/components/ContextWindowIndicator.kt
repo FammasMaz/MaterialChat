@@ -1,5 +1,7 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.glass.GlassButton
+import com.materialchat.ui.glass.glassScope
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -56,30 +58,38 @@ fun ContextWindowIndicator(
     val haptics = rememberHapticFeedback()
 
     Box(modifier = modifier) {
+        val onOpen = {
+            haptics.perform(HapticPattern.CLICK)
+            expanded = true
+        }
+        val description = Modifier.semantics { contentDescription = "Context window usage, tap for details" }
+        val ring: @Composable () -> Unit = {
+            WavyContextRing(
+                // No known window yet means nothing has been used: draw an empty ring rather
+                // than a stub arc that reads as a stalled spinner.
+                progress = usage.fractionUsed ?: 0f,
+                progressColor = indicatorColors.progress,
+                trackColor = indicatorColors.content.copy(alpha = 0.30f),
+                modifier = Modifier.size(28.dp)
+            )
+        }
+        val glass = glassScope()
+        glass?.GlassButton(
+            onClick = onOpen,
+            containerColor = indicatorColors.container,
+            contentColor = indicatorColors.content,
+            modifier = description
+        ) { ring() }
         // onClick on the Surface itself: the ripple follows the circle instead of a square.
-        Surface(
-            onClick = {
-                haptics.perform(HapticPattern.CLICK)
-                expanded = true
-            },
+        if (glass == null) Surface(
+            onClick = onOpen,
             shape = CircleShape,
             color = indicatorColors.container,
             contentColor = indicatorColors.content,
             tonalElevation = 1.dp,
-            modifier = Modifier
-                .size(48.dp)
-                .semantics { contentDescription = "Context window usage, tap for details" }
+            modifier = Modifier.size(48.dp).then(description)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                WavyContextRing(
-                    // No known window yet means nothing has been used: draw an empty ring rather
-                    // than a stub arc that reads as a stalled spinner.
-                    progress = usage.fractionUsed ?: 0f,
-                    progressColor = indicatorColors.progress,
-                    trackColor = indicatorColors.content.copy(alpha = 0.30f),
-                    modifier = Modifier.size(28.dp)
-                )
-            }
+            Box(contentAlignment = Alignment.Center) { ring() }
         }
 
         AppDropdownMenu(

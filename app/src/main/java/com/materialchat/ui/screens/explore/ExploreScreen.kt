@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.explore
 
+import com.materialchat.ui.glass.endlessDecorationAllowed
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
@@ -73,7 +74,6 @@ import com.materialchat.ui.components.sideInsetsPadding
 import com.materialchat.ui.screens.conversations.listBottomClearance
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.MaterialChatMotion
-import com.materialchat.ui.theme.particles.rememberParticleMotionGate
 import kotlinx.coroutines.delay
 import com.materialchat.ui.theme.ExpressiveShapes
 
@@ -229,7 +229,7 @@ private fun ArenaHeroCard(onClick: () -> Unit) {
     // M3E hero art: the backdrop shape slowly rotates — alive even at rest. Same backdrop
     // spin token and host gate as the home empty-state cluster: no frames while the window
     // is stopped, the device is in power saver, or animations are switched off.
-    val burstRotation = if (rememberParticleMotionGate().motionAllowed) {
+    val burstRotation = if (endlessDecorationAllowed()) {
         val heroRotation = rememberInfiniteTransition(label = "heroShapeRotation")
         val spin by heroRotation.animateFloat(
             initialValue = 0f,

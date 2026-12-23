@@ -104,7 +104,7 @@ import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
 import com.materialchat.ui.glass.GlassAppearance
 import com.materialchat.ui.glass.GlassButton
 import com.materialchat.ui.glass.GlassGroup
-import com.materialchat.ui.glass.LocalGlassScope
+import com.materialchat.ui.glass.glassScope
 import com.materialchat.ui.glass.rememberGlassTint
 import com.materialchat.ui.glass.sizedFor
 import com.materialchat.ui.navigation.LocalAnimatedVisibilityScope
@@ -195,7 +195,7 @@ fun MessageInput(
     }
 
     // With "Glass controls" the row is one piece of glass per control, sharing one surface.
-    val glass = LocalGlassScope.current
+    val glass = glassScope()
     val glassGroup = remember { GlassGroup(mergeRadius = 0.dp) }
 
     // M3 Expressive: Transparent container, edge-to-edge with nav bar padding
@@ -463,7 +463,7 @@ private fun ComposerField(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val glass = LocalGlassScope.current
+    val glass = glassScope()
     if (glass == null) {
         Surface(
             modifier = modifier,
@@ -506,7 +506,7 @@ private fun InputShapeButton(
     glassGroup: GlassGroup? = null,
     active: Boolean = false
 ) {
-    val glass = LocalGlassScope.current
+    val glass = glassScope()
     if (glass != null) {
         glass.GlassButton(
             onClick = onClick,
@@ -879,7 +879,7 @@ private fun ReasoningEffortSelector(
         else -> Icons.Filled.Lightbulb
     }
     val onToggle = { if (enabled) { haptics.perform(HapticPattern.CLICK); expanded = !expanded } }
-    val glass = LocalGlassScope.current
+    val glass = glassScope()
 
     Box(modifier = modifier) {
         glass?.GlassButton(
