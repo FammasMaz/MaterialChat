@@ -278,12 +278,30 @@ def glass_on(tag):
     rec = record(f"{tag}-scroll", 8); time.sleep(.5)
     for _ in range(3): sh("input swipe 540 1500 540 700 250"); time.sleep(.3); sh("input swipe 540 700 540 1500 250"); time.sleep(.3)
     save(rec)
+def glass_pages(tag):
+    """The pages whose buttons became glass: search, Explore, personas, an inner settings page."""
+    fresh(); rec = record(f"{tag}-search-open", 8); time.sleep(1); go("Search"); time.sleep(2.5)
+    sh("input text phone", check=False); time.sleep(1.5); shot(f"{tag}-glass-search"); save(rec)
+    fresh(); go("Explore"); step(f"{tag}-glass-explore", 2)
+    go("Personas"); step(f"{tag}-glass-personas", 2); back(); time.sleep(1)
+    fresh(); go("Settings"); time.sleep(1.5)
+    for _ in range(12):
+        if find("Model assignments", 1): break
+        sh("input swipe 540 1700 540 800 300"); time.sleep(.6)
+    go("Model assignments"); step(f"{tag}-glass-settings-page", 2); back()
+    fresh(); go("Long reference chat"); time.sleep(3)
+    rec = record(f"{tag}-header-fold", 10); time.sleep(.5)
+    for _ in range(2): sh("input swipe 540 900 540 1700 250"); time.sleep(1.2); sh("input swipe 540 1700 540 900 250"); time.sleep(1.2)
+    shot(f"{tag}-glass-header-folded"); save(rec)
 if GLASS:
     # Glass must be on for the rest; a tour of solid controls would prove nothing.
     glass_on("light")
 run(home, "light"); run(chat, "light"); run(follow_up, "light"); run(leave_mid_answer, "light")
 if not GLASS: run(title_settings, "light")
-sh("cmd uimode night yes"); run(home, "dark"); run(chat, "dark"); run(leave_mid_answer, "dark")
+if GLASS: run(glass_pages, "light")
+sh("cmd uimode night yes")
+if GLASS: run(glass_pages, "dark")
+run(home, "dark"); run(chat, "dark"); run(leave_mid_answer, "dark")
 sh("cmd uimode night no"); sh("settings put system font_scale 1.5"); run(home, "bigtext"); run(chat, "bigtext")
 sh("settings put system font_scale 1.0")
 sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); fresh(); step("landscape-home"); sh("input swipe 1200 900 1200 350 300"); time.sleep(1); step("landscape-home-scrolled"); go("Phone comparison", None, 6); step("landscape-chat", 6)
