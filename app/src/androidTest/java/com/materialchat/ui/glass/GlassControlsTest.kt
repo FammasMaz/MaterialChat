@@ -74,6 +74,9 @@ import com.materialchat.ui.theme.ExpressiveShapeToken
 import com.materialchat.ui.screens.conversations.ConversationFilterBar
 import com.materialchat.ui.screens.conversations.ConversationListFilter
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import org.junit.Assert.assertEquals
@@ -257,12 +260,17 @@ class GlassControlsTest {
         compose.waitForIdle()
         val margin = 16 * compose.density.density
         assertTrue("the + goes to the corner: ${plus()} of $screen", abs(screen - margin - plus().right) < 2f)
+        assertEquals("next to the bar", 56f, beside.width / compose.density.density, 1f)
+        assertEquals("alone the + is bigger", 80f, plus().width / compose.density.density, 1f)
+        assertEquals(plus().width, plus().height, 1f)
+        save(picture(), "glass-bar-folded")
         compose.onNodeWithContentDescription(TopLevelTab.SETTINGS.label).assertDoesNotExist()
         compose.onNodeWithContentDescription("New chat").performClick()
 
         expanded = true
         compose.waitForIdle()
         assertEquals("and back next to the bar", beside.left, plus().left, 1f)
+        assertEquals("in its small size", beside.width, plus().width, 1f)
 
         visible = false
         compose.waitForIdle()
@@ -276,12 +284,16 @@ class GlassControlsTest {
         val listState = LazyListState()
         lateinit var header: ChatHeaderScrollState
         var headerHeight by mutableStateOf(0.dp)
+        var statusBar = 0
+        var behind = Color.Unspecified
         compose.setContent {
             header = rememberChatHeaderScrollState(startCollapsed = true)
             val density = LocalDensity.current
+            statusBar = WindowInsets.statusBars.getTop(density)
             Themed {
-                GlassHost(Modifier.fillMaxSize()) {
-                    Chat(listState, headerHeight = headerHeight)
+                behind = MaterialTheme.colorScheme.tertiaryContainer
+                GlassHost(Modifier.fillMaxSize().background(behind)) {
+                    Chat(listState, headerHeight = headerHeight, headerCollapsed = header.isCollapsed)
                     Box(Modifier.testTag("header").onSizeChanged { headerHeight = with(density) { it.height.toDp() } }) {
                         ChatTopBar(
                             title = "Weekend plans",
@@ -306,7 +318,16 @@ class GlassControlsTest {
             listState.layoutInfo.visibleItemsInfo.first().offset + listState.layoutInfo.beforeContentPadding
         }
         assertTrue("messages are behind the header", firstVisibleTop < headerBottom())
-        save(picture(), "glass-header-folded")
+        /** The messages' card starts at [top], with round corners: the page's colour is in the very corner. */
+        fun assertCardStartsAt(top: Int, page: Bitmap) {
+            fun near(x: Int, colour: Color): Boolean {
+                val seen = Color(page.getPixel(x, top + 2))
+                return abs(seen.red - colour.red) + abs(seen.green - colour.green) + abs(seen.blue - colour.blue) < 0.03f
+            }
+            assertTrue("round corner at $top", near(2, behind) && near(page.width - 3, behind))
+            assertFalse("card at $top", near(page.width / 2, behind))
+        }
+        picture().let { save(it, "glass-header-folded"); assertCardStartsAt(statusBar, it) }
 
         // A chat nobody has touched goes back to its end, so a finger moves it first. That unfolds the header.
         compose.onRoot().performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.5f) }
@@ -321,7 +342,7 @@ class GlassControlsTest {
         compose.onNodeWithContentDescription("Weekend plans. Tap to expand header").performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertFalse(header.isCollapsed) }
-        save(picture(), "glass-header-open")
+        picture().let { save(it, "glass-header-open"); assertCardStartsAt(headerBottom().toInt(), it) }
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Export").assertExists()
     }
@@ -528,6 +549,7 @@ class GlassControlsTest {
         onInput: (String) -> Unit = {},
         onSend: () -> Unit = {},
         headerHeight: Dp = 0.dp,
+        headerCollapsed: Boolean = false,
         onEffort: (ReasoningEffort) -> Unit = {}
     ) {
         val messages = List(40) { index ->
@@ -549,6 +571,7 @@ class GlassControlsTest {
                 hapticsEnabled = false
             ),
             paddingValues = PaddingValues(top = headerHeight),
+            headerCollapsed = headerCollapsed,
             listState = listState,
             onInputChange = onInput,
             onSendMessage = onSend,

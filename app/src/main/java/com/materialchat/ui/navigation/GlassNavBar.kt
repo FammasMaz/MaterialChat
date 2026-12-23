@@ -45,6 +45,8 @@ private fun between(start: Float, end: Float, fraction: Float) = start + (end - 
 
 private val BarHeight = 64.dp
 private val FabSize = 56.dp
+/** What the + button grows to while the bar is folded into it, like M3's floating toolbar. */
+private val FabSizeAlone = 80.dp
 /** M3's corner of a 56dp FAB. */
 private val FabCorner = 16.dp
 private val FabGap = 8.dp
@@ -124,7 +126,7 @@ internal fun GlassScope.GlassNavBar(
                     .layout { measurable, constraints ->
                         val bar = measurable.measure(constraints.copy(minWidth = 0))
                         fullBarWidth[0] = bar.width
-                        val width = between(FabSize.toPx(), bar.width.toFloat(), expansion.value.coerceIn(0f, 1f)).roundToInt()
+                        val width = between(FabSizeAlone.toPx(), bar.width.toFloat(), expansion.value.coerceIn(0f, 1f)).roundToInt()
                         layout(width, bar.height) { bar.place((width - bar.width) / 2, 0) }
                     }
                     .height(BarHeight)
@@ -164,19 +166,26 @@ internal fun GlassScope.GlassNavBar(
         }
     ) { measurables, constraints ->
         val gap = FabGap.roundToPx()
-        val fab = measurables[1].measure(Constraints())
+        val fabSize = FabSize.roundToPx()
         val bar = measurables[0].measure(
-            Constraints(maxWidth = (constraints.maxWidth - gap - fab.width).coerceAtLeast(0))
+            Constraints(maxWidth = (constraints.maxWidth - gap - fabSize).coerceAtLeast(0))
         )
         val fold = 1f - expansion.value
-        val beside = (constraints.maxWidth + fullBarWidth[0] + gap - fab.width) / 2f
-        val corner = (constraints.maxWidth - FabEndMargin.roundToPx() - fab.width).toFloat()
-        val fabX = between(beside, corner, fold)
+        val fab = measurables[1].measure(
+            // Pouring out bounces a little past its end; the button must not get too small to tap.
+            between(FabSize.toPx(), FabSizeAlone.toPx(), fold).coerceAtLeast(48.dp.toPx()).roundToInt()
+                .let { Constraints.fixed(it, it) }
+        )
+        // Its end edge travels, so it grows up and away from the corner.
+        val beside = (constraints.maxWidth + fullBarWidth[0] + gap + fabSize) / 2f
+        val corner = (constraints.maxWidth - FabEndMargin.roundToPx()).toFloat()
+        val fabX = between(beside, corner, fold) - fab.width
         val barEnd = between(fabX - gap, fabX + fab.width, fold)
-        layout(constraints.maxWidth, bar.height) {
-            bar.placeRelative((barEnd - bar.width).roundToInt(), 0)
+        val height = FabSizeAlone.roundToPx()
+        layout(constraints.maxWidth, height) {
+            bar.placeRelative((barEnd - bar.width).roundToInt(), (height - bar.height) / 2)
             // Last, so a folded bar never takes its touches.
-            fab.placeRelative(fabX.roundToInt(), (bar.height - fab.height) / 2)
+            fab.placeRelative(fabX.roundToInt(), (height - fab.height) / 2)
         }
     }
 }

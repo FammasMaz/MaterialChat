@@ -74,6 +74,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -389,8 +398,6 @@ fun ChatScreen(
             .nestedScroll(headerScrollState.nestedScrollConnection),
         containerColor = when {
             isEphemeral -> MaterialTheme.colorScheme.tertiaryContainer
-            // The glass header has the messages' page colour, also while the chat loads.
-            LocalGlassControls.current -> MaterialTheme.colorScheme.surfaceContainerLow
             else -> MaterialTheme.colorScheme.surfaceContainer
         },
         contentWindowInsets = WindowInsets(0, 0, 0, 0), // Draw edge-to-edge
@@ -566,7 +573,8 @@ fun ChatScreen(
                     onClearQuote = { viewModel.clearQuote() },
                     quotedMessage = state.quotedMessage,
                     onComposerHeightChange = { composerHeightPx = it },
-                    noticeHeightPx = { noticeHeightPx }
+                    noticeHeightPx = { noticeHeightPx },
+                    headerCollapsed = headerScrollState.isCollapsed
                 )
 
                 // Export bottom sheet
@@ -626,6 +634,16 @@ private fun LoadingContent(paddingValues: PaddingValues) {
         delay(LOADING_INDICATOR_DELAY_MS)
         showIndicator = true
     }
+    // Glass opens with the header already on its card; the card must not appear a moment later.
+    if (LocalGlassControls.current) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(top = paddingValues.calculateTopPadding())
+                .sideInsetsPadding()
+                .background(MaterialTheme.colorScheme.surfaceContainerLow, ExpressiveShapes.ScreenContainer)
+        )
+    }
     if (!showIndicator) return
     Box(
         modifier = Modifier
@@ -678,7 +696,8 @@ internal fun ChatContent(
     onClearQuote: () -> Unit = {},
     quotedMessage: com.materialchat.domain.model.Message? = null,
     onComposerHeightChange: (Int) -> Unit = {},
-    noticeHeightPx: () -> Int = { 0 }
+    noticeHeightPx: () -> Int = { 0 },
+    headerCollapsed: Boolean = false
 ) {
     val haptics = rememberHapticFeedback()
     val density = LocalDensity.current
@@ -952,12 +971,54 @@ internal fun ChatContent(
         with(density) { paddingValues.calculateTopPadding().toPx() }
     }
 
+    // With glass controls the messages pass behind the folded header: the card's top edge slides up
+    // from the open header to the status bar, so its round corners stay in view either way.
+    val headerOpen = animateFloatAsState(
+        targetValue = if (headerCollapsed) 0f else 1f,
+        animationSpec = ExpressiveMotion.Effects.reveal(),
+        label = "chatCardTop"
+    )
+    val statusBars = WindowInsets.statusBars
+    val headerPx = { with(density) { headerPadding.calculateTopPadding().toPx() } }
+    val cardTopPx = {
+        val header = headerPx()
+        val status = statusBars.getTop(density).toFloat().coerceAtMost(header)
+        status + (header - status) * headerOpen.value
+    }
+    val card = MaterialTheme.colorScheme.surfaceContainerLow
+
     // M3 Expressive: Rounded container wrapping main content
     Surface(
         modifier = Modifier
             .fillMaxSize()
             .padding(top = if (glassControls) 0.dp else paddingValues.calculateTopPadding())
-            .sideInsetsPadding(),
+            .sideInsetsPadding()
+            .then(
+                if (glassControls) Modifier
+                    .graphicsLayer {
+                        shape = ChatCardShape(cardTopPx(), CHAT_CARD_CORNER.toPx())
+                        clip = true
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        // Quiets the messages behind the folded header.
+                        val folded = 1f - headerOpen.value
+                        if (folded > 0f) {
+                            val top = cardTopPx()
+                            val end = headerPx() + 16.dp.toPx()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    listOf(card.copy(alpha = 0.8f * folded), card.copy(alpha = 0f)),
+                                    startY = top,
+                                    endY = end
+                                ),
+                                topLeft = Offset(0f, top),
+                                size = Size(size.width, (end - top).coerceAtLeast(0f))
+                            )
+                        }
+                    }
+                else Modifier
+            ),
         shape = if (glassControls) RectangleShape else ExpressiveShapes.ScreenContainer,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
@@ -1129,6 +1190,18 @@ internal fun ChatContent(
             )
         }
     }
+}
+
+/** [ExpressiveShapes.ScreenContainer]'s corner. */
+private val CHAT_CARD_CORNER = 28.dp
+
+/**
+ * The chat's card from [top] down. All four corners are round, which phones clip the fastest; the
+ * bottom two are below the screen.
+ */
+private data class ChatCardShape(val top: Float, val corner: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
+        Outline.Rounded(RoundRect(0f, top, size.width, size.height + corner, CornerRadius(corner)))
 }
 
 /**

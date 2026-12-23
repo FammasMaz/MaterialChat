@@ -6,10 +6,7 @@ import com.materialchat.ui.glass.sizedFor
 import com.materialchat.ui.glass.GlassAppearance
 import com.materialchat.ui.glass.glassShrink
 import com.materialchat.ui.glass.glassScope
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.EnterExitState
@@ -179,7 +176,7 @@ fun ChatTopBar(
 
     // One tone in every scroll and fold state: the same colour as the scaffold behind the bar,
     // so neither a colour shift nor the bar's bottom corners show while the list scrolls.
-    // Glass: the messages pass behind the folded header, so it has the colour of their page.
+    // Glass: no bar at all, only the buttons. The messages' card is behind them (see ChatContent).
     val glass = glassScope()
     val containerColor by animateColorAsState(
         targetValue = when (
@@ -190,7 +187,7 @@ fun ChatTopBar(
             )
         ) {
             ChatHeaderTone.Ephemeral -> scheme.tertiaryContainer
-            ChatHeaderTone.Standard -> if (glass != null) scheme.surfaceContainerLow else scheme.surfaceContainer
+            ChatHeaderTone.Standard -> scheme.surfaceContainer
         },
         animationSpec = ExpressiveMotion.Effects.color(),
         label = "chatHeaderContainer"
@@ -216,9 +213,7 @@ fun ChatTopBar(
         shape = if (glass != null) RectangleShape else CustomShapes.TopAppBar,
         color = if (glass != null) Color.Transparent else containerColor,
         contentColor = contentColor,
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (glass != null) Modifier.drawBehind { drawHeaderCover(containerColor, cover) } else Modifier)
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
@@ -469,24 +464,6 @@ fun ChatTopBar(
             }
         }
     }
-}
-
-/**
- * What is behind the header with glass controls: the page's colour while the masthead is open
- * ([cover] 1), and only enough to quiet the messages under the status bar while it is folded (0).
- */
-private fun DrawScope.drawHeaderCover(color: Color, cover: Float) {
-    val end = size.height + 16.dp.toPx()
-    val folded = 1f - cover.coerceIn(0f, 1f)
-    drawRect(
-        brush = Brush.verticalGradient(
-            0f to color.copy(alpha = 1f - 0.1f * folded),
-            size.height / end to color.copy(alpha = 1f - 0.7f * folded),
-            1f to color.copy(alpha = 0f),
-            endY = end
-        ),
-        size = size.copy(height = end)
-    )
 }
 
 /**
