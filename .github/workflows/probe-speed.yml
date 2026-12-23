@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-        with: {ref: fix/sideways, fetch-depth: 0}
+        with: {ref: feat/glass, fetch-depth: 0}
       - uses: actions/setup-java@v4
         with: {java-version: '17', distribution: temurin, cache: gradle}
       # Keep the emulator's native libraries; code shrinking is untouched.
@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        script: [tour]
+        script: [tour, glass]
     runs-on: ubuntu-latest
     timeout-minutes: 70
     steps:
@@ -57,7 +57,7 @@ jobs:
           disk-size: 4096M
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
-          script: python3 probe/${{ matrix.script }}.py
+          script: GLASS=${{ matrix.script == 'glass' && 'yes' || 'no' }} python3 probe/tour.py
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: '${{ matrix.script }}', path: evidence, retention-days: 3}

@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 PKG = "com.materialchat"
 DB = f"/data/data/{PKG}/databases/materialchat.db"
 OUT = "evidence"
+GLASS = os.environ.get("GLASS") == "yes"
 os.makedirs(OUT, exist_ok=True)
 
 def adb(*args, check=True, binary=False):
@@ -257,7 +258,25 @@ def run(f, *a):
     except (SystemExit, Exception) as e:
         failed.append(f"{f.__name__}{a}: {e!r}"); print("FAILED", failed[-1], flush=True)
         shot("failed-" + f.__name__ + "-" + a[0])
-run(home, "light"); run(chat, "light"); run(follow_up, "light"); run(leave_mid_answer, "light"); run(title_settings, "light")
+def glass_on(tag):
+    """Turns the switch on in Settings, like a user would."""
+    fresh(); go("Settings"); time.sleep(1.5)
+    for _ in range(14):
+        if find("Glass controls", 1): break
+        sh("input swipe 540 1700 540 1000 300"); time.sleep(.6)
+    step(f"{tag}-settings-before"); tap("Glass controls", 5); step(f"{tag}-settings-on", 2)
+    rec = record(f"{tag}-bar", 14); time.sleep(1); go("Chat"); time.sleep(1.5)
+    sh("input swipe 540 1700 540 700 400"); time.sleep(1.8); shot(f"{tag}-bar-folded")
+    sh("input swipe 540 900 540 1700 400"); time.sleep(1.5); save(rec)
+    fresh(); go("Long reference chat"); time.sleep(3); sh("input swipe 540 900 540 1500 300"); step(f"{tag}-chat-scrolled")
+    rec = record(f"{tag}-scroll", 8); time.sleep(.5)
+    for _ in range(3): sh("input swipe 540 1500 540 700 250"); time.sleep(.3); sh("input swipe 540 700 540 1500 250"); time.sleep(.3)
+    save(rec)
+if GLASS:
+    # Glass must be on for the rest; a tour of solid controls would prove nothing.
+    glass_on("light")
+run(home, "light"); run(chat, "light"); run(follow_up, "light"); run(leave_mid_answer, "light")
+if not GLASS: run(title_settings, "light")
 sh("cmd uimode night yes"); run(home, "dark"); run(chat, "dark"); run(leave_mid_answer, "dark")
 sh("cmd uimode night no"); sh("settings put system font_scale 1.5"); run(home, "bigtext"); run(chat, "bigtext")
 sh("settings put system font_scale 1.0")
