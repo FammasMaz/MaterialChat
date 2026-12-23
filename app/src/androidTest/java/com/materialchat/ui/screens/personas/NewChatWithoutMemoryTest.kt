@@ -10,10 +10,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -31,6 +30,7 @@ import com.materialchat.ui.screens.personas.components.personaColor
 import com.materialchat.ui.theme.MaterialChatTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -89,9 +89,10 @@ class NewChatWithoutMemoryTest {
         }
         compose.waitForIdle()
         if (android.os.Build.VERSION.SDK_INT >= 28) {
-            // The page behind the sheet is a root of the same size, so pick the sheet by what is in it.
-            val sheet = compose.onNode(isRoot() and hasAnyDescendant(hasText("No persona")))
-            saveBitmap("new-chat-sheet", sheet.captureToImage().asAndroidBitmap())
+            // Not its root: only from the dialog node down is the sheet's own window captured.
+            val sheet = compose.onNode(isDialog()).captureToImage().asAndroidBitmap()
+            saveBitmap("new-chat-sheet", sheet)
+            assertNotEquals("the picture is blank", sheet.getPixel(sheet.width / 2, 1), sheet.getPixel(sheet.width / 2, sheet.height - 1))
         }
         // Not a touch: on a small screen the half-open sheet leaves the last row below the edge.
         compose.onNodeWithText("No persona").performSemanticsAction(SemanticsActions.OnClick)
