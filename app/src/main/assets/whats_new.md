@@ -1,3 +1,8 @@
+## 2.51.2 | 2026-12-23
+Fixed
+- With glass controls on, the chat is a card with round corners again, and messages still slide under the glass header.
+- The plus button grows again when the bottom bar folds into it.
+
 ## 2.51.1 | 2026-12-23
 Improved
 - With glass controls on, the words in the thinking levels, the plus menu and other menus are easier to read over a message.
