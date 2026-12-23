@@ -67,14 +67,14 @@ enum class ConversationListFilter {
  * @property conversation The domain conversation model
  * @property providerName The name of the provider used (or "Unknown" if provider was deleted)
  * @property relativeTime Human-readable relative time string (e.g., "2 hours ago")
- * @property messagePreview Preview of the last message, if any
+ * @property summary One line about the chat, or null when there is none or the user hides them
  * @property titleProviderName Name of the provider that generated the title, if it still exists
  */
 data class ConversationUiItem(
     val conversation: Conversation,
     val providerName: String,
     val relativeTime: String,
-    val messagePreview: String? = null,
+    val summary: String? = null,
     val isStreaming: Boolean = false,
     val titleProviderName: String? = null
 )

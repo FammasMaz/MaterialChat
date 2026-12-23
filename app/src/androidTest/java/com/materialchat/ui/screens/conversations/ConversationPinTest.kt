@@ -6,6 +6,9 @@ import android.os.Build
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
@@ -19,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.materialchat.data.local.database.MaterialChatDatabase
 import com.materialchat.data.local.database.entity.ConversationEntity
+import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.domain.model.Conversation
 import com.materialchat.ui.theme.MaterialChatTheme
 import kotlinx.coroutines.runBlocking
@@ -59,7 +63,9 @@ class ConversationPinTest {
                 close()
             }
             SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use {
-                it.execSQL("ALTER TABLE conversations DROP COLUMN is_pinned")
+                for (column in listOf("is_pinned", "summary", "has_unread")) {
+                    it.execSQL("ALTER TABLE conversations DROP COLUMN $column")
+                }
                 it.version = 24
             }
 
@@ -80,12 +86,55 @@ class ConversationPinTest {
         }
     }
 
-    private fun item(id: String, title: String, pinned: Boolean = false) = ConversationUiItem(
-        conversation = Conversation(id = id, title = title, providerId = "p", modelName = "gpt-5", isPinned = pinned),
-        providerName = "OpenAI",
-        relativeTime = "2h",
-        messagePreview = null
-    )
+    private fun item(id: String, title: String, pinned: Boolean = false, summary: String? = null, unread: Boolean = false) =
+        ConversationUiItem(
+            conversation = Conversation(
+                id = id, title = title, providerId = "p", modelName = "gpt-5", isPinned = pinned, summary = summary, hasUnread = unread
+            ),
+            providerName = "OpenAI",
+            relativeTime = "2h",
+            summary = summary
+        )
+
+    @Test
+    fun rowsSayWhatEachChatIsAboutAndWhichAnswersAreNew() {
+        val branch = item("b", "Cheaper hotels", unread = true)
+        val groups = listOf(
+            ConversationGroupUiItem(item("1", "Trip to Lisbon", summary = "Planning four days in March with two kids"), listOf(branch), isExpanded = false),
+            ConversationGroupUiItem(item("2", "Car insurance", summary = "Comparing two offers for a used car", unread = true), emptyList()),
+            ConversationGroupUiItem(item("3", "Pasta recipe", summary = "Dinner for six without cream or cheese, ready within half an hour"), emptyList()),
+            ConversationGroupUiItem(item("4", "Old chat"), emptyList())
+        )
+        var mode by mutableStateOf(AppPreferences.ThemeMode.LIGHT)
+        compose.setContent {
+            MaterialChatTheme(themeMode = mode, dynamicColor = false) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    GroupedConversationList(
+                        groups = groups,
+                        listState = LazyListState(),
+                        onConversationClick = {},
+                        onConversationDelete = {},
+                        onConversationArchiveToggle = {},
+                        onToggleGroupExpanded = {},
+                        hapticsEnabled = false
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        save("home-list-summaries-light", compose.onRoot().captureToImage().asAndroidBitmap())
+        // The insurance chat, and the folded Lisbon chat for the branch it hides.
+        compose.onAllNodesWithContentDescription("New answer", useUnmergedTree = true).assertCountEquals(2)
+
+        fun bounds(text: String) = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val summary = bounds("Comparing two offers for a used car")
+        assertTrue("the summary sits under the title", summary.top >= bounds("Car insurance").bottom)
+        assertEquals("a long summary stays on one line", summary.height, bounds("Dinner for six without cream or cheese, ready within half an hour").height, 1f)
+
+        compose.runOnIdle { mode = AppPreferences.ThemeMode.DARK }
+        compose.waitForIdle()
+        save("home-list-summaries-dark", compose.onRoot().captureToImage().asAndroidBitmap())
+    }
 
     @Test
     fun homeListShowsPinnedChatsAsTheirOwnStack() {

@@ -18,6 +18,7 @@ import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.SearchQuery
 import com.materialchat.domain.model.SearchResult
 import com.materialchat.domain.repository.ConversationRepository
+import com.materialchat.domain.usecase.ChatLabelLine
 import com.materialchat.util.AttachmentFiles
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -168,6 +169,14 @@ class ConversationRepositoryImpl @Inject constructor(
         conversationDao.updatePinned(conversationId, pinned)
     }
 
+    override suspend fun setConversationSummary(conversationId: String, summary: String) {
+        conversationDao.updateSummary(conversationId, summary)
+    }
+
+    override suspend fun setConversationUnread(conversationId: String, unread: Boolean) {
+        conversationDao.updateUnread(conversationId, unread)
+    }
+
     override suspend fun updateConversationTitle(conversationId: String, title: String) {
         conversationDao.updateTitle(conversationId = conversationId, title = title)
     }
@@ -281,6 +290,11 @@ class ConversationRepositoryImpl @Inject constructor(
 
     override suspend fun addMessage(message: Message): String {
         messageDao.insertWithConversationTimestamp(message.toEntity(), System.currentTimeMillis())
+        if (message.role == MessageRole.USER) {
+            ChatLabelLine.summaryFromQuestion(message.content)?.let {
+                conversationDao.setSummaryIfMissing(message.conversationId, it)
+            }
+        }
         return message.id
     }
 

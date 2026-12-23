@@ -78,7 +78,8 @@ data class BackupConversation(
     val isPinned: Boolean = false,
     val titleGeneratedByProviderId: String? = null,
     val titleGeneratedByModel: String? = null,
-    val titleGeneratedAt: Long? = null
+    val titleGeneratedAt: Long? = null,
+    val summary: String? = null
 )
 
 @Serializable

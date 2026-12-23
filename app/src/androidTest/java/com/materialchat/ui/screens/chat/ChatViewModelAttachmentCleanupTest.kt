@@ -413,7 +413,9 @@ class ChatViewModelAttachmentCleanupTest {
                 savedStateHandle = SavedStateHandle(mapOf(Screen.Chat.ARG_CONVERSATION_ID to conversationId)),
                 getConversationsUseCase = GetConversationsUseCase(persistence),
                 sendMessageUseCase = send,
-                regenerateResponseUseCase = RegenerateResponseUseCase(chat, persistence, providers, personas, search, context),
+                regenerateResponseUseCase = RegenerateResponseUseCase(
+                    chat, persistence, providers, personas, search, preferences, title, applicationScope, context
+                ),
                 exportConversationUseCase = ExportConversationUseCase(persistence),
                 conversationRepository = persistence,
                 branchConversationUseCase = branches,

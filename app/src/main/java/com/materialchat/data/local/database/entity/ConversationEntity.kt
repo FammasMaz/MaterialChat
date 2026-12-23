@@ -76,6 +76,12 @@ data class ConversationEntity(
     @ColumnInfo(name = "is_pinned", defaultValue = "0")
     val isPinned: Boolean = false,
 
+    @ColumnInfo(name = "summary", defaultValue = "NULL")
+    val summary: String? = null,
+
+    @ColumnInfo(name = "has_unread", defaultValue = "0")
+    val hasUnread: Boolean = false,
+
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
 

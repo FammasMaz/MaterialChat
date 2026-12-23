@@ -1,6 +1,9 @@
 package com.materialchat.domain.usecase
 
 import android.content.Context
+import com.materialchat.data.local.preferences.AppPreferences
+import com.materialchat.di.ApplicationScope
+import com.materialchat.domain.model.Conversation
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.ReasoningEffort
@@ -14,9 +17,13 @@ import com.materialchat.domain.repository.WebSearchRepository
 import com.materialchat.notifications.ImageGenerationForegroundService
 import com.materialchat.ui.screens.chat.ContextWindowEstimator
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -30,6 +37,8 @@ import javax.inject.Inject
  * 2. Creating a separate placeholder for the retry
  * 3. Re-sending the conversation without the old answer
  * 4. Persisting the replacement before removing the old answer
+ * 5. Naming a chat that has no title yet: its first answer failed, or it branched off by editing
+ *    or redoing a question
  */
 class RegenerateResponseUseCase @Inject constructor(
     private val chatRepository: ChatRepository,
@@ -37,6 +46,9 @@ class RegenerateResponseUseCase @Inject constructor(
     private val providerRepository: ProviderRepository,
     private val personaRepository: PersonaRepository,
     private val webSearchRepository: WebSearchRepository,
+    private val appPreferences: AppPreferences,
+    private val generateConversationTitleUseCase: GenerateConversationTitleUseCase,
+    @ApplicationScope private val applicationScope: CoroutineScope,
     @ApplicationContext private val context: Context
 ) {
     /**
@@ -90,6 +102,8 @@ class RegenerateResponseUseCase @Inject constructor(
 
         // Determine model to use (override for redo-with-model, otherwise conversation default)
         val modelToUse = overrideModelName ?: conversation.modelName
+        val namesChat = appPreferences.namesChatInReply(conversation, provider)
+        var chatLabel: ChatLabel? = null
 
         // Create a new placeholder assistant message for streaming
         val assistantMessage = Message(
@@ -130,11 +144,15 @@ class RegenerateResponseUseCase @Inject constructor(
                 messages = updatedMessages,
                 model = modelToUse,
                 reasoningEffort = reasoningEffort,
-                systemPrompt = webSearchContext.systemPrompt,
+                systemPrompt = webSearchContext.systemPrompt.let {
+                    if (namesChat) ChatLabelLine.appendTo(it, conversation.isBranch) else it
+                },
                 disableTools = webSearchContext.metadata != null,
                 nativeWebSearch = webSearchContext.nativeWebSearchEnabled,
                 ownerId = conversationId
-            ).collect { state ->
+            ).map { state ->
+                if (namesChat) state.withoutChatLabel { chatLabel = it } else state
+            }.collect { state ->
                 // Some providers emit more than one terminal event. Never apply
                 // tokens or a second completion after the request has finished.
                 if (hasTerminalState) return@collect
@@ -242,6 +260,10 @@ class RegenerateResponseUseCase @Inject constructor(
                             // The replacement is durable before the old row (and its
                             // unshared files) can be removed. Never delete on errors.
                             previousAnswer?.let { conversationRepository.deleteMessage(it.id) }
+                            if (conversation.isUntitled) {
+                                val question = updatedMessages.lastOrNull { it.role == MessageRole.USER }?.content.orEmpty()
+                                nameChat(conversation, chatLabel, modelToUse, question, completedContent)
+                            }
                             emittedState = state.copy(finalContent = completedContent)
                         }
                     }
@@ -297,6 +319,24 @@ class RegenerateResponseUseCase @Inject constructor(
                     ImageGenerationForegroundService.stop(context, conversationId)
                 }
             }
+        }
+    }
+
+    private suspend fun nameChat(
+        conversation: Conversation,
+        label: ChatLabel?,
+        modelName: String,
+        question: String,
+        answer: String
+    ) {
+        when {
+            label != null -> conversationRepository.applyChatLabel(conversation, label, modelName)
+            appPreferences.aiGeneratedTitlesEnabled.first() ->
+                applicationScope.launch { generateConversationTitleUseCase(conversation.id, question, answer) }
+            else -> conversationRepository.nameUntitledConversation(
+                conversation.id,
+                GenerateConversationTitleUseCase.generateFallbackTitle(question)
+            )
         }
     }
 

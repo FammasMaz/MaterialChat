@@ -179,13 +179,10 @@ fun BranchConversationItem(
                                 style = MaterialTheme.typography.titleSmall
                             )
                         }
-                        Text(
-                            text = conversationItem.conversation.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                        RowTitle(
+                            title = conversationItem.conversation.title,
+                            hasUnread = conversationItem.conversation.hasUnread,
+                            style = MaterialTheme.typography.titleSmall
                         )
                     }
 

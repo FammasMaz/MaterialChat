@@ -10,6 +10,8 @@ import java.util.UUID
  * @property icon Optional emoji icon for the conversation (AI-generated)
  * @property providerId The ID of the provider used for this conversation
  * @property modelName The name of the AI model being used
+ * @property summary One line about the chat for the chat list: the model's, or the first question until there is one
+ * @property hasUnread Whether an answer arrived while the chat was not on screen
  * @property parentId Optional parent conversation ID (null = root, non-null = branch)
  * @property createdAt Timestamp when the conversation was created (epoch milliseconds)
  * @property updatedAt Timestamp when the conversation was last updated (epoch milliseconds)
@@ -30,6 +32,8 @@ data class Conversation(
     val memoryDisabled: Boolean = false,
     /** Kept at the top of the home list. */
     val isPinned: Boolean = false,
+    val summary: String? = null,
+    val hasUnread: Boolean = false,
     val titleGeneratedByProviderId: String? = null,
     val titleGeneratedByModel: String? = null,
     val titleGeneratedAt: Long? = null,
@@ -40,6 +44,9 @@ data class Conversation(
      * Whether this conversation is a branch (has a parent).
      */
     val isBranch: Boolean get() = parentId != null
+
+    /** Whether nobody, person or model, has named this conversation yet. */
+    val isUntitled: Boolean get() = title == generateDefaultTitle() || title == generateDefaultBranchTitle()
 
     companion object {
         /**

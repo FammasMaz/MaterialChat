@@ -1,6 +1,7 @@
 package com.materialchat.domain.usecase
 
 import android.content.Context
+import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.domain.model.Attachment
 import com.materialchat.domain.model.Conversation
 import com.materialchat.domain.model.Message
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -66,6 +68,10 @@ class RegenerateResponseUseCaseTest {
     private lateinit var useCase: RegenerateResponseUseCase
     private var sentMessages: List<Message> = emptyList()
     private var sentModel: String? = null
+    private var sentPrompt: String? = null
+    private val preferences = mockk<AppPreferences>()
+    private val titles = mockk<GenerateConversationTitleUseCase>()
+    private val titleScope = TestScope()
 
     @Before
     fun setUp() {
@@ -109,7 +115,7 @@ class RegenerateResponseUseCaseTest {
             Unit
         }
         useCase = RegenerateResponseUseCase(
-            chat, repository, providers, personas, search, mockk<Context>(relaxed = true)
+            chat, repository, providers, personas, search, preferences, titles, titleScope, mockk<Context>(relaxed = true)
         )
     }
 
@@ -123,6 +129,42 @@ class RegenerateResponseUseCaseTest {
         assertEquals(original, rows[original.id])
         assertEquals(listOf(user, original), rows.values.toList())
         coVerify(exactly = 0) { repository.deleteMessage(original.id) }
+    }
+
+    private fun branchedOff(fromReply: Boolean) {
+        rows.remove(original.id)
+        coEvery { repository.getConversation(conversation.id) } returns
+            conversation.copy(title = Conversation.generateDefaultBranchTitle(), parentId = "source")
+        coEvery { repository.nameUntitledConversation(any(), any(), any()) } returns true
+        coEvery { titles(any(), any(), any(), any()) } returns Result.success("Title")
+        every { preferences.aiGeneratedTitlesEnabled } returns flowOf(true)
+        every { preferences.titlesFromReply } returns flowOf(fromReply)
+    }
+
+    @Test
+    fun `a chat branched off by editing a question is named by its first answer`() = runTest {
+        branchedOff(fromReply = true)
+        respondWith(flowOf(StreamingState.Completed(finalContent = "It is about energy.\n[[chat: ⚛️ | Mass and energy | Asking for a simpler version]]", messageId = "upstream")))
+
+        regenerate(model = "other").toList()
+
+        assertTrue(sentPrompt, "[[chat:" in sentPrompt!!)
+        assertEquals("It is about energy.", rows.values.last().content)
+        coVerify(exactly = 1) { repository.nameUntitledConversation(conversation.id, "Mass and energy", "⚛️") }
+        coVerify(exactly = 1) { repository.updateConversationTitleGenerationMetadata(conversation.id, provider.id, "other", any()) }
+        coVerify(exactly = 0) { titles(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `it is named by the title model when the chat model is not the one to do it`() = runTest {
+        branchedOff(fromReply = false)
+        respondWith(flowOf(StreamingState.Completed(finalContent = "It is about energy.", messageId = "upstream")))
+
+        regenerate().toList()
+        titleScope.runCurrent()
+
+        assertEquals("System", sentPrompt)
+        coVerify(exactly = 1) { titles(conversation.id, user.content, "It is about energy.", any()) }
     }
 
     @Test
@@ -258,6 +300,7 @@ class RegenerateResponseUseCaseTest {
         } answers {
             sentMessages = secondArg()
             sentModel = thirdArg()
+            sentPrompt = arg(4)
             stream
         }
     }

@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -354,6 +355,7 @@ fun SettingsScreen(
     val onThemePaletteChange = remember(viewModel) { { palette: AppPreferences.ThemePalette -> viewModel.updateThemePalette(palette) } }
     val onChatBubbleStyleChange = remember(viewModel) { { style: AppPreferences.ChatBubbleStyle -> viewModel.updateChatBubbleStyle(style) } }
     val onPlainRepliesChange = remember(viewModel) { { enabled: Boolean -> viewModel.updatePlainReplies(enabled) } }
+    val onChatSummariesChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateChatSummaries(enabled) } }
     val onControlShapeStyleChange = remember(viewModel) { { style: AppPreferences.ControlShapeStyle -> viewModel.updateControlShapeStyle(style) } }
     val onDynamicColorChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateDynamicColorEnabled(enabled) } }
     val onPitchBlackChange = remember(viewModel) { { enabled: Boolean -> viewModel.updatePitchBlackDark(enabled) } }
@@ -484,6 +486,7 @@ fun SettingsScreen(
             onThemePaletteChange = onThemePaletteChange,
             onChatBubbleStyleChange = onChatBubbleStyleChange,
             onPlainRepliesChange = onPlainRepliesChange,
+            onChatSummariesChange = onChatSummariesChange,
             onControlShapeStyleChange = onControlShapeStyleChange,
             onDynamicColorChange = onDynamicColorChange,
             onPitchBlackChange = onPitchBlackChange,
@@ -687,6 +690,7 @@ private fun SettingsContent(
     onThemePaletteChange: (AppPreferences.ThemePalette) -> Unit,
     onChatBubbleStyleChange: (AppPreferences.ChatBubbleStyle) -> Unit,
     onPlainRepliesChange: (Boolean) -> Unit,
+    onChatSummariesChange: (Boolean) -> Unit,
     onControlShapeStyleChange: (AppPreferences.ControlShapeStyle) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onPitchBlackChange: (Boolean) -> Unit,
@@ -764,6 +768,7 @@ private fun SettingsContent(
                     onThemePaletteChange = onThemePaletteChange,
                     onChatBubbleStyleChange = onChatBubbleStyleChange,
                     onPlainRepliesChange = onPlainRepliesChange,
+                    onChatSummariesChange = onChatSummariesChange,
                     onControlShapeStyleChange = onControlShapeStyleChange,
                     onDynamicColorChange = onDynamicColorChange,
                     onPitchBlackChange = onPitchBlackChange,
@@ -851,6 +856,7 @@ private fun SuccessContent(
     onThemePaletteChange: (AppPreferences.ThemePalette) -> Unit,
     onChatBubbleStyleChange: (AppPreferences.ChatBubbleStyle) -> Unit,
     onPlainRepliesChange: (Boolean) -> Unit,
+    onChatSummariesChange: (Boolean) -> Unit,
     onControlShapeStyleChange: (AppPreferences.ControlShapeStyle) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onPitchBlackChange: (Boolean) -> Unit,
@@ -1020,12 +1026,21 @@ private fun SuccessContent(
             SettingsGroup {
                 SettingsToggleRow(
                     index = 0,
-                    count = 1,
+                    count = 2,
                     title = "Replies without bubbles",
                     supporting = "Only your messages sit in a bubble",
                     icon = Icons.AutoMirrored.Outlined.Chat,
                     checked = uiState.plainReplies,
                     onCheckedChange = onPlainRepliesChange
+                )
+                SettingsToggleRow(
+                    index = 1,
+                    count = 2,
+                    title = "Chat summaries",
+                    supporting = "One line in the chat list about each chat",
+                    icon = Icons.AutoMirrored.Outlined.Notes,
+                    checked = uiState.chatSummaries,
+                    onCheckedChange = onChatSummariesChange
                 )
             }
         }

@@ -65,9 +65,47 @@ class GenerateConversationTitleUseCase @Inject constructor(
         )
 
         // Regex to match emoji at the start of a string
-        private val EMOJI_PATTERN = Regex(
+        internal val EMOJI_PATTERN = Regex(
             "^[\\p{So}\\p{Cs}\\u200D\\uFE0F\\u2600-\\u26FF\\u2700-\\u27BF]+"
         )
+
+        internal fun cleanTitle(title: String): String {
+            var cleaned = title
+                .trim()
+                .removeSurrounding("\"")
+                .removeSurrounding("'")
+                .replace(Regex("^Title:\\s*", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("^[:：\\-–—|]+\\s*"), "")
+                .replace(Regex("[.!?]+$"), "")
+                .replace("\n", " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+
+            val words = cleaned.split(" ")
+            if (words.size > MAX_TITLE_WORDS) {
+                cleaned = words.take(MAX_TITLE_WORDS).joinToString(" ")
+            }
+
+            if (cleaned.length > MAX_TITLE_LENGTH) {
+                cleaned = cleaned.take(MAX_TITLE_LENGTH - 1) + "\u2026"
+            }
+
+            return cleaned
+        }
+
+        /** The start of the user's first message, for when no model names the chat. */
+        internal fun generateFallbackTitle(content: String): String {
+            val cleaned = content
+                .replace("\n", " ")
+                .replace(Regex("[\\r\\t]"), "")
+                .trim()
+
+            return if (cleaned.length <= FALLBACK_MAX_LENGTH) {
+                cleaned
+            } else {
+                cleaned.take(FALLBACK_MAX_LENGTH - 1) + "\u2026"
+            }
+        }
     }
 
     /**
@@ -325,43 +363,6 @@ class GenerateConversationTitleUseCase @Inject constructor(
                 title = cleanTitle(trimmed),
                 icon = null
             )
-        }
-    }
-
-    private fun cleanTitle(title: String): String {
-        var cleaned = title
-            .trim()
-            .removeSurrounding("\"")
-            .removeSurrounding("'")
-            .replace(Regex("^Title:\\s*", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("^[:：\\-–—|]+\\s*"), "")
-            .replace(Regex("[.!?]+$"), "")
-            .replace("\n", " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-
-        val words = cleaned.split(" ")
-        if (words.size > MAX_TITLE_WORDS) {
-            cleaned = words.take(MAX_TITLE_WORDS).joinToString(" ")
-        }
-
-        if (cleaned.length > MAX_TITLE_LENGTH) {
-            cleaned = cleaned.take(MAX_TITLE_LENGTH - 1) + "\u2026"
-        }
-
-        return cleaned
-    }
-
-    private fun generateFallbackTitle(content: String): String {
-        val cleaned = content
-            .replace("\n", " ")
-            .replace(Regex("[\\r\\t]"), "")
-            .trim()
-
-        return if (cleaned.length <= FALLBACK_MAX_LENGTH) {
-            cleaned
-        } else {
-            cleaned.take(FALLBACK_MAX_LENGTH - 1) + "\u2026"
         }
     }
 }

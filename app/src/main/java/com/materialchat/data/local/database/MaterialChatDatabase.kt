@@ -9,6 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.materialchat.data.local.database.dao.ArenaDao
 import com.materialchat.data.local.database.dao.BookmarkDao
 import com.materialchat.data.local.database.dao.ConversationDao
+import com.materialchat.data.local.database.dao.FILL_MISSING_SUMMARIES
 import com.materialchat.data.local.database.dao.MessageDao
 import com.materialchat.data.local.database.dao.MemoryDao
 import com.materialchat.data.local.database.dao.PersonaDao
@@ -58,7 +59,7 @@ import com.materialchat.data.local.database.entity.WorkflowStepEntity
         MemorySnippetEntity::class,
         MessageFtsEntity::class
     ],
-    version = 26,
+    version = 27,
     exportSchema = true
 )
 abstract class MaterialChatDatabase : RoomDatabase() {
@@ -155,6 +156,18 @@ abstract class MaterialChatDatabase : RoomDatabase() {
             db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_messages_fts_AFTER_UPDATE AFTER UPDATE ON `messages` BEGIN INSERT INTO `messages_fts`(`docid`, `content`) VALUES (NEW.`rowid`, NEW.`content`); END")
             db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_messages_fts_AFTER_INSERT AFTER INSERT ON `messages` BEGIN INSERT INTO `messages_fts`(`docid`, `content`) VALUES (NEW.`rowid`, NEW.`content`); END")
             db.execSQL("INSERT INTO `messages_fts`(`messages_fts`) VALUES ('rebuild')")
+        }
+    }
+
+    /**
+     * The line under each chat title, and the mark for an answer nobody has seen yet. Older chats
+     * show what was asked first in them.
+     */
+    internal val MIGRATION_26_27 = object : Migration(26, 27) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE conversations ADD COLUMN summary TEXT DEFAULT NULL")
+            db.execSQL("ALTER TABLE conversations ADD COLUMN has_unread INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(FILL_MISSING_SUMMARIES)
         }
     }
 
@@ -596,7 +609,8 @@ abstract class MaterialChatDatabase : RoomDatabase() {
             MIGRATION_22_23,
             MIGRATION_23_24,
             MIGRATION_24_25,
-            MIGRATION_25_26
+            MIGRATION_25_26,
+            MIGRATION_26_27
         )
 
         /**

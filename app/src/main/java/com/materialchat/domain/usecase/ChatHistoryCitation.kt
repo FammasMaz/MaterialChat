@@ -36,19 +36,7 @@ object ChatHistoryCitation {
         // (word-boundary haptics depend on them).
         if (!content.contains('[')) return content
         val withoutComplete = if (MARKER.containsMatchIn(content)) removeMarkers(content) else content
-        return stripPartial(withoutComplete, hideSingleBracket = true)
-    }
-
-    /** Drops a marker that has started but not finished at the very end of [content]. */
-    private fun stripPartial(content: String, hideSingleBracket: Boolean): String {
-        val start = content.lastIndexOf("[[")
-        if (start < 0) {
-            // While streaming, a single trailing "[" may be the start of a marker.
-            return if (hideSingleBracket && content.endsWith("[")) content.dropLast(1).trimEnd() else content
-        }
-        val tail = content.substring(start).lowercase().replace(" ", "")
-        val partialMarker = if (tail.length <= OPEN.length) OPEN.startsWith(tail) else tail.startsWith(OPEN) && !tail.contains("]]")
-        return if (partialMarker) content.substring(0, start).trimEnd() else content
+        return dropUnfinishedLine(withoutComplete, OPEN, hideSingleBracket = true)
     }
 
     /** Final content without markers, plus what they cited. */
@@ -68,7 +56,7 @@ object ChatHistoryCitation {
                 }
         }
         val cleaned = if (MARKER.containsMatchIn(content)) removeMarkers(content) else content
-        return Parsed(stripPartial(cleaned, hideSingleBracket = false), numbers.toList(), profile)
+        return Parsed(dropUnfinishedLine(cleaned, OPEN, hideSingleBracket = false), numbers.toList(), profile)
     }
 
     private fun removeMarkers(content: String): String = MARKER.replace(content, "").trimEnd()

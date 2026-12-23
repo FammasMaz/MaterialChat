@@ -258,10 +258,13 @@ class SendMessageUseCase @Inject constructor(
             basePrompt = webSearchContext.systemPrompt,
             recalledMemories = recalledMemories
         ).let { prompt -> chatHistorySection?.appendTo(prompt) ?: prompt }
+        // The first answer also says what the chat is about, so naming it takes no second request.
+        val namesChat = appPreferences.namesChatInReply(conversation, provider)
         val requestSystemPrompt = appendImageToolInstructions(
             basePrompt = memoryAwarePrompt,
             modelName = conversation.modelName
-        )
+        ).let { if (namesChat) ChatLabelLine.appendTo(it, conversation.isBranch) else it }
+        var chatLabel: ChatLabel? = null
 
         // Create a placeholder assistant message for streaming (after getting messages for API)
         val assistantMessage = Message(
@@ -340,6 +343,8 @@ class SendMessageUseCase @Inject constructor(
                 is StreamingState.Cancelled -> state.copy(partialContent = state.partialContent?.let(ChatHistoryCitation::stripForDisplay))
                 else -> state
             }
+        }.map { state ->
+            if (namesChat) state.withoutChatLabel { chatLabel = it } else state
         }.onEach { state ->
             when (state) {
                 is StreamingState.Streaming -> {
@@ -378,6 +383,7 @@ class SendMessageUseCase @Inject constructor(
                     conversationRepository.setMessageStreaming(assistantMessageId, false)
                 }
                 is StreamingState.Completed -> {
+                    chatLabel?.let { conversationRepository.applyChatLabel(conversation, it, conversation.modelName) }
                     val completedContent = if (webSearchContext.nativeWebSearchEnabled) {
                         val parsed = extractNativeWebSearchSources(
                             content = state.finalContent,
@@ -578,8 +584,8 @@ class SendMessageUseCase @Inject constructor(
             emit(mappedState)
         }
 
-        // Update conversation title if this is the first message
-        updateConversationTitleIfNeeded(conversation, userContent, accumulatedContent)
+        // The chat model left its title out, or is not the one to write it: ask separately.
+        if (chatLabel == null) updateConversationTitleIfNeeded(conversation, userContent, accumulatedContent)
     }
 
     private fun appendRecalledMemories(
@@ -677,12 +683,7 @@ class SendMessageUseCase @Inject constructor(
         userContent: String,
         assistantResponse: String
     ) {
-        // For new conversations: title is "New Chat"
-        // For branches: title is "New Branch"
-        val needsTitle = conversation.title == Conversation.generateDefaultTitle() ||
-                         conversation.title == Conversation.generateDefaultBranchTitle()
-
-        if (needsTitle) {
+        if (conversation.isUntitled) {
             // Check if AI-generated titles are enabled
             val aiTitlesEnabled = appPreferences.aiGeneratedTitlesEnabled.first()
 

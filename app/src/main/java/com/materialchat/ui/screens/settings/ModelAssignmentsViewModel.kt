@@ -52,11 +52,11 @@ class ModelAssignmentsViewModel @Inject constructor(
                 aiTitlesEnabled = true
             )
         },
-        appPreferences.aiGeneratedTitlesEnabled,
+        combine(appPreferences.aiGeneratedTitlesEnabled, appPreferences.titlesFromReply, ::Pair),
         _providers,
         localModelRepository.observeModels(),
         _pickerState
-    ) { prefsBase, aiTitles, providers, localStates, picker ->
+    ) { prefsBase, (aiTitles, titlesFromReply), providers, localStates, picker ->
         val prefs = prefsBase.copy(aiTitlesEnabled = aiTitles)
         val onDeviceRows = LightweightOnDeviceModels.preferredOrder.mapNotNull { id ->
             localStates.find { it.descriptor.id == id }?.let { state ->
@@ -84,6 +84,7 @@ class ModelAssignmentsViewModel @Inject constructor(
             imageModelRaw = prefs.imageModel,
             imageOutputFormat = prefs.imageFormat,
             aiGeneratedTitlesEnabled = prefs.aiTitlesEnabled,
+            titlesFromReply = titlesFromReply,
             providers = providers,
             onDeviceModels = onDeviceRows,
             pickerState = picker,
@@ -202,6 +203,12 @@ class ModelAssignmentsViewModel @Inject constructor(
         }
     }
 
+    fun setTitlesFromReply(enabled: Boolean) {
+        viewModelScope.launch {
+            appPreferences.setTitlesFromReply(enabled)
+        }
+    }
+
     private fun formatSize(bytes: Long): String {
         val mb = bytes / (1024.0 * 1024.0)
         return if (mb >= 1024) String.format("%.1f GB", mb / 1024.0) else String.format("%.0f MB", mb)
@@ -215,6 +222,7 @@ data class ModelAssignmentsUiState(
     val imageModelRaw: String = AppPreferences.DEFAULT_IMAGE_GENERATION_MODEL,
     val imageOutputFormat: String = AppPreferences.DEFAULT_IMAGE_OUTPUT_FORMAT,
     val aiGeneratedTitlesEnabled: Boolean = true,
+    val titlesFromReply: Boolean = AppPreferences.DEFAULT_TITLES_FROM_REPLY,
     val providers: List<Provider> = emptyList(),
     val onDeviceModels: List<OnDeviceModelRow> = emptyList(),
     val pickerState: TitleModelPickerState = TitleModelPickerState(),

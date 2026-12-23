@@ -98,8 +98,9 @@ class ConversationsViewModel @Inject constructor(
                 manageProvidersUseCase.observeProviders(),
                 combine(
                     appPreferences.hapticsEnabled,
-                    appPreferences.listHapticsEnabled
-                ) { globalEnabled, listEnabled -> globalEnabled && listEnabled },
+                    appPreferences.listHapticsEnabled,
+                    appPreferences.chatSummaries
+                ) { globalEnabled, listEnabled, summaries -> (globalEnabled && listEnabled) to summaries },
                 combine(
                     _expandedGroupIds,
                     _selectedFilter,
@@ -109,7 +110,7 @@ class ConversationsViewModel @Inject constructor(
                 ) { expandedIds, selectedFilter, streamingIds, hiddenIds, dateContext ->
                     ConversationListPrefs(expandedIds, selectedFilter, streamingIds, hiddenIds, dateContext)
                 }
-            ) { conversationSets, providers, hapticsEnabled, listPrefs ->
+            ) { conversationSets, providers, (hapticsEnabled, showSummaries), listPrefs ->
                 val activeProvider = providers.find { it.isActive }
                 ConversationsData(
                     conversations = conversationSets.first,
@@ -117,6 +118,7 @@ class ConversationsViewModel @Inject constructor(
                     providers = providers,
                     activeProvider = activeProvider,
                     hapticsEnabled = hapticsEnabled,
+                    showSummaries = showSummaries,
                     expandedIds = listPrefs.expandedIds,
                     selectedFilter = listPrefs.selectedFilter,
                     streamingConversationIds = listPrefs.streamingIds,
@@ -144,14 +146,16 @@ class ConversationsViewModel @Inject constructor(
                         providers = data.providers,
                         expandedIds = data.expandedIds,
                         streamingConversationIds = data.streamingConversationIds,
-                        pinnedFirst = true
+                        pinnedFirst = true,
+                        showSummaries = data.showSummaries
                     )
                     val archivedDisplay = buildDisplayData(
                         conversations = filteredArchivedConversations,
                         providers = data.providers,
                         expandedIds = data.expandedIds,
                         streamingConversationIds = data.streamingConversationIds,
-                        pinnedFirst = false
+                        pinnedFirst = false,
+                        showSummaries = data.showSummaries
                     )
 
                     val hasAnyConversation =
@@ -187,6 +191,7 @@ class ConversationsViewModel @Inject constructor(
         val providers: List<Provider>,
         val activeProvider: Provider?,
         val hapticsEnabled: Boolean,
+        val showSummaries: Boolean,
         val expandedIds: Set<String>,
         val selectedFilter: ConversationListFilter,
         val streamingConversationIds: Set<String>,
@@ -517,7 +522,8 @@ class ConversationsViewModel @Inject constructor(
      */
     private fun Conversation.toUiItem(
         providers: List<Provider>,
-        streamingConversationIds: Set<String>
+        streamingConversationIds: Set<String>,
+        showSummaries: Boolean
     ): ConversationUiItem {
         val provider = providers.find { it.id == providerId }
         val relativeTime = if (isArchived && archiveTime != null) {
@@ -530,7 +536,7 @@ class ConversationsViewModel @Inject constructor(
             conversation = this,
             providerName = provider?.name ?: "Unknown provider",
             relativeTime = relativeTime,
-            messagePreview = null, // Message preview could be added later if needed
+            summary = summary?.takeIf { showSummaries },
             isStreaming = id in streamingConversationIds,
             titleProviderName = providers.find { it.id == titleGeneratedByProviderId }?.name
         )
@@ -550,7 +556,8 @@ class ConversationsViewModel @Inject constructor(
         providers: List<Provider>,
         expandedIds: Set<String>,
         streamingConversationIds: Set<String>,
-        pinnedFirst: Boolean
+        pinnedFirst: Boolean,
+        showSummaries: Boolean
     ): ConversationDisplayData {
         val (branches, roots) = conversations.partition { it.isBranch }
         val rootIds = roots.map { it.id }.toSet()
@@ -564,7 +571,7 @@ class ConversationsViewModel @Inject constructor(
 
         // Build parent UI items once; reused for both the flat list and the grouped list
         // (previously toUiItem was invoked twice per parent on every emission).
-        val parentUiItems = parentConversations.map { it.toUiItem(providers, streamingConversationIds) }
+        val parentUiItems = parentConversations.map { it.toUiItem(providers, streamingConversationIds, showSummaries) }
 
         val groups = parentUiItems.mapIndexed { index, parentItem ->
             val parent = parentConversations[index]
@@ -572,7 +579,7 @@ class ConversationsViewModel @Inject constructor(
             val parentHasActiveBranch = branchesForParent.any { it.id in streamingConversationIds }
             ConversationGroupUiItem(
                 parent = parentItem.copy(isStreaming = parentItem.isStreaming || parentHasActiveBranch),
-                branches = branchesForParent.map { it.toUiItem(providers, streamingConversationIds) },
+                branches = branchesForParent.map { it.toUiItem(providers, streamingConversationIds, showSummaries) },
                 isExpanded = parent.id in expandedIds
             )
         }

@@ -9,6 +9,17 @@ import androidx.room.Update
 import com.materialchat.data.local.database.entity.ConversationEntity
 import kotlinx.coroutines.flow.Flow
 
+/** Gives every chat without a summary what was asked first in it. Branches share that question, so they wait for their own. */
+internal const val FILL_MISSING_SUMMARIES = """
+    UPDATE conversations SET summary = (
+        SELECT NULLIF(trim(substr(replace(replace(m.content, char(10), ' '), char(13), ' '), 1, 160)), '')
+        FROM messages m
+        WHERE m.conversation_id = conversations.id AND m.role = 'USER'
+        ORDER BY m.created_at ASC LIMIT 1
+    )
+    WHERE summary IS NULL AND parent_id IS NULL
+"""
+
 /**
  * Data Access Object for conversation operations.
  *
@@ -124,6 +135,21 @@ interface ConversationDao {
     /** Pins or unpins a conversation without counting as activity (`updated_at` is untouched). */
     @Query("UPDATE conversations SET is_pinned = :pinned WHERE id = :conversationId")
     suspend fun updatePinned(conversationId: String, pinned: Boolean)
+
+    /** The line under the title in the chat list. Not activity: `updated_at` is untouched. */
+    @Query("UPDATE conversations SET summary = :summary WHERE id = :conversationId")
+    suspend fun updateSummary(conversationId: String, summary: String)
+
+    /** Uses [question] as the summary until a model writes one. Touches no row when there is one. */
+    @Query("UPDATE conversations SET summary = :question WHERE id = :conversationId AND summary IS NULL AND parent_id IS NULL")
+    suspend fun setSummaryIfMissing(conversationId: String, question: String)
+
+    @Query(FILL_MISSING_SUMMARIES)
+    suspend fun fillMissingSummaries()
+
+    /** Touches no row, and so refreshes no list, when nothing changes. */
+    @Query("UPDATE conversations SET has_unread = :unread WHERE id = :conversationId AND has_unread != :unread")
+    suspend fun updateUnread(conversationId: String, unread: Boolean)
 
     /**
      * Get a conversation by ID.

@@ -415,6 +415,36 @@ class ChatViewModelStreamingCoherenceTest {
         assertEquals("half an edit", state(after).editingText)
     }
 
+    @Test
+    fun `an answer that arrives while its chat is not on screen is marked as new until the chat opens`() = runTest {
+        every { regenerate(any(), any(), any(), any(), any()) } returns
+            flowOf(StreamingState.Completed(finalContent = "done", messageId = "a2"))
+        val (viewModel, _) = createViewModel()
+
+        viewModel.regenerateResponse()
+        runCurrent()
+        coVerify(exactly = 1) { repository.setConversationUnread(conversation.id, true) }
+        coVerify(exactly = 0) { repository.setConversationUnread(conversation.id, false) }
+
+        viewModel.onScreenShown()
+        runCurrent()
+        coVerify(exactly = 1) { repository.setConversationUnread(conversation.id, false) }
+        viewModel.onScreenHidden()
+    }
+
+    @Test
+    fun `an answer the user watches arrive is not marked as new`() = runTest {
+        every { regenerate(any(), any(), any(), any(), any()) } returns
+            flowOf(StreamingState.Completed(finalContent = "done", messageId = "a2"))
+        val (viewModel, _) = createViewModel()
+        viewModel.onScreenShown()
+
+        viewModel.regenerateResponse()
+        runCurrent()
+        coVerify(exactly = 0) { repository.setConversationUnread(any(), true) }
+        viewModel.onScreenHidden()
+    }
+
     private fun shownIds(viewModel: ChatViewModel) = state(viewModel).messages.map { it.message.id }
 
     private fun TestScope.createViewModel(

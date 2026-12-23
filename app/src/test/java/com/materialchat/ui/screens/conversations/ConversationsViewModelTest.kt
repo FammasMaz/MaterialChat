@@ -63,6 +63,7 @@ class ConversationsViewModelTest {
     private val createConversation = mockk<CreateConversationUseCase>(relaxed = true)
     private val manageProviders = mockk<ManageProvidersUseCase>(relaxed = true)
     private val preferences = mockk<AppPreferences>(relaxed = true)
+    private val chatSummaries = MutableStateFlow(true)
     private val applicationScope = CoroutineScope(SupervisorJob())
 
     @Before
@@ -73,6 +74,7 @@ class ConversationsViewModelTest {
         every { manageProviders.observeProviders() } returns providers
         every { preferences.hapticsEnabled } returns flowOf(true)
         every { preferences.listHapticsEnabled } returns flowOf(true)
+        every { preferences.chatSummaries } returns chatSummaries
         coEvery { getConversations.deleteConversation(any()) } returns Unit
     }
 
@@ -253,6 +255,19 @@ class ConversationsViewModelTest {
         val state = viewModel.uiState.value as ConversationsUiState.Success
         assertEquals(visible(viewModel), state.conversationGroups.map { it.parent.conversation.id })
         assertEquals(listOf("archived-new", "archived-pinned"), state.archivedConversations.map { it.conversation.id })
+    }
+
+    @Test
+    fun `summaries leave the list when they are turned off`() = runTest {
+        val viewModel = createViewModel()
+        conversations.value = listOf(conversation("a").copy(summary = "Comparing two offers"), conversation("b"))
+        runCurrent()
+        fun shown() = (viewModel.uiState.value as ConversationsUiState.Success).conversationGroups.map { it.parent.summary }
+        assertEquals(listOf("Comparing two offers", null), shown())
+
+        chatSummaries.value = false
+        runCurrent()
+        assertEquals(listOf(null, null), shown())
     }
 
     @Test

@@ -171,6 +171,8 @@ fun ModelAssignmentsScreen(
                         pickerState = uiState.pickerState,
                         aiTitlesEnabled = uiState.aiGeneratedTitlesEnabled,
                         onAiTitlesChange = viewModel::setAiGeneratedTitles,
+                        titlesFromReply = uiState.titlesFromReply,
+                        onTitlesFromReplyChange = viewModel::setTitlesFromReply,
                         onLoadModels = { viewModel.loadCloudModels(force = true) },
                         onAssign = { providerId, modelId ->
                             viewModel.setTitleModel(providerId, modelId)
@@ -337,6 +339,8 @@ private fun TitleAssignmentCard(
     pickerState: TitleModelPickerState,
     aiTitlesEnabled: Boolean,
     onAiTitlesChange: (Boolean) -> Unit,
+    titlesFromReply: Boolean,
+    onTitlesFromReplyChange: (Boolean) -> Unit,
     onLoadModels: () -> Unit,
     onAssign: (providerId: String?, modelId: String) -> Unit
 ) {
@@ -352,30 +356,56 @@ private fun TitleAssignmentCard(
         onAssign = onAssign,
         icon = Icons.Outlined.Title,
         headerContent = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "AI-generated titles",
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = "Create an emoji + concise title after the first response",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                ExpressiveSwitch(
-                    checked = aiTitlesEnabled,
-                    onCheckedChange = onAiTitlesChange
+            TitleSwitchRow(
+                title = "AI-generated titles",
+                supporting = "An emoji and a short title for every new chat",
+                checked = aiTitlesEnabled,
+                onCheckedChange = onAiTitlesChange
+            )
+            if (aiTitlesEnabled) {
+                Spacer(modifier = Modifier.height(12.dp))
+                TitleSwitchRow(
+                    title = "Name chats in the first answer",
+                    supporting = if (titlesFromReply) {
+                        "The chat model adds the title to its answer. The model below only helps out when it " +
+                            "forgets, and names assistant chats."
+                    } else {
+                        "The model below names the chat with a second request after the first answer."
+                    },
+                    checked = titlesFromReply,
+                    onCheckedChange = onTitlesFromReplyChange
                 )
             }
         }
     )
+}
+
+@Composable
+private fun TitleSwitchRow(
+    title: String,
+    supporting: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = supporting,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        ExpressiveSwitch(checked = checked, onCheckedChange = onCheckedChange)
+    }
 }
 
 @Composable

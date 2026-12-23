@@ -142,6 +142,8 @@ class BackupRepository @Inject constructor(
             sortedForForeignKeys(conversations).forEach { upsertConversation(it) }
             conversations.forEach { messageDao.deleteAllMessagesInConversation(it.id) }
             messageDao.insertAll(messages)
+            // Backups from before chats had summaries.
+            conversationDao.fillMissingSummaries()
             bookmarkDao.insertAll(bookmarks)
             memoryDao.insertAll(memories)
             memoryDao.insertSnippets(memorySnippets)
@@ -372,7 +374,7 @@ class BackupRepository @Inject constructor(
     private fun ConversationEntity.toBackup() = BackupConversation(
         id, title, icon, providerId, modelName, isArchived, archiveTime,
         parentId, branchSourceMessageId, createdAt, personaId, updatedAt, memoryDisabled, isPinned,
-        titleGeneratedByProviderId, titleGeneratedByModel, titleGeneratedAt
+        titleGeneratedByProviderId, titleGeneratedByModel, titleGeneratedAt, summary
     )
 
     private fun BackupConversation.toEntity(providerIds: Set<String>): ConversationEntity {
@@ -391,6 +393,7 @@ class BackupRepository @Inject constructor(
             personaId = personaId,
             memoryDisabled = memoryDisabled,
             isPinned = isPinned,
+            summary = summary,
             titleGeneratedByProviderId = titleGeneratedByProviderId,
             titleGeneratedByModel = titleGeneratedByModel,
             titleGeneratedAt = titleGeneratedAt,

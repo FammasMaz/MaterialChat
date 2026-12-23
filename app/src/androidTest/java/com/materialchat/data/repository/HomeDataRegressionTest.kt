@@ -1,6 +1,7 @@
 package com.materialchat.data.repository
 
 import android.database.sqlite.SQLiteDatabase
+import android.os.Build
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -9,8 +10,12 @@ import com.materialchat.data.local.database.MaterialChatDatabase
 import com.materialchat.data.local.database.entity.ConversationEntity
 import com.materialchat.data.local.database.entity.MessageEntity
 import com.materialchat.domain.model.Bookmark
+import com.materialchat.domain.model.Message
+import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.SearchQuery
 import com.materialchat.domain.usecase.BranchConversationUseCase
+import com.materialchat.domain.usecase.ChatLabelLine
+import com.materialchat.domain.usecase.applyChatLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -20,6 +25,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -87,6 +93,32 @@ class HomeDataRegressionTest {
         assertEquals(10L, updatedAt("parent"))
         assertEquals(20L, updatedAt("child"))
         assertNull(database.conversationDao().getConversationById("parent")!!.archiveTime)
+    }
+
+    @Test
+    fun aChatIsSummedUpByItsFirstQuestionUntilItsAnswerNamesIt() = runBlocking {
+        chat("c", title = "New Chat", updatedAt = 5)
+        chat("branch", title = "New Branch", parentId = "c")
+        suspend fun ask(chatId: String, text: String) =
+            repository.addMessage(Message(conversationId = chatId, role = MessageRole.USER, content = text))
+        ask("c", "> quoted text\n\nWhich car\ninsurance?")
+        ask("c", "And in winter?")
+        ask("branch", "Copied from the first chat")
+        assertEquals("Which car insurance?", repository.getConversation("c")!!.summary)
+        assertNull(repository.getConversation("branch")!!.summary)
+
+        val asked = updatedAt("c")
+        val answer = ChatLabelLine.parse("The **first** one.\n\n[[chat: 🚗 | Car insurance | Comparing two offers]]")
+        assertEquals("The **first** one.", answer.content)
+        repository.applyChatLabel(repository.getConversation("c")!!, answer.label!!, "namer")
+        repository.setConversationUnread("c", true)
+
+        val named = repository.getConversation("c")!!
+        assertEquals(listOf("Car insurance", "🚗", "Comparing two offers", "namer"), listOf(named.title, named.icon, named.summary, named.titleGeneratedByModel))
+        assertTrue(named.hasUnread)
+        assertEquals("none of this is activity", asked, named.updatedAt)
+        repository.setConversationUnread("c", false)
+        assertFalse(repository.getConversation("c")!!.hasUnread)
     }
 
     @Test
@@ -181,7 +213,7 @@ class HomeDataRegressionTest {
     fun aBackupKeepsTitleAndTimingDetails() = runBlocking {
         val saved = ConversationEntity(
             id = "c", title = "Lisbon", providerId = null, modelName = "m", titleGeneratedByProviderId = "p",
-            titleGeneratedByModel = "titler", titleGeneratedAt = 3, createdAt = 1, updatedAt = 2
+            titleGeneratedByModel = "titler", titleGeneratedAt = 3, summary = "Four days in March", createdAt = 1, updatedAt = 2
         )
         val answer = MessageEntity(
             id = "a", conversationId = "c", role = "ASSISTANT", content = "Hi", isStreaming = false,
@@ -189,6 +221,9 @@ class HomeDataRegressionTest {
         )
         database.conversationDao().insert(saved)
         database.messageDao().insert(answer)
+        // Saved before chats had summaries.
+        chat("older")
+        message("older", "q", "What is\nKotlin?")
         val backups = BackupRepository(
             database, database.providerDao(), database.personaDao(), database.conversationDao(), database.messageDao(),
             database.bookmarkDao(), database.memoryDao(), Json { ignoreUnknownKeys = true }, Dispatchers.IO
@@ -196,10 +231,12 @@ class HomeDataRegressionTest {
 
         val file = backups.createEncryptedBackup("correct horse").bytes
         repository.deleteConversation("c")
+        repository.deleteConversation("older")
         backups.restoreEncryptedBackup(file, "correct horse")
 
         assertEquals(saved, database.conversationDao().getConversationById("c"))
         assertEquals(answer, database.messageDao().getMessageById("a"))
+        assertEquals("What is Kotlin?", repository.getConversation("older")!!.summary)
     }
 
     // ---- Upgrades. Room compares the result with the declared schema and throws if they differ. ----
@@ -209,27 +246,41 @@ class HomeDataRegressionTest {
         .build()
 
     @Test
-    fun updateFromThePreviousVersionIndexesStreamingMessages() {
+    fun updateFromThePreviousVersionShowsTheFirstQuestionOfEachChat() {
+        // Turning a current database back into the previous version needs ALTER TABLE DROP COLUMN.
+        assumeTrue(Build.VERSION.SDK_INT >= 34)
         context.deleteDatabase(FILE)
         openFile().run {
             runBlocking {
-                conversationDao().insert(ConversationEntity(id = "c", title = "Kept", providerId = null, modelName = "m", createdAt = 1, updatedAt = 1))
-                messageDao().insert(MessageEntity(id = "s", conversationId = "c", role = "ASSISTANT", content = "half", isStreaming = true, createdAt = 1))
+                fun chat(id: String, parentId: String? = null) =
+                    ConversationEntity(id = id, title = id, providerId = null, modelName = "m", parentId = parentId, createdAt = 1, updatedAt = 1)
+                fun message(id: String, chatId: String, role: String, content: String, at: Long) =
+                    MessageEntity(id = id, conversationId = chatId, role = role, content = content, isStreaming = false, createdAt = at)
+                conversationDao().insertAll(listOf(chat("c"), chat("branch", parentId = "c"), chat("picture")))
+                messageDao().insertAll(
+                    listOf(
+                        message("1", "c", "USER", "Which car\ninsurance?", 1),
+                        message("2", "c", "ASSISTANT", "The first one", 2),
+                        message("3", "c", "USER", "Why?", 3),
+                        message("4", "branch", "USER", "Which car\ninsurance?", 1),
+                        message("5", "picture", "USER", "", 1)
+                    )
+                )
             }
             close()
         }
         SQLiteDatabase.openDatabase(context.getDatabasePath(FILE).path, null, SQLiteDatabase.OPEN_READWRITE).use {
-            it.execSQL("DROP INDEX index_messages_is_streaming_conversation_id")
-            it.version = 25
+            it.execSQL("ALTER TABLE conversations DROP COLUMN summary")
+            it.execSQL("ALTER TABLE conversations DROP COLUMN has_unread")
+            it.version = 26
         }
 
         val upgraded = openFile()
         try {
-            assertEquals("half", runBlocking { upgraded.messageDao().getMessageById("s")!!.content })
-            val plan = upgraded.openHelper.readableDatabase
-                .query("EXPLAIN QUERY PLAN SELECT DISTINCT conversation_id FROM messages WHERE is_streaming = 1")
-                .use { it.moveToFirst(); it.getString(it.getColumnIndexOrThrow("detail")) }
-            assertTrue(plan, "index_messages_is_streaming_conversation_id" in plan)
+            val summaries = runBlocking {
+                listOf("c", "branch", "picture").map { upgraded.conversationDao().getConversationById(it)!!.summary }
+            }
+            assertEquals(listOf("Which car insurance?", null, null), summaries)
         } finally {
             upgraded.close()
         }
@@ -250,7 +301,14 @@ class HomeDataRegressionTest {
         val upgraded = openFile()
         try {
             runBlocking {
-                assertEquals("Old chat", upgraded.conversationDao().getConversationById("old")!!.title)
+                val old = upgraded.conversationDao().getConversationById("old")!!
+                assertEquals("Old chat", old.title)
+                assertEquals("hello", old.summary)
+                assertFalse(old.hasUnread)
+                val plan = upgraded.openHelper.readableDatabase
+                    .query("EXPLAIN QUERY PLAN SELECT DISTINCT conversation_id FROM messages WHERE is_streaming = 1")
+                    .use { it.moveToFirst(); it.getString(it.getColumnIndexOrThrow("detail")) }
+                assertTrue(plan, "index_messages_is_streaming_conversation_id" in plan)
                 assertEquals("hello", upgraded.messageDao().getMessageById("m")!!.content)
                 upgraded.conversationDao().insert(
                     ConversationEntity(id = "branch", title = "Branch", providerId = null, modelName = "m", parentId = "old", createdAt = 1, updatedAt = 1)

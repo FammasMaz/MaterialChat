@@ -46,6 +46,7 @@ sealed interface SettingsUiState {
         val themePalette: AppPreferences.ThemePalette = AppPreferences.DEFAULT_THEME_PALETTE,
         val chatBubbleStyle: AppPreferences.ChatBubbleStyle = AppPreferences.DEFAULT_CHAT_BUBBLE_STYLE,
         val plainReplies: Boolean = AppPreferences.DEFAULT_PLAIN_REPLIES,
+        val chatSummaries: Boolean = AppPreferences.DEFAULT_CHAT_SUMMARIES,
         val controlShapeStyle: AppPreferences.ControlShapeStyle = AppPreferences.DEFAULT_CONTROL_SHAPE_STYLE,
         val pitchBlackDark: Boolean = AppPreferences.DEFAULT_PITCH_BLACK_DARK,
         val neuralExpressive: Boolean = AppPreferences.DEFAULT_NEURAL_EXPRESSIVE,

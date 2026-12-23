@@ -87,6 +87,12 @@ interface ConversationRepository {
      */
     suspend fun setConversationPinned(conversationId: String, pinned: Boolean)
 
+    /** Sets the line shown under the title of [conversationId] in the chat list. */
+    suspend fun setConversationSummary(conversationId: String, summary: String)
+
+    /** Marks [conversationId] as having an answer the user has not seen, or as seen. */
+    suspend fun setConversationUnread(conversationId: String, unread: Boolean)
+
     /**
      * Gives a conversation the title the user typed, and forgets which model named it before.
      *

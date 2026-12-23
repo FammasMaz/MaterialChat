@@ -88,6 +88,10 @@ private fun trackReply(conversationId: String, job: Job) {
     job.invokeOnCompletion { activeReplies.remove(conversationId, job) }
 }
 
+/** The chat on screen right now. An answer that arrives in any other chat is marked as new in the chat list. */
+@Volatile
+private var chatOnScreen: String? = null
+
 /** How often the context-window indicator may be recomputed while a reply is streaming. */
 private const val HISTORY_TOKENS_MIN_INTERVAL_MS = 500L
 
@@ -153,6 +157,7 @@ class ChatViewModel @Inject constructor(
     private var questionToShowAt: Long? = null
     private var currentPersona: Persona? = null
     private val activeConversationId = MutableStateFlow(conversationId)
+    private var isScreenShown = false
     private val overrideModel: String? = savedStateHandle[Screen.Chat.ARG_OVERRIDE_MODEL]
     /** The answer a new one is about to replace; it leaves the screen before the new one is stored. */
     @Volatile
@@ -912,10 +917,7 @@ class ChatViewModel @Inject constructor(
                 ).collect { state ->
                     updateStreamingState(state, targetConversationId)
                     if (state is StreamingState.Completed) {
-                        appNotificationManager.notifyChatResponseComplete(
-                            conversationId = targetConversationId,
-                            preview = state.finalContent
-                        )
+                        onAnswerArrived(targetConversationId, state.finalContent)
                     }
                 }
             } catch (e: CancellationException) {
@@ -1307,10 +1309,7 @@ class ChatViewModel @Inject constructor(
                     updateStreamingState(state, targetConversationId)
                     // Notify when completed and app is in background
                     if (state is StreamingState.Completed) {
-                        appNotificationManager.notifyChatResponseComplete(
-                            conversationId = targetConversationId,
-                            preview = state.finalContent
-                        )
+                        onAnswerArrived(targetConversationId, state.finalContent)
                     }
                 }
             } catch (e: CancellationException) {
@@ -1698,6 +1697,7 @@ class ChatViewModel @Inject constructor(
             .lastOrNull { it.message.role == MessageRole.USER }?.message?.createdAt
         updateSuccess { it.copy(slideDirection = direction) }
         activeConversationId.value = targetConversationId
+        if (isScreenShown) onScreenShown()
     }
 
     // ========== Bookmark Operations ==========
@@ -1857,6 +1857,33 @@ class ChatViewModel @Inject constructor(
     fun retry() {
         _uiState.value = ChatUiState.Loading
         loadConversation()
+    }
+
+    /** The chat is in front of the user: whatever arrived in it has been seen. */
+    fun onScreenShown() {
+        isScreenShown = true
+        chatOnScreen = activeConversationId.value
+        markSeen(activeConversationId.value)
+    }
+
+    /** Another screen, or another app, covers the chat. */
+    fun onScreenHidden() {
+        isScreenShown = false
+        val hiddenId = activeConversationId.value
+        // The next chat may already be on screen.
+        if (chatOnScreen == hiddenId) chatOnScreen = null
+        markSeen(hiddenId)
+    }
+
+    private fun markSeen(conversationId: String) {
+        applicationScope.launch(ioDispatcher) {
+            conversationRepository.setConversationUnread(conversationId, false)
+        }
+    }
+
+    private suspend fun onAnswerArrived(conversationId: String, answer: String) {
+        if (chatOnScreen != conversationId) conversationRepository.setConversationUnread(conversationId, true)
+        appNotificationManager.notifyChatResponseComplete(conversationId = conversationId, preview = answer)
     }
 
     override fun onCleared() {

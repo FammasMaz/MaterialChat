@@ -43,7 +43,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.materialchat.domain.model.Conversation
@@ -238,14 +237,13 @@ fun ExpandableConversationGroup(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            // Title - M3 titleMedium
-                            Text(
-                                text = group.parent.conversation.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            RowTitle(
+                                title = group.parent.conversation.title,
+                                // A folded row speaks for the branches it hides.
+                                hasUnread = group.parent.conversation.hasUnread ||
+                                    (!group.isExpanded && group.branches.any { it.conversation.hasUnread })
                             )
+                            group.parent.summary?.let { RowSummary(it) }
 
                             RowMetaLine(
                                 providerName = group.parent.providerName,

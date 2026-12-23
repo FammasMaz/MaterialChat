@@ -11,7 +11,7 @@ enum class TaskModelAssignment(
     CONVERSATION_TITLE(
         title = "Conversation titles",
         subtitle = "Emoji + short title after the first reply",
-        footnote = "Runs only when AI-generated titles are enabled in Settings."
+        footnote = null
     ),
     MEMORY_EXTRACTION(
         title = "Memory extraction",

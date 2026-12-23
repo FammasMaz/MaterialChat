@@ -83,8 +83,7 @@ class HomeListRegressionTest {
     private fun item(id: String, title: String, parentId: String? = null) = ConversationUiItem(
         conversation = Conversation(id = id, title = title, providerId = "p", modelName = "gpt-5", parentId = parentId),
         providerName = "OpenAI",
-        relativeTime = "2h",
-        messagePreview = null
+        relativeTime = "2h"
     )
 
     private fun group(parent: ConversationUiItem, branches: List<ConversationUiItem> = emptyList()) =

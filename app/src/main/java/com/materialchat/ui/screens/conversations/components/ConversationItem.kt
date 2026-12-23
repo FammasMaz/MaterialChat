@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -34,10 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.materialchat.ui.screens.conversations.ConversationUiItem
 import com.materialchat.ui.theme.CustomShapes
@@ -173,14 +170,11 @@ fun ConversationItem(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Title - M3 titleMedium
-                Text(
-                    text = conversationItem.conversation.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                RowTitle(
+                    title = conversationItem.conversation.title,
+                    hasUnread = conversationItem.conversation.hasUnread
                 )
+                conversationItem.summary?.let { RowSummary(it) }
 
                 // Archived chats say so in the date ("Archived 8:50 PM"), so they get no chip.
                 RowMetaLine(
@@ -193,18 +187,6 @@ fun ConversationItem(
                     } else {
                         RowDateLabel(text = conversationItem.relativeTime)
                     }
-                }
-
-                // Message preview (if available)
-                conversationItem.messagePreview?.let { preview ->
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = preview,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
 

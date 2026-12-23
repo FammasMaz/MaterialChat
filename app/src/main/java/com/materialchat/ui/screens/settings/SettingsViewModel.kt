@@ -216,9 +216,10 @@ class SettingsViewModel @Inject constructor(
                         combine(
                             appPreferences.pitchBlackDark,
                             appPreferences.neuralExpressive,
-                            appPreferences.plainReplies
-                        ) { pitchBlackDark, neuralExpressive, plainReplies ->
-                            Triple(pitchBlackDark, neuralExpressive, plainReplies)
+                            appPreferences.plainReplies,
+                            appPreferences.chatSummaries
+                        ) { pitchBlackDark, neuralExpressive, plainReplies, chatSummaries ->
+                            SurfaceFlags(pitchBlackDark, neuralExpressive, plainReplies, chatSummaries)
                         }
                     ) { dynamicColorEnabled, themePalette, chatBubbleStyle, controlShapeStyle, surfaceFlags ->
                         AppearancePrefs(
@@ -226,9 +227,10 @@ class SettingsViewModel @Inject constructor(
                             themePalette,
                             chatBubbleStyle,
                             controlShapeStyle,
-                            surfaceFlags.first,
-                            surfaceFlags.second,
-                            surfaceFlags.third
+                            surfaceFlags.pitchBlackDark,
+                            surfaceFlags.neuralExpressive,
+                            surfaceFlags.plainReplies,
+                            surfaceFlags.chatSummaries
                         )
                     },
                     combine(
@@ -288,6 +290,7 @@ class SettingsViewModel @Inject constructor(
                         pitchBlackDark = appearancePrefs.pitchBlackDark,
                         neuralExpressive = appearancePrefs.neuralExpressive,
                         plainReplies = appearancePrefs.plainReplies,
+                        chatSummaries = appearancePrefs.chatSummaries,
                         hapticsEnabled = toggles.haptics,
                         notificationsEnabled = toggles.notifications,
                         aiGeneratedTitlesEnabled = toggles.aiTitles,
@@ -386,6 +389,7 @@ class SettingsViewModel @Inject constructor(
                         pitchBlackDark = data.pitchBlackDark,
                         neuralExpressive = data.neuralExpressive,
                         plainReplies = data.plainReplies,
+                        chatSummaries = data.chatSummaries,
                         dynamicColorEnabled = data.dynamicColorEnabled,
                         isDynamicColorSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                         hapticsEnabled = data.hapticsEnabled,
@@ -1007,6 +1011,21 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
+     * Shows or hides the line about each chat in the chat list.
+     */
+    fun updateChatSummaries(enabled: Boolean) {
+        viewModelScope.launch {
+            try {
+                appPreferences.setChatSummaries(enabled)
+            } catch (e: Exception) {
+                _events.emit(SettingsEvent.ShowSnackbar(
+                    message = CopyRules.failureLine("save the chat list style")
+                ))
+            }
+        }
+    }
+
+    /**
      * Updates Material Expressive control shape intensity.
      */
     fun updateControlShapeStyle(style: AppPreferences.ControlShapeStyle) {
@@ -1524,6 +1543,7 @@ class SettingsViewModel @Inject constructor(
         val pitchBlackDark: Boolean = false,
         val neuralExpressive: Boolean = AppPreferences.DEFAULT_NEURAL_EXPRESSIVE,
         val plainReplies: Boolean = AppPreferences.DEFAULT_PLAIN_REPLIES,
+        val chatSummaries: Boolean = AppPreferences.DEFAULT_CHAT_SUMMARIES,
         val hapticsEnabled: Boolean,
         val notificationsEnabled: Boolean,
         val aiGeneratedTitlesEnabled: Boolean,
@@ -1568,7 +1588,15 @@ class SettingsViewModel @Inject constructor(
         val controlShapeStyle: AppPreferences.ControlShapeStyle,
         val pitchBlackDark: Boolean,
         val neuralExpressive: Boolean,
-        val plainReplies: Boolean
+        val plainReplies: Boolean,
+        val chatSummaries: Boolean
+    )
+
+    private data class SurfaceFlags(
+        val pitchBlackDark: Boolean,
+        val neuralExpressive: Boolean,
+        val plainReplies: Boolean,
+        val chatSummaries: Boolean
     )
 
     /**

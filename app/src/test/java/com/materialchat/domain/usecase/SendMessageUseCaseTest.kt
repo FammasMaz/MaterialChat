@@ -349,6 +349,54 @@ class SendMessageUseCaseTest {
         coVerify { conversationRepository.nameUntitledConversation("conv-1", "What is the capital of France?", any()) }
     }
 
+    /** The system prompt of the only request, with titles written by the chat model unless [fromReply] is off. */
+    private suspend fun promptOf(answer: String, fromReply: Boolean = true, title: String = "New Chat"): String {
+        setupSuccessfulFlow(conversation = testConversation.copy(title = title))
+        every { appPreferences.aiGeneratedTitlesEnabled } returns flowOf(true)
+        every { appPreferences.titlesFromReply } returns flowOf(fromReply)
+        val prompt = slot<String>()
+        every {
+            chatRepository.sendMessage(any(), any(), any(), any(), capture(prompt), any(), any(), any())
+        } returns completedFlow(answer)
+        val states = invokeUseCase(userContent = "Which insurance is cheaper?").toList()
+        applicationScope.runCurrent()
+        assertEquals("The first one.", states.filterIsInstance<StreamingState.Completed>().single().finalContent)
+        coVerify { conversationRepository.updateMessageContent("msg-assistant", "The first one.") }
+        return prompt.captured
+    }
+
+    @Test
+    fun `invoke - the first answer names the chat without a second request`() = runTest {
+        val prompt = promptOf("The first one.\n[[chat: 🚗 | Car insurance | Comparing two offers]]")
+
+        assertTrue(prompt, prompt.startsWith("System\n\n") && "[[chat:" in prompt)
+        coVerify(exactly = 1) { conversationRepository.nameUntitledConversation("conv-1", "Car insurance", "🚗") }
+        coVerify(exactly = 1) { conversationRepository.setConversationSummary("conv-1", "Comparing two offers") }
+        coVerify(exactly = 1) {
+            conversationRepository.updateConversationTitleGenerationMetadata("conv-1", "provider-1", "test-model", any())
+        }
+        coVerify(exactly = 0) { generateConversationTitleUseCase(any(), any(), any()) }
+    }
+
+    @Test
+    fun `invoke - an answer that leaves its title out is named by the title model`() = runTest {
+        promptOf("The first one.")
+        coVerify(exactly = 1) { generateConversationTitleUseCase("conv-1", "Which insurance is cheaper?", "The first one.") }
+    }
+
+    @Test
+    fun `invoke - with titles from a second request the chat model is not asked`() = runTest {
+        assertEquals("System", promptOf("The first one.", fromReply = false))
+        coVerify(exactly = 1) { generateConversationTitleUseCase("conv-1", any(), any()) }
+    }
+
+    @Test
+    fun `invoke - a chat that has a title is not named again`() = runTest {
+        assertEquals("System", promptOf("The first one.", title = "My own title"))
+        coVerify(exactly = 0) { conversationRepository.nameUntitledConversation(any(), any(), any()) }
+        coVerify(exactly = 0) { generateConversationTitleUseCase(any(), any(), any()) }
+    }
+
     @Test
     fun `invoke - does not update title if conversation already has custom title`() = runTest {
         setupSuccessfulFlow(conversation = testConversation.copy(title = "Existing Title"))

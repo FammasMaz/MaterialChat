@@ -43,6 +43,7 @@ class AppPreferences(private val context: Context) {
         val THEME_PALETTE = stringPreferencesKey("theme_palette")
         val CHAT_BUBBLE_STYLE = stringPreferencesKey("chat_bubble_style")
         val PLAIN_REPLIES = booleanPreferencesKey("plain_replies")
+        val CHAT_SUMMARIES = booleanPreferencesKey("chat_summaries")
         val CONTROL_SHAPE_STYLE = stringPreferencesKey("control_shape_style")
         val MAIN_BUTTON_SHAPE = stringPreferencesKey("main_button_shape")
         val CHAT_BUTTON_SHAPE = stringPreferencesKey("chat_button_shape")
@@ -58,6 +59,7 @@ class AppPreferences(private val context: Context) {
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
         val ON_DEVICE_PROVIDERS_SEEDED = booleanPreferencesKey("on_device_providers_seeded")
         val AI_GENERATED_TITLES_ENABLED = booleanPreferencesKey("ai_generated_titles_enabled")
+        val TITLES_FROM_REPLY = booleanPreferencesKey("titles_from_reply")
         val PREFER_ON_DEVICE_TITLE_MODEL = booleanPreferencesKey("prefer_on_device_title_model")
         val TITLE_GENERATION_MODEL = stringPreferencesKey("title_generation_model")
         val MEMORY_EXTRACTION_MODEL = stringPreferencesKey("memory_extraction_model")
@@ -185,10 +187,12 @@ class AppPreferences(private val context: Context) {
         const val DEFAULT_DYNAMIC_COLOR_ENABLED = true
         const val DEFAULT_PITCH_BLACK_DARK = false
         const val DEFAULT_PLAIN_REPLIES = false
+        const val DEFAULT_CHAT_SUMMARIES = true
         const val DEFAULT_NEURAL_EXPRESSIVE = true
         const val DEFAULT_HAPTICS_ENABLED = true
         const val DEFAULT_NOTIFICATIONS_ENABLED = false
         const val DEFAULT_AI_GENERATED_TITLES_ENABLED = true
+        const val DEFAULT_TITLES_FROM_REPLY = true
         const val DEFAULT_PREFER_ON_DEVICE_BACKGROUND_TASKS = true
         const val DEFAULT_PREFER_ON_DEVICE_TITLE_MODEL = DEFAULT_PREFER_ON_DEVICE_BACKGROUND_TASKS
         val DEFAULT_REASONING_EFFORT = ReasoningEffort.HIGH
@@ -307,6 +311,17 @@ class AppPreferences(private val context: Context) {
     suspend fun setPlainReplies(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[Keys.PLAIN_REPLIES] = enabled
+        }
+    }
+
+    /** Whether each chat in the chat list shows one line about what it is. */
+    val chatSummaries: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[Keys.CHAT_SUMMARIES] ?: DEFAULT_CHAT_SUMMARIES
+    }.distinctUntilChanged()
+
+    suspend fun setChatSummaries(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[Keys.CHAT_SUMMARIES] = enabled
         }
     }
 
@@ -533,6 +548,20 @@ class AppPreferences(private val context: Context) {
     suspend fun setAiGeneratedTitlesEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[Keys.AI_GENERATED_TITLES_ENABLED] = enabled
+        }
+    }
+
+    /**
+     * Whether the chat model names the chat inside its first answer. Off: a second request to
+     * [titleGenerationModel] does it.
+     */
+    val titlesFromReply: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[Keys.TITLES_FROM_REPLY] ?: DEFAULT_TITLES_FROM_REPLY
+    }.distinctUntilChanged()
+
+    suspend fun setTitlesFromReply(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[Keys.TITLES_FROM_REPLY] = enabled
         }
     }
 
