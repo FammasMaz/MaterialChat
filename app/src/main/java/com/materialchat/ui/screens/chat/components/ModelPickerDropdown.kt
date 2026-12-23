@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.materialchat.domain.model.AiModel
 import com.materialchat.ui.components.HapticPattern
@@ -137,16 +138,8 @@ private fun ModelButton(
     interactionSource: MutableInteractionSource,
     onClick: () -> Unit
 ) {
-    // Always keep a filled container color so the pill never drops to transparent/surface.
-    val containerColor by animateColorAsState(
-        targetValue = if (isExpanded) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
-        },
-        animationSpec = ExpressiveMotion.Effects.color(),
-        label = "modelButtonContainerColor"
-    )
+    // The solid fill its text colour is made for; at 72% the text was too faint to read well.
+    val containerColor = MaterialTheme.colorScheme.secondaryContainer
     val contentColor by animateColorAsState(
         targetValue = if (isEnabled) {
             MaterialTheme.colorScheme.onSecondaryContainer
@@ -251,25 +244,35 @@ private fun ModelDropdownMenu(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LoadingMenuItem() {
-    DropdownMenuItem(
-        text = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                LoadingIndicator(
-                    modifier = Modifier.size(20.dp),
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = "Loading models\u2026",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        onClick = { }
-    )
+    MenuNote {
+        Row(
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LoadingIndicator(
+                modifier = Modifier.size(20.dp),
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = "Loading models\u2026",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** A line in a menu that only informs. A menu item would ripple and be announced as a button. */
+@Composable
+internal fun MenuNote(minHeight: Dp = 48.dp, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minHeight = minHeight)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        content()
+    }
 }
 
 /**
@@ -277,16 +280,13 @@ private fun LoadingMenuItem() {
  */
 @Composable
 private fun EmptyMenuItem() {
-    DropdownMenuItem(
-        text = {
-            Text(
-                text = "No models available",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        onClick = { }
-    )
+    MenuNote {
+        Text(
+            text = "No models available",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
 /**
@@ -356,6 +356,9 @@ private fun ModelMenuItem(
         // M3 Expressive: the selected row is a solid tonal squircle, not a translucent wash.
         // Selection morphs in: the tone fades on the effects spring while the squircle
         // tightens from 24dp to the 16dp MenuSelection radius on the spatial spring.
-        modifier = Modifier.background(selectionTone, SquircleShape(selectionRadius))
+        modifier = Modifier
+            .padding(horizontal = 4.dp)
+            .clip(SquircleShape(selectionRadius))
+            .background(selectionTone)
     )
 }

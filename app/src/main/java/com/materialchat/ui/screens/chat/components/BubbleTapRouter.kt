@@ -41,7 +41,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
  * delivery is explicit instead: a control's own click path marks the gesture delivered through
  * [delivering], and the router skips a gesture that was marked.
  */
-internal class BubbleTapRouter {
+internal class BubbleTapRouter(
+    /** Called once for every tap a control received, whichever way it got there. */
+    private val onTap: () -> Unit = {}
+) {
     private class Target(val bounds: Rect, val action: () -> Unit)
 
     private val targets = LinkedHashMap<Any, Target>()
@@ -71,6 +74,7 @@ internal class BubbleTapRouter {
     /** Wraps [action] so that firing it through a control's own path counts as delivered. */
     fun delivering(action: () -> Unit): () -> Unit = {
         markDelivered()
+        onTap()
         action()
     }
 
@@ -84,6 +88,7 @@ internal class BubbleTapRouter {
             return false
         }
         val hit = targets.values.firstOrNull { it.bounds.contains(rootPosition) } ?: return false
+        onTap()
         hit.action()
         return true
     }

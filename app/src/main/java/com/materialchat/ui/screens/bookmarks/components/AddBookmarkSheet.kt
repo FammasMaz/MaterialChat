@@ -36,12 +36,13 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.materialchat.domain.model.Bookmark
 import com.materialchat.domain.model.BookmarkCategory
 import com.materialchat.ui.components.ExpressiveFilterChip
 
@@ -53,6 +54,7 @@ import com.materialchat.ui.components.ExpressiveFilterChip
  * with spring-physics chip selection animations.
  *
  * @param isVisible Whether the bottom sheet is visible
+ * @param saved The bookmark to change, or null for a new one
  * @param onDismiss Callback when the sheet is dismissed
  * @param onSave Callback when the bookmark is saved with category, tags, and note
  */
@@ -60,6 +62,7 @@ import com.materialchat.ui.components.ExpressiveFilterChip
 @Composable
 fun AddBookmarkSheet(
     isVisible: Boolean,
+    saved: Bookmark? = null,
     onDismiss: () -> Unit,
     onSave: (category: BookmarkCategory, tags: List<String>, note: String?) -> Unit
 ) {
@@ -67,10 +70,11 @@ fun AddBookmarkSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var selectedCategory by remember { mutableStateOf(BookmarkCategory.GENERAL) }
-    var tags by remember { mutableStateOf(listOf<String>()) }
-    var tagInput by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+    // Saveable: turning the phone cleared a half-written note.
+    var selectedCategory by rememberSaveable { mutableStateOf(saved?.category ?: BookmarkCategory.GENERAL) }
+    var tags by rememberSaveable { mutableStateOf(saved?.tags.orEmpty()) }
+    var tagInput by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf(saved?.note.orEmpty()) }
 
     AppBottomSheet(
         onDismissRequest = onDismiss,
@@ -84,7 +88,7 @@ fun AddBookmarkSheet(
         ) {
             // Shared sheet header: headlineSmall title + close, like every other sheet.
             SheetHeader(
-                title = "Add bookmark",
+                title = if (saved == null) "Add bookmark" else "Edit bookmark",
                 onClose = onDismiss
             )
 

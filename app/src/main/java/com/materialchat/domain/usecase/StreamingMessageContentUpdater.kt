@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-private const val STREAMING_DB_UPDATE_INTERVAL_MS = 64L
+private const val STREAMING_DB_UPDATE_INTERVAL_MS = 120L
 private const val LONG_REPLY_CHARS = 4_000
 private const val VERY_LONG_REPLY_CHARS = 12_000
 
@@ -17,8 +17,8 @@ private const val VERY_LONG_REPLY_CHARS = 12_000
  * Coalesces high-frequency provider token events before writing them to Room.
  *
  * Room invalidates the observed message list on every update, which causes the
- * chat screen to recompose. Persisting at roughly display-frame cadence keeps
- * streaming responsive without turning every token into a full UI/database pass.
+ * chat screen to recompose. A few saves a second are enough: the screen reveals the
+ * text at its own pace, and every token would be a full UI/database pass.
  *
  * Text that arrives between two saves is saved when the interval ends, even if the
  * provider goes quiet: otherwise a pause left the reply cut off mid-word on screen.

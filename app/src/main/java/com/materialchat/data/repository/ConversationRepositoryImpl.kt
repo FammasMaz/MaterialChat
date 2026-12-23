@@ -242,6 +242,9 @@ class ConversationRepositoryImpl @Inject constructor(
         return messageDao.getMessagesForConversationOnce(conversationId).toMessageDomainList()
     }
 
+    override suspend fun getMessage(messageId: String): Message? =
+        messageDao.getMessageById(messageId)?.let { listOf(it).toMessageDomainList().first() }
+
     override suspend fun getMessageCount(conversationId: String): Int =
         messageDao.getMessageCount(conversationId)
 
@@ -589,18 +592,6 @@ class ConversationRepositoryImpl @Inject constructor(
                 providerId = row.providerId
             )
         }
-    }
-
-    // ========== Sibling Branch Operations ==========
-
-    override fun observeSiblingBranches(parentId: String, branchSourceMessageId: String): Flow<List<Conversation>> {
-        return conversationDao.getSiblingBranches(parentId, branchSourceMessageId).map { entities ->
-            entities.toConversationDomainList()
-        }.flowOn(Dispatchers.IO)
-    }
-
-    override suspend fun getSiblingBranches(parentId: String, branchSourceMessageId: String): List<Conversation> {
-        return conversationDao.getSiblingBranchesOnce(parentId, branchSourceMessageId).toConversationDomainList()
     }
 
     override suspend fun updateMessageModelName(messageId: String, modelName: String) {

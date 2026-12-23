@@ -31,6 +31,23 @@ class BubbleTapRouterTest {
     }
 
     @Test
+    fun everyTapIsReportedOnceWhicheverWayItArrives() {
+        var taps = 0
+        val router = BubbleTapRouter { taps++ }
+        router.register("thinking", Rect(0f, 0f, 100f, 40f)) {}
+        val ownClick = router.delivering {}
+
+        router.beginGesture()
+        ownClick()
+        router.route(Offset(50f, 20f))
+        assertEquals("the control got the tap itself", 1, taps)
+
+        router.beginGesture()
+        router.route(Offset(50f, 20f))
+        assertEquals("the bubble handed the tap over", 2, taps)
+    }
+
+    @Test
     fun aTapOutsideEveryControlIsNotRouted() {
         val router = BubbleTapRouter()
         var fired = 0

@@ -336,7 +336,7 @@ internal data class ChatSurfacePalette(
             fun tonal(fill: Color, preferred: Color, minimum: Double): ChatTonal =
                 ChatTonal(fill, ChatContrast.pick(fill, listOf(preferred) + onSurfaceOrInverse, minimum))
 
-            /** A faded tone when it reads, else the solid roles. */
+            /** A faded tone when it reads, else the stronger ones in [more], else the solid roles. */
             fun faded(
                 fills: List<Color>,
                 base: Color,
@@ -344,7 +344,7 @@ internal data class ChatSurfacePalette(
                 minimum: Double,
                 more: List<Color> = emptyList()
             ): Color =
-                ChatContrast.pick(fills, listOf(base.copy(alpha = alpha), base) + more + onSurfaceOrInverse, minimum)
+                ChatContrast.pick(fills, listOf(base.copy(alpha = alpha)) + more + base + onSurfaceOrInverse, minimum)
 
             val listBackground = scheme.surfaceContainerLow
             val headerFill = scheme.surfaceContainer

@@ -69,9 +69,7 @@ internal fun ChatWorkingIndicator(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         ContainedLoadingIndicator(
-            modifier = Modifier.size(48.dp),
-            containerColor = scheme.primaryContainer,
-            indicatorColor = scheme.primary
+            modifier = Modifier.size(48.dp)
         )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(

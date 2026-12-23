@@ -153,6 +153,9 @@ interface ConversationRepository {
      */
     suspend fun getMessages(conversationId: String): List<Message>
 
+    /** One message of any conversation, or null when it no longer exists. */
+    suspend fun getMessage(messageId: String): Message?
+
     /** How many messages a conversation has, without loading them. */
     suspend fun getMessageCount(conversationId: String): Int
 
@@ -340,27 +343,6 @@ interface ConversationRepository {
         updatedAfter: Long = 0L,
         oldestFirst: Boolean = false
     ): List<com.materialchat.domain.model.ChatDigest> = emptyList()
-
-    // ========== Sibling Branch Operations ==========
-
-    /**
-     * Observes sibling branches sharing the same parent and branch source message.
-     * Used for redo-with-model sibling navigation.
-     *
-     * @param parentId The parent conversation ID
-     * @param branchSourceMessageId The source message ID that siblings share
-     * @return A Flow emitting the list of sibling conversations
-     */
-    fun observeSiblingBranches(parentId: String, branchSourceMessageId: String): Flow<List<Conversation>>
-
-    /**
-     * Gets sibling branches sharing the same parent and branch source message (one-shot).
-     *
-     * @param parentId The parent conversation ID
-     * @param branchSourceMessageId The source message ID that siblings share
-     * @return The list of sibling conversations
-     */
-    suspend fun getSiblingBranches(parentId: String, branchSourceMessageId: String): List<Conversation>
 
     /**
      * Updates the model name for a specific message.

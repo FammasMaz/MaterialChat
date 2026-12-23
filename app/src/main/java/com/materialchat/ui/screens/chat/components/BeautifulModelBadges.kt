@@ -462,65 +462,56 @@ private fun ProviderFilterBadge(
                         }
                     },
                     onClick = onClearFilter,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp) // M3: 48dp touch target
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp) // M3: 48dp touch target
+                        .padding(horizontal = 4.dp)
+                        .clip(ExpressiveShapes.MenuSelection)
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             }
 
             when {
                 isLoadingModels -> {
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                LoadingIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = "Loading providers\u2026",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        },
-                        onClick = { },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    )
-                }
-                filteredProviders.isEmpty() && searchQuery.isNotBlank() -> {
-                    DropdownMenuItem(
-                        text = {
+                    MenuNote {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LoadingIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = "No providers match \"$searchQuery\"",
+                                text = "Loading providers\u2026",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        },
-                        onClick = { },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    )
+                        }
+                    }
+                }
+                filteredProviders.isEmpty() && searchQuery.isNotBlank() -> {
+                    MenuNote {
+                        Text(
+                            text = "No providers match \"$searchQuery\"",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 availableProviders.isEmpty() -> {
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(
-                                    text = "No providers found",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "Load models to see providers",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        },
-                        onClick = { },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    )
+                    MenuNote {
+                        Column {
+                            Text(
+                                text = "No providers found",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Load models to see providers",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
                 else -> {
                     filteredProviders.forEach { provider ->
@@ -567,11 +558,11 @@ private fun ProviderFilterBadge(
                             onClick = { onProviderSelected(provider) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .padding(horizontal = 4.dp)
+                                .clip(ExpressiveShapes.MenuSelection)
                                 .then(
                                     if (isSelected) {
-                                        Modifier.clip(ExpressiveShapes.MenuSelection).background(
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        )
+                                        Modifier.background(MaterialTheme.colorScheme.primaryContainer)
                                     } else {
                                         Modifier
                                     }
@@ -731,75 +722,59 @@ private fun ModelPickerBadge(
 
             when {
                 isLoadingModels -> {
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                LoadingIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = "Loading models\u2026",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        },
-                        onClick = { },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    )
-                }
-                searchedModels.isEmpty() && searchQuery.isNotBlank() -> {
-                    DropdownMenuItem(
-                        text = {
+                    MenuNote {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LoadingIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = "No models match \"$searchQuery\"",
+                                text = "Loading models\u2026",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        },
-                        onClick = { },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    )
+                        }
+                    }
+                }
+                searchedModels.isEmpty() && searchQuery.isNotBlank() -> {
+                    MenuNote {
+                        Text(
+                            text = "No models match \"$searchQuery\"",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 availableModels.isEmpty() -> {
-                    DropdownMenuItem(
-                        text = {
-                            Column {
+                    MenuNote {
+                        Column {
+                            Text(
+                                text = if (hasFilter) "No models for this provider" else "No models available",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (hasFilter) {
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = if (hasFilter) "No models for this provider" else "No models available",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    text = "Try selecting a different provider",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                if (hasFilter) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "Try selecting a different provider",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
                             }
-                        },
-                        onClick = { },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    )
+                        }
+                    }
                 }
                 else -> {
                     // Show count when filtering or searching
                     if (hasFilter || searchQuery.isNotBlank()) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "${searchedModels.size} model${if (searchedModels.size != 1) "s" else ""}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            onClick = { },
-                            modifier = Modifier.height(28.dp)
-                        )
+                        MenuNote(minHeight = 28.dp) {
+                            Text(
+                                text = "${searchedModels.size} model${if (searchedModels.size != 1) "s" else ""}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
 
                     searchedModels.forEach { model ->
@@ -863,11 +838,11 @@ private fun ModelPickerBadge(
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp) // M3: 48dp touch target
+                                .padding(horizontal = 4.dp)
+                                .clip(ExpressiveShapes.MenuSelection)
                                 .then(
                                     if (isSelected) {
-                                        Modifier.clip(ExpressiveShapes.MenuSelection).background(
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        )
+                                        Modifier.background(MaterialTheme.colorScheme.primaryContainer)
                                     } else {
                                         Modifier
                                     }

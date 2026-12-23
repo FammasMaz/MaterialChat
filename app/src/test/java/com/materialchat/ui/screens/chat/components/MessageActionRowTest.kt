@@ -17,11 +17,13 @@ class MessageActionRowTest {
             showCopy = true,
             showBranch = true,
             showRedoWithModel = true,
-            showRegenerate = true
+            showRegenerate = true,
+            showQuote = true
         )
         assertEquals(
             listOf(
                 MessageActionKind.Copy,
+                MessageActionKind.Quote,
                 MessageActionKind.Branch,
                 MessageActionKind.RedoWithModel,
                 MessageActionKind.Regenerate

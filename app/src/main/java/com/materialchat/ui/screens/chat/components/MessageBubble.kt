@@ -29,6 +29,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.outlined.CallSplit
+import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ContentCopy
@@ -120,6 +122,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -200,6 +204,7 @@ fun MessageBubble(
     onCancelEdit: (() -> Unit)? = null,
     onOpenCanvas: ((com.materialchat.domain.model.CanvasArtifact) -> Unit)? = null,
     onQuoteMessage: (() -> Unit)? = null,
+    onSectionToggled: () -> Unit = {},
     hapticsEnabled: Boolean = true,
     animateArrival: Boolean = false,
     modifier: Modifier = Modifier
@@ -246,7 +251,14 @@ fun MessageBubble(
     // Bubble-level last-resort tap delivery for the memory chips and the thinking header
     // (see BubbleTapRouter): on long chats on real devices those controls have missed taps
     // the bubble itself received.
-    val tapRouter = remember { BubbleTapRouter() }
+    val currentOnSectionToggled by rememberUpdatedState(onSectionToggled)
+    val tapRouter = remember { BubbleTapRouter { currentOnSectionToggled() } }
+    val onDoubleTap: () -> Unit = {
+        onBookmarkToggle?.invoke()
+        // The burst celebrates saving; it also played when the bookmark was removed.
+        if (!isBookmarked) bookmarkBurstTrigger++
+    }
+    val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
 
     // Expressive arrival for a message that was just created (never for an item scrolled into
     // view — see MessageArrivalTracker): scale from 0.96 + fade on the spatial spring. When a
@@ -423,19 +435,23 @@ fun MessageBubble(
                         .bubbleTapRouting(tapRouter)
                         .then(
                             if (isUser && !isEditing && !message.isStreaming && displayContent.isNotEmpty()) {
-                                Modifier.combinedClickable(
-                                    onClick = {},
-                                    onLongClick = { haptics.perform(HapticPattern.CLICK, hapticsEnabled); showUserContextMenu = true }
-                                )
-                            } else if (isAssistant && !message.isStreaming && displayContent.isNotEmpty() && onBookmarkToggle != null) {
-                                // Double-tap to bookmark (hero moment)
-                                Modifier.combinedClickable(
-                                    onClick = {},
-                                    onDoubleClick = {
-                                        onBookmarkToggle()
-                                        bookmarkBurstTrigger++
+                                Modifier
+                                    // A tap does nothing here, but TalkBack announces one and
+                                    // needs a way in: it opens the menu.
+                                    .semantics {
+                                        onClick(label = "Message actions") { showUserContextMenu = true; true }
                                     }
-                                )
+                                    .combinedClickable(
+                                        onClick = {},
+                                        onLongClickLabel = "Message actions",
+                                        onLongClick = { haptics.perform(HapticPattern.CLICK, hapticsEnabled); showUserContextMenu = true }
+                                    )
+                            } else if (isAssistant && !message.isStreaming && displayContent.isNotEmpty() && onBookmarkToggle != null) {
+                                // Double-tap to bookmark (hero moment). Not a clickable: a single
+                                // tap does nothing, so it must not ripple or be read out as an action.
+                                Modifier.pointerInput(Unit) {
+                                    detectTapGestures(onDoubleTap = { currentOnDoubleTap() })
+                                }
                             } else Modifier
                         )
                 ) {
@@ -602,6 +618,15 @@ fun MessageBubble(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (onQuoteMessage != null) {
+                                ExpressiveFilledIconButton(
+                                    onClick = { haptics.perform(HapticPattern.CLICK, hapticsEnabled); onQuoteMessage(); showUserContextMenu = false },
+                                    icon = Icons.AutoMirrored.Outlined.Reply,
+                                    contentDescription = "Quote",
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             if (onEdit != null) {
                                 ExpressiveFilledIconButton(
                                     onClick = { haptics.perform(HapticPattern.CLICK, hapticsEnabled); onEdit(); showUserContextMenu = false },
@@ -688,6 +713,7 @@ fun MessageBubble(
                     specs = if (messageItem.showActions) {
                         messageActionSpecs(
                             showCopy = displayContent.isNotEmpty(),
+                            showQuote = onQuoteMessage != null,
                             showBranch = onBranch != null,
                             showRedoWithModel = messageItem.isLastAssistantMessage && !isImageGenerationMessage && onRedoWithModel != null,
                             showRegenerate = messageItem.isLastAssistantMessage && !isImageGenerationMessage && onRegenerate != null
@@ -698,6 +724,7 @@ fun MessageBubble(
                     onAction = { kind ->
                         when (kind) {
                             MessageActionKind.Copy -> onCopy()
+                            MessageActionKind.Quote -> onQuoteMessage?.invoke()
                             MessageActionKind.Branch -> onBranch?.invoke()
                             MessageActionKind.RedoWithModel -> onRedoWithModel?.invoke()
                             MessageActionKind.Regenerate -> onRegenerate?.invoke()
@@ -1212,7 +1239,8 @@ private fun ThinkingSection(
             Column {
                 SmoothStreamingThinkingText(
                     rawText = thinkingContent,
-                    isStreaming = isStreaming,
+                    // Finished thinking is simply shown; it was typed out again on every opening.
+                    isStreaming = isThinkingPhase,
                     textColor = palette.thinkingBody,
                     style = MaterialTheme.typography.bodyMedium,
                     hapticsEnabled = hapticsEnabled,

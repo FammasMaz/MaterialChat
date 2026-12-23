@@ -192,10 +192,13 @@ fun MessageInput(
             .navigationBarsPadding()
             .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 6.dp)
     ) {
-        // Quote reply preview (shown when user swipes to quote a message)
+        // Quote reply preview. The last quote stays in it while it closes; it used to turn into an
+        // empty "System" quote first.
+        var shownQuote by remember { mutableStateOf(quotedMessage) }
+        if (quotedMessage != null && quotedMessage != shownQuote) shownQuote = quotedMessage
         QuoteReplyPreview(
-            quotedText = quotedMessage?.content?.take(200) ?: "",
-            quotedRole = when (quotedMessage?.role) {
+            quotedText = shownQuote?.content?.take(200) ?: "",
+            quotedRole = when (shownQuote?.role) {
                 MessageRole.USER -> "You"
                 MessageRole.ASSISTANT -> "Assistant"
                 else -> "System"
@@ -516,28 +519,32 @@ private fun ImageActionMenu(
     }
     if (!visible) return
 
+    // Starts closed, so the menu grows out of the button; it used to pop in at full size.
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(expanded) { open = expanded }
+
     val density = LocalDensity.current
     val menuAnchorOffset = with(density) { (48.dp + 12.dp).roundToPx() }
     // Reveal reads as the menu growing out of the + button: it scales from the button's
     // bottom-start corner on the spatial spring, and the group's outer corner relaxes from the
     // button's roundness to the group's 20dp as it lands.
     val menuScale by animateFloatAsState(
-        targetValue = if (expanded) 1f else 0.6f,
+        targetValue = if (open) 1f else 0.6f,
         animationSpec = ExpressiveMotion.Spatial.playful(),
         label = "imageActionMenuScale"
     )
     val menuOuterCorner by animateDpAsState(
-        targetValue = if (expanded) 20.dp else 24.dp,
+        targetValue = if (open) 20.dp else 24.dp,
         animationSpec = ExpressiveMotion.Spatial.shapeMorph(),
         label = "imageActionMenuCorner"
     )
     val menuAlpha by animateFloatAsState(
-        targetValue = if (expanded) 1f else 0f,
+        targetValue = if (open) 1f else 0f,
         animationSpec = ExpressiveMotion.Effects.alpha(),
         label = "imageActionMenuAlpha"
     )
     val menuOffset by animateFloatAsState(
-        targetValue = if (expanded) 0f else 10f,
+        targetValue = if (open) 0f else 10f,
         animationSpec = ExpressiveMotion.Spatial.playful(),
         label = "imageActionMenuOffset"
     )

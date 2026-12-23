@@ -14,7 +14,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -158,17 +157,13 @@ fun ScrollToBottomFab(
         ) {
             SmallExtendedFloatingActionButton(
                 text = {
-                    Text(
-                        text = stringResource(R.string.chat_new_messages),
-                        style = MaterialTheme.typography.labelLarge
-                    )
+                    Text(text = stringResource(R.string.chat_new_messages))
                 },
                 icon = {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
                         contentDescription = stringResource(R.string.chat_scroll_to_bottom),
                         modifier = Modifier
-                            .size(22.dp)
                             // Read here, not above: the button used to recompose on every frame.
                             .graphicsLayer { translationY = bobOffset?.value ?: 0f }
                     )

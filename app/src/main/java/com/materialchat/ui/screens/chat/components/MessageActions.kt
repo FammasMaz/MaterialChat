@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.CallSplit
+import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.rememberHapticFeedback
 import androidx.compose.material3.Surface
@@ -55,7 +57,7 @@ import com.materialchat.ui.components.tapThroughScroll
 import com.materialchat.ui.theme.ExpressiveMotion
 
 /** The actions an assistant message can offer, in their display order. */
-enum class MessageActionKind { Copy, Branch, RedoWithModel, Regenerate }
+enum class MessageActionKind { Copy, Quote, Branch, RedoWithModel, Regenerate }
 
 /** Tonal hierarchy inside the group: one container language, two tones. */
 enum class MessageActionEmphasis { Standard, Primary }
@@ -66,16 +68,18 @@ data class MessageActionSpec(
 )
 
 /**
- * Pure visibility/ordering rule for the action row: copy, branch, redo-with-model, then the
+ * Pure visibility/ordering rule for the action row: copy, quote, branch, redo-with-model, then the
  * primary regenerate action last so the emphasised control closes the group.
  */
 fun messageActionSpecs(
     showCopy: Boolean,
     showBranch: Boolean,
     showRedoWithModel: Boolean,
-    showRegenerate: Boolean
+    showRegenerate: Boolean,
+    showQuote: Boolean = false
 ): List<MessageActionSpec> = buildList {
     if (showCopy) add(MessageActionSpec(MessageActionKind.Copy, MessageActionEmphasis.Standard))
+    if (showQuote) add(MessageActionSpec(MessageActionKind.Quote, MessageActionEmphasis.Standard))
     if (showBranch) add(MessageActionSpec(MessageActionKind.Branch, MessageActionEmphasis.Standard))
     if (showRedoWithModel) add(MessageActionSpec(MessageActionKind.RedoWithModel, MessageActionEmphasis.Standard))
     if (showRegenerate) add(MessageActionSpec(MessageActionKind.Regenerate, MessageActionEmphasis.Primary))
@@ -101,6 +105,9 @@ data class BookmarkActionState(
 /** Visual height of every segment in the connected group. */
 internal val MessageActionRowItemSize: Dp = 40.dp
 
+/** Width of an icon-only segment when the group is full, so that it still fits a small phone. */
+internal val MessageActionFullGroupWidth: Dp = 36.dp
+
 /** Height of the row and of every segment's touch target (M3 minimum). */
 internal val MessageActionRowTouchHeight: Dp = 48.dp
 
@@ -112,7 +119,7 @@ internal val MessageActionGroupSpacing: Dp = 2.dp
 
 /** Corner radii of the connected group: outer edges, inner joins, and the pressed morph. */
 internal val MessageActionOuterCorner: Dp = 20.dp
-internal val MessageActionInnerCorner: Dp = 6.dp
+internal val MessageActionInnerCorner: Dp = 8.dp
 internal val MessageActionPressedCorner: Dp = 14.dp
 
 /** Kept for call-site compatibility; the group now uses [MessageActionGroupSpacing]. */
@@ -155,13 +162,14 @@ fun connectedSegmentCorners(
 
 /**
  * Width rule for icon-only segments: they compress while the stats pill is expanded so the
- * pill can grow in place; the row never wraps to a second line.
+ * pill can grow in place, and a little when every action is there; the row never wraps to a
+ * second line.
  */
-fun messageActionSegmentWidth(
-    statsExpanded: Boolean,
-    full: Dp = MessageActionRowItemSize,
-    compact: Dp = MessageActionCompactWidth
-): Dp = if (statsExpanded) compact else full
+fun messageActionSegmentWidth(statsExpanded: Boolean, segmentCount: Int = 0): Dp = when {
+    statsExpanded -> MessageActionCompactWidth
+    segmentCount > 6 -> MessageActionFullGroupWidth
+    else -> MessageActionRowItemSize
+}
 
 /**
  * The elapsed-time label duplicates the pill's total figure, so it yields its space to the
@@ -173,8 +181,8 @@ fun showElapsedLabel(elapsedLabel: String?, statsExpanded: Boolean): Boolean =
 /**
  * The action row under an assistant message as one M3 Expressive connected button group.
  *
- * Every control (copy, branch, redo with model, regenerate, speed stats, bookmark) is a
- * segment of one group: 2dp joins, 20dp outer corners, 6dp inner corners, a shared tone
+ * Every control (copy, quote, branch, redo with model, regenerate, speed stats, bookmark) is a
+ * segment of one group: 2dp joins, 20dp outer corners, 8dp inner corners, a shared tone
  * family. Hierarchy is tone only: standard segments on surfaceContainerHigh, the one primary
  * action (regenerate) filled tonal on secondaryContainer inside the same group, toggled states
  * (bookmarked, stats expanded) on primaryContainer. A pressed segment morphs its corners and
@@ -201,7 +209,7 @@ fun MessageActionRow(
     val segmentCount = specs.size + (if (stats != null) 1 else 0) + (if (bookmark != null) 1 else 0)
     val palette = rememberChatSurfacePalette()
     val iconWidth by animateDpAsState(
-        targetValue = messageActionSegmentWidth(statsExpanded),
+        targetValue = messageActionSegmentWidth(statsExpanded, segmentCount),
         animationSpec = ExpressiveMotion.Spatial.contentSize(),
         label = "messageActionSegmentWidth"
     )
@@ -264,9 +272,11 @@ fun MessageActionRow(
                         Text(
                             text = stats.segments().joinToString(" · "),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 14.sp
                             ),
-                            maxLines = 1,
+                            // Two short lines fit the pill; one line cut the last figures off.
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 6.dp, end = 2.dp)
                         )
@@ -317,6 +327,7 @@ private enum class ActionTone { Standard, Primary, Selected }
 private val MessageActionKind.icon: ImageVector
     get() = when (this) {
         MessageActionKind.Copy -> Icons.Filled.ContentCopy
+        MessageActionKind.Quote -> Icons.AutoMirrored.Outlined.Reply
         MessageActionKind.Branch -> Icons.AutoMirrored.Outlined.CallSplit
         MessageActionKind.RedoWithModel -> Icons.Outlined.SwapHoriz
         MessageActionKind.Regenerate -> Icons.Filled.Refresh
@@ -325,7 +336,8 @@ private val MessageActionKind.icon: ImageVector
 private val MessageActionKind.label: String
     get() = when (this) {
         MessageActionKind.Copy -> "Copy message"
-        MessageActionKind.Branch -> "Branch conversation"
+        MessageActionKind.Quote -> "Quote message"
+        MessageActionKind.Branch -> "Branch chat"
         MessageActionKind.RedoWithModel -> "Redo with different model"
         MessageActionKind.Regenerate -> "Regenerate response"
     }

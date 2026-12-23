@@ -24,14 +24,15 @@ class BranchConversationUseCase @Inject constructor(
      * Creates a branched conversation from the source conversation up to the specified message.
      *
      * @param sourceConversationId The ID of the conversation to branch from
-     * @param upToMessageId The ID of the message to branch up to (inclusive)
-     * @param branchSourceMessageId Optional source message ID for sibling tracking
+     * @param upToMessageId The ID of the message to branch up to (inclusive), or null to copy none
+     * @param branchSourceMessageId The question this branch answers again ("redo with another
+     *   model"), or null for a branch that is not another version of an answer
      * @return The ID of the newly created branched conversation
      * @throws IllegalStateException if the source conversation or message is not found
      */
     suspend operator fun invoke(
         sourceConversationId: String,
-        upToMessageId: String,
+        upToMessageId: String?,
         branchSourceMessageId: String? = null
     ): String {
         // Get source conversation
@@ -43,7 +44,7 @@ class BranchConversationUseCase @Inject constructor(
 
         // Find the index of the target message
         val targetIndex = sourceMessages.indexOfFirst { it.id == upToMessageId }
-        if (targetIndex == -1) {
+        if (targetIndex == -1 && upToMessageId != null) {
             throw IllegalStateException("Target message not found in conversation")
         }
 
@@ -67,7 +68,7 @@ class BranchConversationUseCase @Inject constructor(
             isArchived = sourceConversation.isArchived,
             archiveTime = sourceConversation.archiveTime,
             parentId = parentId,
-            branchSourceMessageId = branchSourceMessageId ?: sourceConversation.branchSourceMessageId
+            branchSourceMessageId = branchSourceMessageId
         )
 
         val newConversationId = conversationRepository.createConversation(newConversation)

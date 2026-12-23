@@ -40,6 +40,10 @@ class ManageBookmarksUseCase @Inject constructor(
         }
     }
 
+    /** The bookmark of a message, or null. */
+    suspend fun getBookmark(messageId: String): Bookmark? =
+        bookmarkRepository.getBookmarkByMessageId(messageId)
+
     /**
      * Updates an existing bookmark's metadata (tags, note, category).
      */

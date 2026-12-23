@@ -102,6 +102,9 @@ class MessageBubbleThinkingTest {
         // The preview is there from the start of the answer, so its end moves nothing.
         compose.onNodeWithText("The user wants a sorting algorithm.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Expand thinking").performClick()
+        compose.mainClock.advanceTimeBy(64)
+        // Finished thinking is there at once. It was typed out from an empty block each time.
+        compose.onNodeWithText(thinking).assertExists()
         compose.mainClock.advanceTimeBy(2_000)
         compose.onNodeWithText(thinking).assertIsDisplayed()
 

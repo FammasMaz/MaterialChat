@@ -22,8 +22,10 @@ import com.materialchat.domain.usecase.SendMessageUseCase
 import com.materialchat.ui.navigation.Screen
 import com.materialchat.ui.screens.chat.components.ChatErrorCopy
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -236,17 +238,21 @@ class ChatViewModelStreamingCoherenceTest {
 
     @Test
     fun `a reply that failed after only thinking is errored whichever of the Room write and the error lands last`() = runTest {
+        val firstGate = CompletableDeferred<Unit>()
         every { send(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns flow {
             emit(StreamingState.Streaming(content = "", thinkingContent = thinkingOnly.thinkingContent, messageId = thinkingOnly.id))
+            firstGate.await()
             throw ProviderHttpException(503, "raw provider body")
         }
         val (viewModel, events) = createViewModel()
 
         // Order A: the error lands while Room still marks the reply streaming, the write follows.
-        messages.value = listOf(user, assistant, thinkingOnly)
-        runCurrent()
         viewModel.updateInputText("follow-up")
         viewModel.sendMessage()
+        runCurrent()
+        messages.value = listOf(user, assistant, thinkingOnly)
+        runCurrent()
+        firstGate.complete(Unit)
         runCurrent()
         assertTrue(state(viewModel).streamingState is StreamingState.Error)
         messages.value = listOf(user, assistant, thinkingOnly.copy(isStreaming = false))
@@ -282,7 +288,138 @@ class ChatViewModelStreamingCoherenceTest {
         assertEquals(listOf(ChatErrorCopy.SERVER_ERROR, ChatErrorCopy.SERVER_ERROR), snackbars)
     }
 
-    private fun TestScope.createViewModel(): Pair<ChatViewModel, List<ChatEvent>> {
+    @Test
+    fun `a reply still arriving when the chat is opened again can be stopped and blocks a second send`() = runTest {
+        val arriving = thinkingOnly.copy(content = "half a rep")
+        messages.value = listOf(user, assistant, arriving)
+        val (viewModel, _) = createViewModel()
+        viewModel.updateInputText("another question")
+
+        assertTrue("the composer must offer Stop", state(viewModel).isStreaming)
+        assertFalse(state(viewModel).canSend)
+
+        viewModel.cancelStreaming()
+        runCurrent()
+
+        assertFalse(state(viewModel).isStreaming)
+        assertEquals("half a rep", state(viewModel).messages.last().message.content)
+        coVerify { repository.setMessageStreaming(arriving.id, false) }
+    }
+
+    @Test
+    fun `a stopped reply does not start arriving again when an older save comes in`() = runTest {
+        val arriving = thinkingOnly.copy(content = "half a rep")
+        messages.value = listOf(user, assistant, arriving)
+        val (viewModel, _) = createViewModel()
+
+        viewModel.cancelStreaming()
+        messages.value = listOf(user, assistant, arriving.copy(content = "half a reply"))
+        runCurrent()
+
+        assertFalse(state(viewModel).isStreaming)
+    }
+
+    @Test
+    fun `answering an unanswered question keeps the answer above it on screen`() = runTest {
+        every { regenerate(any(), any(), any(), any(), any()) } returns openStream
+        val followUp = Message(id = "u2", conversationId = conversation.id, role = MessageRole.USER, content = "edited question")
+        messages.value = listOf(user, assistant, followUp)
+        val (viewModel, _) = createViewModel()
+
+        viewModel.regenerateResponse()
+        runCurrent()
+        assertEquals(listOf("u1", "a1", "u2"), shownIds(viewModel))
+
+        messages.value = listOf(user, assistant, followUp, thinkingOnly)
+        runCurrent()
+        assertEquals(listOf("u1", "a1", "u2", "a2"), shownIds(viewModel))
+    }
+
+    @Test
+    fun `stopping a regenerate before anything was saved brings the old answer back`() = runTest {
+        every { regenerate(any(), any(), any(), any(), any()) } returns openStream
+        val (viewModel, _) = createViewModel()
+
+        viewModel.regenerateResponse()
+        runCurrent()
+        assertEquals("the old answer leaves at once", listOf("u1"), shownIds(viewModel))
+
+        viewModel.cancelStreaming()
+        runCurrent()
+        assertEquals(listOf("u1", "a1"), shownIds(viewModel))
+    }
+
+    @Test
+    fun `opening a chat during a regenerate shows only the new answer`() = runTest {
+        messages.value = listOf(user, assistant, thinkingOnly)
+        val (viewModel, _) = createViewModel()
+
+        assertEquals(listOf("u1", "a2"), shownIds(viewModel))
+    }
+
+    @Test
+    fun `the first message can be edited`() = runTest {
+        coEvery { branch(any(), any(), any()) } returns "edited chat"
+        val (viewModel, events) = createViewModel()
+
+        viewModel.startEditingMessage(user.id)
+        viewModel.updateEditingText("better question")
+        viewModel.submitEditedMessage()
+        runCurrent()
+
+        coVerify { branch(conversation.id, null, null) }
+        coVerify { repository.addMessage(match { it.conversationId == "edited chat" && it.content == "better question" }) }
+        assertEquals(listOf("edited chat"), events.filterIsInstance<ChatEvent.NavigateToBranch>().map { it.conversationId })
+    }
+
+    @Test
+    fun `a branch can be made while a reply arrives`() = runTest {
+        coEvery { branch(any(), any(), any()) } returns "copy"
+        messages.value = listOf(user, assistant, user.copy(id = "u2"), thinkingOnly)
+        val (viewModel, events) = createViewModel()
+
+        viewModel.branchFromMessage(assistant.id)
+        runCurrent()
+
+        assertEquals(listOf("copy"), events.filterIsInstance<ChatEvent.NavigateToBranch>().map { it.conversationId })
+    }
+
+    @Test
+    fun `an edited question is answered once, also after Android closed the app`() = runTest {
+        every { regenerate(any(), any(), any(), any(), any()) } returns openStream
+        val handle = SavedStateHandle(
+            mapOf(Screen.Chat.ARG_CONVERSATION_ID to conversation.id, Screen.Chat.ARG_AUTO_SEND to true)
+        )
+        messages.value = listOf(user)
+        createViewModel(handle)
+        verify(exactly = 1) { regenerate(any(), any(), any(), any(), any()) }
+
+        messages.value = listOf(user, assistant)
+        createViewModel(handle)
+        verify(exactly = 1) { regenerate(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `unsent text and an open edit survive a restart of the app`() = runTest {
+        val handle = SavedStateHandle(mapOf(Screen.Chat.ARG_CONVERSATION_ID to conversation.id))
+        val (before, _) = createViewModel(handle)
+        before.updateInputText("a long question")
+        before.startEditingMessage(user.id)
+        before.updateEditingText("half an edit")
+        runCurrent()
+
+        val (after, _) = createViewModel(handle)
+
+        assertEquals("a long question", state(after).inputText)
+        assertEquals(user.id, state(after).editingMessageId)
+        assertEquals("half an edit", state(after).editingText)
+    }
+
+    private fun shownIds(viewModel: ChatViewModel) = state(viewModel).messages.map { it.message.id }
+
+    private fun TestScope.createViewModel(
+        handle: SavedStateHandle = SavedStateHandle(mapOf(Screen.Chat.ARG_CONVERSATION_ID to conversation.id))
+    ): Pair<ChatViewModel, List<ChatEvent>> {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         coEvery { repository.getConversation(conversation.id) } returns conversation
@@ -306,7 +443,7 @@ class ChatViewModelStreamingCoherenceTest {
         every { preferences.webSearchMaxResults } returns flowOf(5)
         every { preferences.rememberLastModel } returns flowOf(false)
         val viewModel = ChatViewModel(
-            savedStateHandle = SavedStateHandle(mapOf(Screen.Chat.ARG_CONVERSATION_ID to conversation.id)),
+            savedStateHandle = handle,
             getConversationsUseCase = GetConversationsUseCase(repository),
             sendMessageUseCase = send,
             regenerateResponseUseCase = regenerate,

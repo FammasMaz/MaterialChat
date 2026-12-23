@@ -16,6 +16,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.dnsoverhttps.DnsOverHttps
 import java.net.InetAddress
@@ -40,6 +41,7 @@ object NetworkModule {
     private const val READ_TIMEOUT_SECONDS = 30L
     private const val WRITE_TIMEOUT_SECONDS = 30L
     private const val STREAMING_READ_TIMEOUT_SECONDS = 120L
+    private const val MAX_REQUESTS_PER_HOST = 16
 
     /**
      * Provides the standard OkHttpClient for non-streaming requests.
@@ -47,12 +49,16 @@ object NetworkModule {
      * Configured with:
      * - 30 second connect, read, and write timeouts
      * - Retry on connection failure enabled
+     *
+     * Made from the streaming client, so both use the same open connections and the secure
+     * connection set-up is loaded once at app start instead of twice.
      */
     @Provides
     @Singleton
     @StandardClient
-    fun provideStandardOkHttpClient(): OkHttpClient {
-        return baseClientBuilder(READ_TIMEOUT_SECONDS)
+    fun provideStandardOkHttpClient(@StreamingClient streamingClient: OkHttpClient): OkHttpClient {
+        return streamingClient.newBuilder()
+            .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
     }
 
@@ -68,7 +74,14 @@ object NetworkModule {
     @Singleton
     @StreamingClient
     fun provideStreamingOkHttpClient(): OkHttpClient {
-        return baseClientBuilder(STREAMING_READ_TIMEOUT_SECONDS)
+        return OkHttpClient.Builder()
+            // Several replies at once (arena, fusion) must not hold up other requests to the host.
+            .dispatcher(Dispatcher().apply { maxRequestsPerHost = MAX_REQUESTS_PER_HOST })
+            .dns(systemDnsWithHttpsFallback())
+            .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(STREAMING_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .build()
     }
 
@@ -172,31 +185,25 @@ object NetworkModule {
         )
     }
 
-    private fun baseClientBuilder(readTimeoutSeconds: Long): OkHttpClient.Builder {
-        return OkHttpClient.Builder()
-            .dns(systemDnsWithHttpsFallback())
-            .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .readTimeout(readTimeoutSeconds, TimeUnit.SECONDS)
-            .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
-    }
-
     private fun systemDnsWithHttpsFallback(): Dns {
-        val dohClient = OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
-            .build()
-        val cloudflareDns = DnsOverHttps.Builder()
-            .client(dohClient)
-            .url("https://cloudflare-dns.com/dns-query".toHttpUrl())
-            .bootstrapDnsHosts(
-                InetAddress.getByName("1.1.1.1"),
-                InetAddress.getByName("1.0.0.1"),
-                InetAddress.getByName("2606:4700:4700::1111"),
-                InetAddress.getByName("2606:4700:4700::1001")
-            )
-            .build()
+        // Built only when the phone's own lookup fails; it used to slow down every app start.
+        val cloudflareDns by lazy {
+            val dohClient = OkHttpClient.Builder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(10, TimeUnit.SECONDS)
+                .writeTimeout(10, TimeUnit.SECONDS)
+                .build()
+            DnsOverHttps.Builder()
+                .client(dohClient)
+                .url("https://cloudflare-dns.com/dns-query".toHttpUrl())
+                .bootstrapDnsHosts(
+                    InetAddress.getByName("1.1.1.1"),
+                    InetAddress.getByName("1.0.0.1"),
+                    InetAddress.getByName("2606:4700:4700::1111"),
+                    InetAddress.getByName("2606:4700:4700::1001")
+                )
+                .build()
+        }
 
         return object : Dns {
             override fun lookup(hostname: String): List<InetAddress> {

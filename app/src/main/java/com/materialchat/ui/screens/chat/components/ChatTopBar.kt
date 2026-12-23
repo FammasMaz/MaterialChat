@@ -120,6 +120,7 @@ fun ChatTopBar(
     isStreaming: Boolean,
     availableModels: List<AiModel>,
     isLoadingModels: Boolean,
+    showModel: Boolean = true,
     beautifulModelNamesEnabled: Boolean = false,
     hasBranches: Boolean = false,
     contextWindowUsage: ContextWindowUsage = ContextWindowUsage(),
@@ -356,11 +357,15 @@ fun ChatTopBar(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            // The chips' height, also before they are there.
+                            .heightIn(min = 48.dp)
                             .horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (beautifulModelNamesEnabled) {
+                        if (!showModel) {
+                            // Still loading: the model is not known yet.
+                        } else if (beautifulModelNamesEnabled) {
                             val parsedModel = remember(modelName) { ModelNameParser.parse(modelName) }
                             BeautifulModelBadges(
                                 parsedModel = parsedModel,

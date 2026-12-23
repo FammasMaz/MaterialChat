@@ -3,6 +3,7 @@ package com.materialchat.ui.screens.chat
 import androidx.compose.runtime.Immutable
 import com.materialchat.domain.model.AiModel
 import com.materialchat.domain.model.Attachment
+import com.materialchat.domain.model.Bookmark
 import com.materialchat.domain.model.FusionConfig
 import com.materialchat.domain.model.FusionResult
 import com.materialchat.domain.model.Message
@@ -66,9 +67,15 @@ sealed interface ChatUiState {
         val showRedoModelPicker: Boolean = false,
         val redoTargetMessageId: String? = null,
         val slideDirection: Int = 0,
+        /**
+         * After switching to another version of an answer that has more messages below it: the
+         * message after that answer. The chat opens just above it instead of at its end.
+         */
+        val openAboveMessageId: String? = null,
         val persona: Persona? = null,
         val showAddBookmarkSheet: Boolean = false,
         val bookmarkTargetMessageId: String? = null,
+        val savedBookmark: Bookmark? = null,
         val bookmarkedMessageIds: Set<String> = emptySet(),
         val fusionConfig: FusionConfig = FusionConfig(),
         val fusionResult: FusionResult? = null,
@@ -82,11 +89,13 @@ sealed interface ChatUiState {
         val contextWindowUsage: ContextWindowUsage = ContextWindowUsage()
     ) : ChatUiState {
         /**
-         * Whether a message is currently streaming.
+         * Whether a reply is arriving. The last message counts too: a reply goes on when the user
+         * leaves the chat, and the screen that opens it again has no streaming state of its own.
          */
         val isStreaming: Boolean
             get() = streamingState is StreamingState.Starting ||
-                    streamingState is StreamingState.Streaming
+                    streamingState is StreamingState.Streaming ||
+                    messages.lastOrNull()?.message?.isStreaming == true
 
         /**
          * Whether there are pending attachments to be sent.

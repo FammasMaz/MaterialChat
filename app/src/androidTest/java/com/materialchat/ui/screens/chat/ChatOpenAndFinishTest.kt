@@ -18,11 +18,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.Density
@@ -149,8 +153,125 @@ class ChatOpenAndFinishTest {
         compose.mainClock.autoAdvance = true
     }
 
+    /** Tapping "Thought for ..." in the last reply used to scroll the tapped line off the top. */
+    @Test
+    fun openingThinkingInTheLastReplyKeepsTheTappedLineInPlace() {
+        val listState = LazyListState()
+        val chat = longChat()
+        val last = chat.messages.last()
+        val state = chat.copy(
+            messages = chat.messages.dropLast(1) + last.copy(
+                message = last.message.copy(
+                    thinkingContent = List(60) { "Step $it of the reasoning." }.joinToString("\n"),
+                    thinkingDurationMs = 3_000L
+                )
+            )
+        )
+        compose.setContent { MaterialTheme { Chat(state, listState) } }
+        compose.waitForIdle()
+        fun lineTop() = compose.onNodeWithText("Thought for 3s").fetchSemanticsNode().boundsInRoot.top
+        val before = lineTop()
+
+        compose.onNodeWithContentDescription("Expand thinking").performClick()
+        compose.waitForIdle()
+
+        assertTrue("test precondition: the opened text is longer than the screen", listState.canScrollForward)
+        assertEquals("the tapped line moved", before, lineTop(), 2f)
+    }
+
+    @Test
+    fun switchingToAnotherVersionOpensAtThatAnswer() {
+        val chat = longChat()
+        val listState = LazyListState()
+        var state by mutableStateOf(chat)
+        compose.setContent { MaterialTheme { Chat(state, listState) } }
+        compose.waitForIdle()
+
+        // The other chat goes on after the switched answer (m9), which is followed by m10.
+        state = chat.copy(conversationId = "other", openAboveMessageId = "m10")
+        compose.waitForIdle()
+
+        val shown = listState.layoutInfo.visibleItemsInfo.map { it.key }
+        assertTrue("the switched answer must be on screen, shown=$shown", "m9" in shown)
+    }
+
+    @Test
+    fun messagesOfferQuoteAndHideEditWhileAReplyArrives() {
+        var state by mutableStateOf(shortChat())
+        val quoted = mutableListOf<String>()
+        compose.setContent { MaterialTheme { Chat(state, LazyListState(), onQuote = { quoted += it }) } }
+
+        compose.onNodeWithContentDescription("Quote message").performClick()
+        assertEquals(listOf("answer"), quoted)
+
+        compose.onNodeWithText("A question").performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("Edit").assertExists()
+        compose.onNodeWithContentDescription("Quote").performClick()
+        assertEquals(listOf("answer", "question"), quoted)
+
+        compose.mainClock.autoAdvance = false
+        state = state.copy(streamingState = StreamingState.Starting)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("A question").performTouchInput { longClick() }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithContentDescription("Copy").assertExists()
+        compose.onNodeWithContentDescription("Edit").assertDoesNotExist()
+        compose.mainClock.autoAdvance = true
+    }
+
+    /** TalkBack reads out every tap a message offers, so a tap must exist only where it works. */
+    @Test
+    fun tapsThatDoNothingAreNotAnnounced() {
+        compose.setContent { MaterialTheme { Chat(shortChat(), LazyListState()) } }
+
+        val answer = compose.onNodeWithText("An answer", useUnmergedTree = true)
+        assertTrue(
+            "an answer has no tap of its own",
+            answer.fetchSemanticsNode().let { node -> generateSequence(node) { it.parent } }
+                .none { it.config.contains(SemanticsActions.OnClick) }
+        )
+        compose.onNodeWithText("A question").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription("Copy").assertExists()
+    }
+
+    @Test
+    fun aClosingQuoteKeepsItsLabel() {
+        val chat = shortChat()
+        var quoted by mutableStateOf<Message?>(chat.messages.last().message)
+        compose.setContent { MaterialTheme { Chat(chat, LazyListState(), quoted = quoted) } }
+        compose.onNodeWithText("Assistant").assertExists()
+
+        compose.mainClock.autoAdvance = false
+        quoted = null
+        repeat(6) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onNodeWithText("System").assertDoesNotExist()
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithText("Assistant").assertDoesNotExist()
+        compose.mainClock.autoAdvance = true
+    }
+
+    /** The composer's height is what lifts messages like "Message copied" above it. */
+    @Test
+    fun theComposerReportsItsHeight() {
+        var height = 0
+        compose.setContent {
+            MaterialTheme { Chat(shortChat(), LazyListState(), onComposerHeight = { height = it }) }
+        }
+        compose.waitForIdle()
+
+        assertTrue("height=$height", height >= with(compose.density) { 48.dp.roundToPx() })
+    }
+
     @Composable
-    private fun Chat(state: ChatUiState.Success, listState: LazyListState) {
+    private fun Chat(
+        state: ChatUiState.Success,
+        listState: LazyListState,
+        quoted: Message? = null,
+        onQuote: (String) -> Unit = {},
+        onComposerHeight: (Int) -> Unit = {}
+    ) {
         ChatContent(
             state = state,
             paddingValues = PaddingValues(),
@@ -179,9 +300,20 @@ class ChatOpenAndFinishTest {
             onStartEditing = {},
             onUpdateEditingText = {},
             onSubmitEdit = {},
-            onCancelEdit = {}
+            onCancelEdit = {},
+            onQuoteMessage = onQuote,
+            quotedMessage = quoted,
+            onComposerHeightChange = onComposerHeight
         )
     }
+
+    private fun shortChat() = longChat().copy(
+        conversationId = "short",
+        messages = listOf(
+            Message(id = "question", conversationId = "short", role = MessageRole.USER, content = "A question"),
+            Message(id = "answer", conversationId = "short", role = MessageRole.ASSISTANT, content = "An answer")
+        ).map { MessageUiItem(message = it, showActions = true) }
+    )
 
     private fun longChat(): ChatUiState.Success {
         val messages = List(40) { index ->

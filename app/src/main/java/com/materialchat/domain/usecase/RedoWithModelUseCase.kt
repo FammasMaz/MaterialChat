@@ -12,9 +12,8 @@ import javax.inject.Inject
  * 2. Branching the conversation up to that user message with the new model
  * 3. Returning the new conversation ID (caller navigates and auto-sends)
  *
- * Sibling logic: if the source conversation already has a branchSourceMessageId,
- * inherit it so redo-from-redo creates siblings (not nested branches).
- * Otherwise, use the user message ID as the new branchSourceMessageId.
+ * The branch remembers which question it answers again, so the answers can be shown as versions
+ * of each other.
  */
 class RedoWithModelUseCase @Inject constructor(
     private val conversationRepository: ConversationRepository,
@@ -49,10 +48,11 @@ class RedoWithModelUseCase @Inject constructor(
             .lastOrNull { it.role == MessageRole.USER }
             ?: throw IllegalStateException("No user message found before the assistant message")
 
-        // Determine branchSourceMessageId for sibling tracking:
-        // If source already has one, inherit it (so redo-from-redo creates siblings)
-        // Otherwise, use the user message ID
-        val branchSourceMessageId = conversation.branchSourceMessageId ?: userMessage.id
+        // Redoing a redone answer makes a third version of the same answer, so it keeps the original
+        // question's id. A later question in that chat starts versions of its own.
+        val branchSourceMessageId = conversation.branchSourceMessageId
+            ?.takeIf { conversationRepository.getMessage(it)?.createdAt == userMessage.createdAt }
+            ?: userMessage.id
 
         // Branch up to the user message (model override applied via navigation, not conversation default)
         return branchConversationUseCase(

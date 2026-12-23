@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -196,12 +197,13 @@ fun ChatScreen(
 
     // Camera capture: the camera app writes into our attachment directory, so a successful
     // result is already a file we own. A cancelled capture deletes the empty target.
-    val cameraTarget = remember { androidx.compose.runtime.mutableStateOf<java.io.File?>(null) }
+    // Saved: turning the phone inside the camera restarts this screen, and the photo was lost.
+    var cameraTargetPath by rememberSaveable { mutableStateOf<String?>(null) }
     val takePhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { captured: Boolean ->
-        val file = cameraTarget.value
-        cameraTarget.value = null
+        val file = cameraTargetPath?.let(::File)
+        cameraTargetPath = null
         if (!captured || file == null) {
             CameraCapture.discard(file)
             return@rememberLauncherForActivityResult
@@ -312,7 +314,7 @@ fun ChatScreen(
                     }
                     if (!event.autoSend) {
                         coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Conversation branched")
+                            snackbarHostState.showSnackbar("Chat branched")
                         }
                     }
                     onNavigateToBranch(event.conversationId, event.autoSend, event.overrideModel)
@@ -322,6 +324,7 @@ fun ChatScreen(
     }
 
     val isEphemeral = (uiState as? ChatUiState.Success)?.isEphemeral == true
+    var composerHeightPx by remember { mutableIntStateOf(0) }
 
     // Predictive back. A normal conversation never intercepts the gesture: the NavHost pops the
     // chat itself, so the system's native predictive-back animation plays. Only a temporary
@@ -401,6 +404,8 @@ fun ChatScreen(
                         isStreaming = false,
                         availableModels = emptyList(),
                         isLoadingModels = false,
+                        // A dead "Select model" chip stood here until the chat was loaded.
+                        showModel = false,
                         onNavigateBack = { viewModel.navigateBack() },
                         onExportClick = { },
                         onModelSelected = { },
@@ -414,7 +419,19 @@ fun ChatScreen(
         snackbarHost = {
             // Same snackbar as home and settings (squircle, inverse surface, pill action with
             // the shared press physics) so chat no longer draws its own round variant.
-            SnackbarHost(hostState = snackbarHostState) { snackbarData ->
+            // Above the composer and the keyboard, which it used to cover or hide behind.
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .padding(WindowInsets.ime.exclude(WindowInsets.navigationBars).asPaddingValues())
+                    .then(
+                        if (uiState is ChatUiState.Success && composerHeightPx > 0) {
+                            Modifier.padding(bottom = with(LocalDensity.current) { composerHeightPx.toDp() })
+                        } else {
+                            Modifier.navigationBarsPadding()
+                        }
+                    )
+            ) { snackbarData ->
                 ExpressiveSnackbar(snackbarData = snackbarData)
             }
         }
@@ -496,7 +513,7 @@ fun ChatScreen(
                                     snackbarHostState.showSnackbar("No camera app available")
                                 }
                             } else {
-                                cameraTarget.value = capture.file
+                                cameraTargetPath = capture.file.path
                                 takePhotoLauncher.launch(capture.uri)
                             }
                         }
@@ -519,7 +536,8 @@ fun ChatScreen(
                     onOpenCanvas = onNavigateToCanvas,
                     onQuoteMessage = { messageId -> viewModel.quoteMessage(messageId) },
                     onClearQuote = { viewModel.clearQuote() },
-                    quotedMessage = state.quotedMessage
+                    quotedMessage = state.quotedMessage,
+                    onComposerHeightChange = { composerHeightPx = it }
                 )
 
                 // Export bottom sheet
@@ -543,6 +561,7 @@ fun ChatScreen(
                 // Add bookmark bottom sheet
                 AddBookmarkSheet(
                     isVisible = state.showAddBookmarkSheet,
+                    saved = state.savedBookmark,
                     onDismiss = { viewModel.hideAddBookmarkSheet() },
                     onSave = { category, tags, note ->
                         viewModel.addBookmarkWithDetails(category, tags, note)
@@ -586,9 +605,7 @@ private fun LoadingContent(paddingValues: PaddingValues) {
         contentAlignment = Alignment.Center
     ) {
         ContainedLoadingIndicator(
-            modifier = Modifier.size(ExpressiveSizes.IndicatorHero),
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            indicatorColor = MaterialTheme.colorScheme.primary
+            modifier = Modifier.size(ExpressiveSizes.IndicatorHero)
         )
     }
 }
@@ -630,7 +647,8 @@ internal fun ChatContent(
     onOpenCanvas: (com.materialchat.domain.model.CanvasArtifact) -> Unit = {},
     onQuoteMessage: (String) -> Unit = {},
     onClearQuote: () -> Unit = {},
-    quotedMessage: com.materialchat.domain.model.Message? = null
+    quotedMessage: com.materialchat.domain.model.Message? = null,
+    onComposerHeightChange: (Int) -> Unit = {}
 ) {
     val haptics = rememberHapticFeedback()
     val density = LocalDensity.current
@@ -643,15 +661,24 @@ internal fun ChatContent(
     // message and scroll down afterwards, which showed as a jump. The id is saved, so coming
     // back from Canvas or the mind map stays where the user was reading.
     var openedConversationId by rememberSaveable { mutableStateOf<String?>(null) }
-    val isFreshOpen = remember(state.conversationId) {
-        val fresh = openedConversationId != state.conversationId
-        if (fresh && state.messages.isNotEmpty()) {
+    val isFreshOpen = remember(state.conversationId) { openedConversationId != state.conversationId }
+    SideEffect { openedConversationId = state.conversationId }
+    // Saved, so a reply that is still arriving is followed on after the phone is turned.
+    var autoScrollEnabled by rememberSaveable(state.conversationId) {
+        mutableStateOf(isFreshOpen && state.openAboveMessageId == null)
+    }
+    remember(state.conversationId) {
+        val openAbove = if (!isFreshOpen) -1 else {
+            state.messages.indexOfFirst { it.message.id == state.openAboveMessageId }
+        }
+        if (openAbove > 0) {
+            // The switched answer ends low on the screen, with its "1/2" switcher in view.
+            listState.requestScrollToItem(openAbove, -listState.layoutInfo.viewportSize.height * 3 / 4)
+        } else if (autoScrollEnabled && state.messages.isNotEmpty()) {
             listState.requestScrollToItem(state.messages.lastIndex, END_OF_ITEM)
         }
-        fresh
+        Unit
     }
-    SideEffect { openedConversationId = state.conversationId }
-    var autoScrollEnabled by remember(state.conversationId) { mutableStateOf(isFreshOpen) }
     var inputHeightPx by remember { mutableIntStateOf(0) }
     val bottomThresholdPx = remember(density) { with(density) { 24.dp.toPx() } }
 
@@ -731,6 +758,16 @@ internal fun ChatContent(
                     autoScrollEnabled = true
                 }
             }
+    }
+
+    // Opening a section inside a message is a wish to read it: staying glued to the end pushed
+    // the tapped header off the top. Closing one again at the end keeps following.
+    val onSectionToggled: () -> Unit = {
+        autoScrollEnabled = false
+        coroutineScope.launch {
+            delay(SECTION_SETTLE_MS)
+            if (isAtBottom) autoScrollEnabled = true
+        }
     }
 
     // Streaming haptics are now handled by SmoothStreamingText (per-word dripping)
@@ -895,12 +932,21 @@ internal fun ChatContent(
                 alwaysShowThinking = state.alwaysShowThinking,
                 editingMessageId = editingMessageId,
                 editingText = editingText,
-                onStartEditing = onStartEditing,
+                onStartEditing = { messageId ->
+                    // The edited message stays in place when the keyboard opens.
+                    autoScrollEnabled = false
+                    onStartEditing(messageId)
+                },
                 onUpdateEditingText = onUpdateEditingText,
                 onSubmitEdit = onSubmitEdit,
-                onCancelEdit = onCancelEdit,
+                onCancelEdit = {
+                    onSectionToggled()
+                    onCancelEdit()
+                },
                 onOpenCanvas = onOpenCanvas,
                 onQuoteMessage = onQuoteMessage,
+                isReplying = state.isStreaming,
+                onSectionToggled = onSectionToggled,
                 hapticsEnabled = state.hapticsEnabled,
                 // The errored bubble names the failure class (401/403/429/5xx/connectivity)
                 // from the typed streaming state; after a reload it falls back to the generic line.
@@ -965,7 +1011,10 @@ internal fun ChatContent(
                 quotedMessage = quotedMessage,
                 onClearQuote = onClearQuote,
                 showTokenCounter = state.showTokenCounter,
-                modifier = Modifier.onSizeChanged { inputHeightPx = it.height }
+                modifier = Modifier.onSizeChanged {
+                    inputHeightPx = it.height
+                    onComposerHeightChange(it.height)
+                }
             )
         }
 
@@ -1005,6 +1054,9 @@ internal fun ChatContent(
 
 /** Scroll offset past the end of any message: the list stops at the last line. */
 private const val END_OF_ITEM = 1_000_000
+
+/** Long enough for a section inside a message to finish opening or closing. */
+private const val SECTION_SETTLE_MS = 600L
 
 /** How long a chat may take to open before a loading indicator appears. */
 private const val LOADING_INDICATOR_DELAY_MS = 300L
@@ -1046,6 +1098,8 @@ internal fun MessageList(
     onCancelEdit: () -> Unit = {},
     onOpenCanvas: (com.materialchat.domain.model.CanvasArtifact) -> Unit = {},
     onQuoteMessage: (String) -> Unit = {},
+    isReplying: Boolean = false,
+    onSectionToggled: () -> Unit = {},
     hapticsEnabled: Boolean = true,
     emptyStateCopy: ChatEmptyStateCopy? = null,
     errorNotice: String? = null,
@@ -1134,12 +1188,12 @@ internal fun MessageList(
                     null
                 },
                 isBookmarked = bookmarkedMessageIds.contains(messageItem.message.id),
-                onNavigatePrevious = messageItem.siblingInfo?.takeUnless { messageItem.message.isStreaming }?.let { siblingInfo ->
+                onNavigatePrevious = messageItem.siblingInfo?.takeUnless { isReplying || messageItem.message.isStreaming }?.let { siblingInfo ->
                     if (siblingInfo.currentIndex > 0) {
                         { onNavigatePrevious(siblingInfo) }
                     } else null
                 },
-                onNavigateNext = messageItem.siblingInfo?.takeUnless { messageItem.message.isStreaming }?.let { siblingInfo ->
+                onNavigateNext = messageItem.siblingInfo?.takeUnless { isReplying || messageItem.message.isStreaming }?.let { siblingInfo ->
                     if (siblingInfo.currentIndex < siblingInfo.totalCount - 1) {
                         { onNavigateNext(siblingInfo) }
                     } else null
@@ -1149,7 +1203,8 @@ internal fun MessageList(
                     { onRegenerateResponse() }
                 } else null,
                 errorNotice = if (messageItem.isLastAssistantMessage && messageItem.isErrored) errorNotice else null,
-                onEdit = if (messageItem.message.role == MessageRole.USER && !messageItem.message.isStreaming) {
+                // Editing asks again, so it waits until the reply on its way is finished.
+                onEdit = if (messageItem.message.role == MessageRole.USER && !isReplying) {
                     { onStartEditing(messageItem.message.id) }
                 } else null,
                 isEditing = editingMessageId == messageItem.message.id,
@@ -1161,6 +1216,7 @@ internal fun MessageList(
                 onQuoteMessage = if (!messageItem.message.isStreaming && messageItem.message.content.isNotEmpty()) {
                     { onQuoteMessage(messageItem.message.id) }
                 } else null,
+                onSectionToggled = onSectionToggled,
                 hapticsEnabled = hapticsEnabled,
                 animateArrival = remember(messageItem.message.id) {
                     arrivalTracker.shouldAnimate(messageItem.message.id)

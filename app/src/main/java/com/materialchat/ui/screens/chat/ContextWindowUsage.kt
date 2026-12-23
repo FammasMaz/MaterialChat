@@ -60,7 +60,10 @@ object ContextWindowEstimator {
     fun estimateTokens(text: String): Int {
         val compact = text.trim()
         if (compact.isEmpty()) return 0
-        val words = compact.split(Regex("\\s+")).size
+        // Counted in place: splitting made a new string for every word of the chat.
+        val words = compact.indices.count { i ->
+            !compact[i].isWhitespace() && (i == 0 || compact[i - 1].isWhitespace())
+        }
         val charEstimate = (compact.length + 3) / 4
         val wordEstimate = (words * 1.3f).roundToInt()
         return maxOf(1, (charEstimate + wordEstimate + 1) / 2)
