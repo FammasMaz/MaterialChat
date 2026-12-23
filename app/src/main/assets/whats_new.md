@@ -1,3 +1,9 @@
+## 2.51.0 | 2026-12-23
+New
+- With glass controls on, the buttons keep their playful shapes: cookie, clover and flower, now in glass.
+- Glass for the Chats and Archive pills, the thinking levels, the plus menu, and the model and provider buttons at the top of a chat.
+- Menus let the page shine through when glass controls are on.
+
 ## 2.50.0 | 2026-12-23
 New
 - Glass controls: see-through bottom bar, message box, chat header and round buttons. Turn it on in Settings, under Appearance. Needs Android 13 or newer.
