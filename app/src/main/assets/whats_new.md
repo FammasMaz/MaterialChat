@@ -1,3 +1,28 @@
+## 2.48.1 | 2026-12-23
+New
+- Quote any message with a button. It is under every answer and in the menu of your own messages.
+- You can now edit the first message of a chat.
+Improved
+- Long answers do less work while they are written, so they should feel smoother.
+- Typing in long chats and scrolling the home page do less work too.
+- Search shows results sooner and keeps the old ones on screen while you type.
+- Text that is hard to read on model buttons and the bottom bar has more contrast.
+- Search, home and the menus now share the same colours, spacing and time format.
+Fixed
+- When you leave a chat and come back while it is answering, the Stop button is there again.
+- Editing or redoing an answer no longer hides the answer before it.
+- An answer you edited or redid is not asked again after the phone closes the app.
+- Text you typed but did not send is kept when the phone closes the app.
+- Messages like "Message copied" no longer cover the message box or hide behind the keyboard.
+- The 1/2 switch stays with the answer it belongs to.
+- Changing a saved bookmark no longer erases its note and tags.
+- A photo you take while turning the phone is no longer lost.
+- Opening the thinking text keeps it in place and shows it at once.
+- Notifications and the assistant open the right chat when the app is already open.
+- Chats you just deleted, and empty chats, no longer show up in search.
+- "No persona" now starts a chat.
+- Answers no longer show stray symbols such as ** while they are written.
+
 ## 2.48.0 | 2026-12-22
 New
 - After an update, a What's new page tells you what changed. You can open it again from Settings.
