@@ -180,7 +180,11 @@ def home(tag):
         sh("input text Seeded"); step(f"{tag}-search-results", 2.5); back(); back()
     fresh()
     p = find("Seeded chat 6", 6)
-    if p: long_press(p); step(f"{tag}-row-menu"); back()
+    if find("test-model", 1) or find("llama3.2", 1): raise Exception("the model is still on a chat row")
+    if p:
+        long_press(p); step(f"{tag}-row-menu")
+        if not find("test-model", 5): raise Exception("the long-press details do not show the model")
+        back()
     p = find("New chat", 6)
     if p: long_press(p); step(f"{tag}-plus-menu"); back()
 
@@ -239,6 +243,8 @@ for _ in range(10):  # the first call can arrive before the emulator accepts con
     adb("wait-for-device"); adb("root", check=False); time.sleep(4); adb("wait-for-device")
     if sh("id -u", check=False).strip() == "0": break
 else: sys.exit("no root")
+# A slow emulator shows "Pixel Launcher isn't responding" over the app. Our own crashes are read from the log.
+sh("settings put global hide_error_dialogs 1", check=False); sh("input keyevent 3", check=False); time.sleep(20)
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 11434), Fake).serve_forever, daemon=True).start()
 adb("install", "apks/old.apk"); start(); time.sleep(4)
 if not find("Welcome to Material", 120):
