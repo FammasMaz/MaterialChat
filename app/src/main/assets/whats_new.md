@@ -1,3 +1,12 @@
+## 2.49.0 | 2026-12-23
+New
+- The AI model now names your chat, with an emoji, inside its first answer. No second model is needed.
+- You can go back to the old way in Settings, under Model assignments.
+- Each chat in the list shows one line about what it is. You can turn this off in Settings.
+- A dot marks chats with an answer you have not read yet.
+Fixed
+- A chat made by editing or redoing a question gets its name after the first answer.
+
 ## 2.48.1 | 2026-12-23
 New
 - Quote any message with a button. It is under every answer and in the menu of your own messages.

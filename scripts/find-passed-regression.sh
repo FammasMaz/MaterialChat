@@ -6,7 +6,8 @@ REPO="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwn
 found=""
 while read -r id sha; do
   git cat-file -e "$sha^{commit}" 2>/dev/null || continue
-  if git diff --quiet "$sha" HEAD -- . ':!.github' ':!docs' ':!*.md' ':!scripts/find-passed-regression.sh'; then
+  # The last release's version number is not app code either (-I skips those lines).
+  if [ -z "$(git diff -I '^ *version(Code|Name) = ' "$sha" HEAD -- . ':!.github' ':!docs' ':!*.md' ':!scripts/find-passed-regression.sh')" ]; then
     found="$id"
     echo "Run $id already passed for this code ($sha)" >&2
     break
