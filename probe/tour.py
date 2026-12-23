@@ -195,14 +195,14 @@ def chat(tag):
     save(rec); step(f"{tag}-reply-done", 3)
     if any("[[" in (n.get("text") or "") for n in nodes()): raise Exception("part of the title line is on screen")
     sh("input keyevent 111", check=False); time.sleep(1)
-    if go("Redo with different", f"{tag}-redo", 5): back()
+    if go("Redo with different", None, 5): step(f"{tag}-redo", 9); back()
     sh("input swipe 540 900 540 1700 250"); step(f"{tag}-reply-middle")
     sh("input swipe 540 700 540 1800 200"); time.sleep(1); sh("input swipe 540 900 540 1700 200"); step(f"{tag}-reply-top")
     go("Thought", f"{tag}-thinking-open", 4)
     for label, name in (("Meta", "provider-picker"), ("Llama3.2", "model-picker"), ("Context window", "context"), ("Reasoning", "reasoning"), ("Image actions", "plus")):
         if go(label, f"{tag}-{name}", 5): back()
     if go("More options", f"{tag}-chat-menu", 5):
-        if go("Export", f"{tag}-export", 5): back()
+        if go("Export", None, 5): step(f"{tag}-export", 9); back()
 
 def follow_up(tag):
     """A long reply that is scrolled while it is written, then stopped."""
@@ -300,6 +300,7 @@ def glass_pages(tag):
     for _ in range(2): sh("input swipe 540 900 540 1700 250"); time.sleep(1.2); sh("input swipe 540 1700 540 900 250"); time.sleep(1.2)
     shot(f"{tag}-glass-header-folded"); save(rec)
     p = find("Copy message", 5)
+    if not p: go("Scroll to bottom"); time.sleep(3); p = find("Copy message", 5)
     if not p: raise Exception("no buttons under the reply")
     press = subprocess.Popen(["adb", "shell", f"input swipe {p[0]} {p[1]} {p[0]} {p[1]} 350"]); shot(f"{tag}-glass-buttons-pressed"); press.wait()
     shot(f"{tag}-glass-notice")
