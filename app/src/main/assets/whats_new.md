@@ -1,3 +1,17 @@
+## 2.50.0 | 2026-12-23
+New
+- Glass controls: see-through bottom bar, message box, chat header and round buttons. Turn it on in Settings, under Appearance. Needs Android 13 or newer.
+Improved
+- The chat list is calmer and fits more chats: provider and model are gone from it. Press and hold a chat to see them.
+- Search results no longer show the model either. Press and hold a result to see the chat's details.
+- The date now stands next to the title of each chat.
+Fixed
+- Settings that are switched on are easier to read.
+- The new-answer dot goes away even when you leave the chat right after opening it.
+- On a phone held sideways, the bottom bar no longer covers the text on the search page.
+- In a chat, the round "down" button moves up when a message like "Message bookmarked" appears, instead of covering it.
+- With very large text or on a narrow phone, the title on the home page no longer runs under the buttons beside it.
+
 ## 2.49.1 | 2026-12-23
 Improved
 - In the dark theme, menus now stand out from the page behind them. All menus have the same rounded shape.
