@@ -9,7 +9,10 @@ import com.materialchat.domain.model.MatchType
 import com.materialchat.domain.model.SearchQuery
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -62,6 +65,17 @@ class ConversationSearchTest {
 
         assertEquals(MatchType.TITLE, results.single().matchType)
         assertTrue(results.single().matchingMessages.isEmpty())
+    }
+
+    @Test
+    fun `a save that changes nothing in the lists is not passed on`() = runTest {
+        // Room re-runs both queries for every saved message, with a new but equal list each time.
+        fun reruns() = flow { repeat(3) { emit(listOf(conversationEntity(id = "c1", title = "Lisbon trip"))) } }
+        every { conversationDao.getAllConversations() } returns reruns()
+        every { conversationDao.getArchivedConversations() } returns reruns()
+
+        assertEquals(1, repository.observeConversations().toList().size)
+        assertEquals(1, repository.observeArchivedConversations().toList().size)
     }
 
     private fun conversationEntity(id: String, title: String) = ConversationEntity(

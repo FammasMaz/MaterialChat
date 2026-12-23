@@ -197,7 +197,7 @@ fun BookmarkCard(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                            contentDescription = "Go to conversation",
+                            contentDescription = "Go to chat",
                             modifier = Modifier.size(ExpressiveSizes.IconSmall),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )

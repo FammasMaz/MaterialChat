@@ -144,9 +144,14 @@ interface ConversationDao {
     fun getConversationsByProvider(providerId: String): Flow<List<ConversationEntity>>
 
     /**
-     * Update the title of a conversation. Not activity: `updated_at` is untouched.
+     * Update the title to one the user typed, so no model is credited with it any more.
+     * Not activity: `updated_at` is untouched.
      */
-    @Query("UPDATE conversations SET title = :title WHERE id = :conversationId")
+    @Query("""
+        UPDATE conversations SET title = :title,
+            title_generated_by_provider_id = NULL, title_generated_by_model = NULL, title_generated_at = NULL
+        WHERE id = :conversationId
+    """)
     suspend fun updateTitle(conversationId: String, title: String)
 
     /**
@@ -221,21 +226,36 @@ interface ConversationDao {
     /**
      * Search conversations by title (one-shot).
      * Used for search functionality to avoid loading all conversations into memory.
+     * Like the home lists, it leaves out chats that were opened but never written in.
      *
      * @param query The search query string
      * @param limit Maximum number of results to return
      */
-    @Query("SELECT * FROM conversations WHERE is_ephemeral = 0 AND instr(lower(title), lower(:query)) > 0 ORDER BY updated_at DESC LIMIT :limit")
+    @Query("""
+        SELECT c.* FROM conversations c
+        WHERE c.is_ephemeral = 0
+        AND instr(lower(c.title), lower(:query)) > 0
+        AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id)
+        ORDER BY c.updated_at DESC
+        LIMIT :limit
+    """)
     suspend fun searchConversationsByTitle(query: String, limit: Int): List<ConversationEntity>
 
     /**
      * [searchConversationsByTitle] for letters SQLite's lower() leaves alone (É, Я), compared in Kotlin.
      */
     suspend fun searchConversationsByTitleUnicode(query: String, limit: Int): List<ConversationEntity> =
-        getAllConversationsForBackup()
+        getSearchableConversations()
             .filter { it.title.contains(query, ignoreCase = true) }
-            .sortedByDescending { it.updatedAt }
             .take(limit)
+
+    @Query("""
+        SELECT c.* FROM conversations c
+        WHERE c.is_ephemeral = 0
+        AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id)
+        ORDER BY c.updated_at DESC
+    """)
+    suspend fun getSearchableConversations(): List<ConversationEntity>
 
     // ========== Branch Operations ==========
 

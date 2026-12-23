@@ -57,7 +57,6 @@ import com.materialchat.ui.theme.CustomShapes
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.theme.ExpressiveSizes
-import com.materialchat.ui.theme.MaterialChatMotion
 import com.materialchat.ui.theme.SquircleShape
 
 /**
@@ -84,7 +83,7 @@ fun SearchResultItem(
 
     // Press morph on the shared Press tokens, like every home row.
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) MaterialChatMotion.Scales.Pressed else MaterialChatMotion.Scales.Normal,
+        targetValue = if (isPressed) 0.98f else 1f,
         animationSpec = ExpressiveMotion.Press.Scale,
         label = "scale"
     )
@@ -115,7 +114,7 @@ fun SearchResultItem(
                 interactionSource = interactionSource,
                 indication = ripple()
             ) { onClick() }
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         // Main conversation row
         Row(
@@ -146,7 +145,7 @@ fun SearchResultItem(
                 }
             }
 
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(14.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 // Title
@@ -172,7 +171,7 @@ fun SearchResultItem(
                             MatchType.CONTENT -> "Content"
                             MatchType.BOTH -> "Title & content"
                         },
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         // Resolved against the half-alpha container over the row fill
                         // (HomeSettingsSlot.SearchMatch*), not the raw accent role.
                         color = when (item.matchType) {
@@ -226,8 +225,8 @@ fun SearchResultItem(
             val highlightContentColor = palette[HomeSettingsSlot.SearchHighlight]
             Column(
                 modifier = Modifier
-                    // Tile width + the 16dp gap, so snippets align under the title column.
-                    .padding(start = ExpressiveSizes.Tile + 16.dp, top = 8.dp)
+                    // Tile width + the 14dp gap, so snippets align under the title column.
+                    .padding(start = ExpressiveSizes.Tile + 14.dp, top = 8.dp)
             ) {
                 item.matchingMessages.take(3).forEach { snippet ->
                     MessageSnippetItem(

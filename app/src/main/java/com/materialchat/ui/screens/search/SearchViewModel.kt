@@ -1,11 +1,11 @@
 package com.materialchat.ui.screens.search
 
-import android.text.format.DateUtils
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.materialchat.domain.model.MessageMatch
 import com.materialchat.domain.model.SearchResult
 import com.materialchat.domain.usecase.SearchConversationsUseCase
+import com.materialchat.ui.screens.conversations.RelativeDateLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
@@ -66,7 +66,7 @@ class SearchViewModel @Inject constructor(
     fun onQueryChange(query: String) {
         _searchQuery.value = query
         if (query.length >= MIN_QUERY_LENGTH) {
-            _uiState.value = SearchUiState.Loading
+            showSearching()
         } else {
             searchJob?.cancel()
         }
@@ -96,13 +96,18 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    /** Results stay on screen until the next ones replace them; anything else gives way to the spinner. */
+    private fun showSearching() {
+        if (_uiState.value !is SearchUiState.Results) _uiState.value = SearchUiState.Loading
+    }
+
     /**
      * Performs the search operation.
      */
     private fun performSearch(query: String) {
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
-            _uiState.value = SearchUiState.Loading
+            showSearching()
 
             try {
                 val results = searchConversationsUseCase(query, MAX_RESULTS)
@@ -136,7 +141,8 @@ class SearchViewModel @Inject constructor(
             icon = conversation.icon,
             matchType = matchType,
             matchingMessages = matchingMessages.map { it.toSnippet(query) },
-            timestamp = formatRelativeTime(conversation.updatedAt),
+            // As on the row it opens.
+            timestamp = RelativeDateLabel.format(conversation.updatedAt, nowMs = System.currentTimeMillis()),
             modelName = conversation.modelName
         )
     }
@@ -149,25 +155,13 @@ class SearchViewModel @Inject constructor(
             id = message.id,
             role = message.role.name.lowercase().replaceFirstChar { it.uppercase() },
             snippet = contextSnippet,
-            searchQuery = query
+            // As it was searched for: a trailing space is not part of the match.
+            searchQuery = query.trim()
         )
     }
 
-    /**
-     * Formats a timestamp to a human-readable relative time string.
-     */
-    private fun formatRelativeTime(timestamp: Long): String {
-        val now = System.currentTimeMillis()
-        return DateUtils.getRelativeTimeSpanString(
-            timestamp,
-            now,
-            DateUtils.MINUTE_IN_MILLIS,
-            DateUtils.FORMAT_ABBREV_RELATIVE
-        ).toString()
-    }
-
     companion object {
-        private const val DEBOUNCE_MS = 300L
+        private const val DEBOUNCE_MS = 120L
         private const val MIN_QUERY_LENGTH = 2
         private const val MAX_RESULTS = 10
 

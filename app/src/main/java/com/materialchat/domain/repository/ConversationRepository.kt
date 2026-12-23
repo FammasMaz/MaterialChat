@@ -72,8 +72,10 @@ interface ConversationRepository {
 
     /**
      * Archives the conversation thread containing [conversationId].
+     *
+     * @param archiveTime When it was archived, to undo a restore; null for now
      */
-    suspend fun archiveConversation(conversationId: String)
+    suspend fun archiveConversation(conversationId: String, archiveTime: Long? = null)
 
     /**
      * Restores an archived conversation thread containing [conversationId].
@@ -86,7 +88,7 @@ interface ConversationRepository {
     suspend fun setConversationPinned(conversationId: String, pinned: Boolean)
 
     /**
-     * Updates the title of a conversation.
+     * Gives a conversation the title the user typed, and forgets which model named it before.
      *
      * @param conversationId The ID of the conversation
      * @param title The new title

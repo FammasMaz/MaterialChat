@@ -1,10 +1,15 @@
 package com.materialchat.ui.screens.conversations
 
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -49,6 +54,14 @@ object HomeListInsets {
         navigationBarInset.coerceAtLeast(0.dp) + ToolbarBottomMargin + ToolbarHeight +
             if (adHeight > 0.dp) RowGap + adHeight else 0.dp
 }
+
+/**
+ * Keeps content clear of a side navigation bar and the camera cutout, both only there on a phone
+ * held sideways. The Scaffolds of the top-level pages only pass their top inset on.
+ */
+@Composable
+internal fun Modifier.sideInsetsPadding(): Modifier =
+    windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
 
 /** Height of the ad banner MainActivity draws above the toolbar; 0 when there is none. */
 val LocalAdBannerHeight = compositionLocalOf { 0.dp }

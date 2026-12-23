@@ -31,7 +31,7 @@ fun MindMapTopBar(
         title = {
             ExpressiveTopBarTitle(
                 title = "Mind Map",
-                subtitle = "Conversation branches"
+                subtitle = "Chat branches"
             )
         },
         navigationIcon = {

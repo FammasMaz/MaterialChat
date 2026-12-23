@@ -40,6 +40,14 @@ class AppNotificationManager @Inject constructor(
         private const val CHAT_CHANNEL_DESCRIPTION = "Notifications when AI responses complete in the background"
         private const val CHAT_NOTIFICATION_BASE_ID = 9_000
         private val WHITESPACE_REGEX = Regex("\\s+")
+
+        /** Opens the app on the chat that has the answer. */
+        internal fun openChatIntent(context: Context, conversationId: String): Intent =
+            Intent(context, MainActivity::class.java).apply {
+                action = MainActivity.ACTION_OPEN_CHAT
+                putExtra(MainActivity.EXTRA_CONVERSATION_ID, conversationId)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
     }
 
     private val notificationManagerCompat by lazy { NotificationManagerCompat.from(context) }
@@ -73,15 +81,11 @@ class AppNotificationManager @Inject constructor(
         val fingerprint = "chat|$conversationId|$contentPreview"
         if (isDuplicateNotification(fingerprint)) return
 
-        val openIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-
         val requestCode = conversationId.hashCode()
         val pendingIntent = PendingIntent.getActivity(
             context,
             requestCode,
-            openIntent,
+            openChatIntent(context, conversationId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 

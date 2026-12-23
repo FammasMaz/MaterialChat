@@ -52,7 +52,7 @@ object ChatErrorCopy {
     const val COULD_NOT_CHANGE_MODEL = "Could not change the model"
     const val COULD_NOT_BRANCH = "Could not create the branch"
     const val COULD_NOT_RESEND_EDIT = "Could not send the edited message"
-    const val COULD_NOT_EXPORT = "Could not export the conversation"
+    const val COULD_NOT_EXPORT = "Could not export the chat"
     /** The share-chooser failure line is the theme's (`CopyRules.COULD_NOT_SHARE`, W8 theme C5). */
     const val COULD_NOT_SHARE = CopyRules.COULD_NOT_SHARE
     const val COULD_NOT_REDO = "Could not redo with that model"

@@ -34,7 +34,10 @@ class BookmarkRepositoryImpl @Inject constructor(
             .map { it.toBookmarkDomainList() }.flowOn(Dispatchers.IO)
 
     override fun observeBookmarksByTag(tag: String): Flow<List<Bookmark>> =
-        bookmarkDao.getBookmarksByTag(tag).map { it.toBookmarkDomainList() }.flowOn(Dispatchers.IO)
+        // The query looks for the text anywhere in the stored list, so "ai" also finds "email".
+        bookmarkDao.getBookmarksByTag(tag)
+            .map { found -> found.toBookmarkDomainList().filter { tag in it.tags } }
+            .flowOn(Dispatchers.IO)
 
     override fun isMessageBookmarkedFlow(messageId: String): Flow<Boolean> =
         bookmarkDao.isMessageBookmarkedFlow(messageId)

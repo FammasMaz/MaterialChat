@@ -8,9 +8,11 @@ import com.materialchat.data.backup.BackupRepository
 import com.materialchat.data.local.database.MaterialChatDatabase
 import com.materialchat.data.local.database.entity.ConversationEntity
 import com.materialchat.data.local.database.entity.MessageEntity
+import com.materialchat.domain.model.Bookmark
 import com.materialchat.domain.model.SearchQuery
 import com.materialchat.domain.usecase.BranchConversationUseCase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.After
@@ -88,6 +90,53 @@ class HomeDataRegressionTest {
     }
 
     @Test
+    fun aNameTypedByHandIsNotCreditedToAModel() = runBlocking {
+        chat("c")
+        repository.updateConversationTitleGenerationMetadata("c", "p", "titler", 3)
+        repository.updateConversationTitle("c", "My own name")
+
+        val renamed = repository.getConversation("c")!!
+        assertEquals("My own name", renamed.title)
+        assertNull(renamed.titleGeneratedByProviderId)
+        assertNull(renamed.titleGeneratedByModel)
+        assertNull(renamed.titleGeneratedAt)
+    }
+
+    @Test
+    fun undoingARestoreKeepsTheArchiveDate() = runBlocking {
+        chat("parent")
+        chat("child", parentId = "parent")
+        repository.archiveConversation("parent", archiveTime = 42)
+        repository.unarchiveConversation("child")
+        repository.archiveConversation("child", archiveTime = 42)
+
+        assertEquals(42L, repository.getConversation("parent")!!.archiveTime)
+        assertEquals(42L, repository.getConversation("child")!!.archiveTime)
+    }
+
+    @Test
+    fun chatsNeverWrittenInAreNotFound() = runBlocking {
+        for (i in 1..12) chat("blank$i", title = "New Chat", updatedAt = 100L + i)
+        chat("accents", title = "Nouveau chat à Paris", updatedAt = 200)
+        chat("real", title = "Chat about Lisbon à pied")
+        message("real", "m", "hello")
+
+        assertEquals(listOf("real"), repository.searchConversations(SearchQuery("chat")).map { it.conversation.id })
+        assertEquals(listOf("real"), repository.searchConversations(SearchQuery("à p")).map { it.conversation.id })
+    }
+
+    @Test
+    fun aTagFilterShowsOnlyThatTag() = runBlocking {
+        chat("c")
+        message("c", "m", "hello")
+        val bookmarks = BookmarkRepositoryImpl(database.bookmarkDao())
+        for ((id, tag) in listOf("a" to "ai", "b" to "email")) {
+            bookmarks.addBookmark(Bookmark(id = id, messageId = "m", conversationId = "c", tags = listOf(tag)))
+        }
+        assertEquals(listOf("a"), bookmarks.observeBookmarksByTag("ai").first().map { it.id })
+    }
+
+    @Test
     fun oneChatFullOfMatchesDoesNotHideTheOthers() = runBlocking {
         chat("busy")
         chat("quiet")
@@ -102,6 +151,7 @@ class HomeDataRegressionTest {
     @Test
     fun searchIgnoresCaseBeyondAscii() = runBlocking {
         chat("title", title = "École de Paris")
+        message("title", "t", "Bonjour")
         chat("content")
         message("content", "m", "Une ÉCOLE en ville")
         val results = repository.searchConversations(SearchQuery("école"))

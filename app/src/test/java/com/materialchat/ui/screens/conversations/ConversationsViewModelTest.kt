@@ -1,14 +1,19 @@
 package com.materialchat.ui.screens.conversations
 
+import androidx.compose.material3.SnackbarHostState
 import app.cash.turbine.test
 import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.domain.model.Conversation
+import com.materialchat.domain.model.MatchType
 import com.materialchat.domain.model.Provider
+import com.materialchat.domain.model.ProviderType
 import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.usecase.CreateConversationUseCase
 import com.materialchat.domain.usecase.GenerateConversationTitleUseCase
 import com.materialchat.domain.usecase.GetConversationsUseCase
 import com.materialchat.domain.usecase.ManageProvidersUseCase
+import com.materialchat.ui.screens.search.SearchResultUiItem
+import com.materialchat.ui.screens.search.SearchUiState
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -19,6 +24,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -30,7 +36,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -256,6 +264,105 @@ class ConversationsViewModelTest {
 
         coVerify(exactly = 1) { repository.setConversationPinned("a", true) }
         coVerify(exactly = 1) { repository.setConversationPinned("b", false) }
+    }
+
+    @Test
+    fun `archiving or restoring a branch counts the whole chat it takes along`() = runTest {
+        val viewModel = createViewModel()
+        conversations.value = listOf(conversation("parent"), conversation("branch").copy(parentId = "parent"), conversation("other"))
+        archived.value = listOf(conversation("old").copy(isArchived = true, archiveTime = 42L))
+        runCurrent()
+
+        viewModel.events.test {
+            viewModel.archiveConversation(conversations.value[1])
+            runCurrent()
+            assertEquals("Chat and 1 branch archived", (awaitItem() as ConversationsEvent.ShowSnackbar).message)
+
+            viewModel.unarchiveConversation(archived.value.single())
+            runCurrent()
+            val restored = awaitItem() as ConversationsEvent.ShowSnackbar
+            assertEquals("Chat restored", restored.message)
+            restored.onAction?.invoke()
+            runCurrent()
+        }
+        // Undo puts it back where it was in the archive, not at the top.
+        coVerify(exactly = 1) { repository.archiveConversation("old", 42L) }
+    }
+
+    @Test
+    fun `the provider behind a title goes by its name`() = runTest {
+        val viewModel = createViewModel()
+        providers.value = listOf(
+            Provider(id = "3f2a", name = "My server", type = ProviderType.OPENAI_COMPATIBLE, baseUrl = "", defaultModel = "", requiresApiKey = false)
+        )
+        conversations.value = listOf(
+            conversation("a").copy(titleGeneratedByProviderId = "3f2a"),
+            conversation("b").copy(titleGeneratedByProviderId = "deleted")
+        )
+        runCurrent()
+
+        val state = viewModel.uiState.value as ConversationsUiState.Success
+        assertEquals(listOf("My server", null), state.conversations.map { it.titleProviderName })
+    }
+
+    @Test
+    fun `a confirmation gives way to an undo instead of ending or outliving it`() = runTest {
+        val host = SnackbarHostState()
+        var undoGone = 0
+        launch { host.show(ConversationsEvent.ShowSnackbar("Chat deleted", "Undo", onDismissed = { undoGone++ })) }
+        runCurrent()
+        launch { host.show(ConversationsEvent.ShowSnackbar("Chat pinned", isConfirmation = true)) }
+        runCurrent()
+        assertEquals("Chat deleted", host.currentSnackbarData?.visuals?.message)
+        assertEquals(0, undoGone)
+
+        launch { host.show(ConversationsEvent.ShowSnackbar("No provider configured", "Settings")) }
+        runCurrent()
+        assertEquals("No provider configured", host.currentSnackbarData?.visuals?.message)
+        assertEquals(1, undoGone)
+
+        host.currentSnackbarData?.dismiss()
+        runCurrent()
+        assertNull("nothing was left waiting", host.currentSnackbarData)
+    }
+
+    @Test
+    fun `pinning only confirms and a delete does not`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.events.test {
+            viewModel.togglePinned(conversation("a"))
+            runCurrent()
+            assertTrue((awaitItem() as ConversationsEvent.ShowSnackbar).isConfirmation)
+            viewModel.deleteConversation(conversation("a"))
+            runCurrent()
+            assertFalse((awaitItem() as ConversationsEvent.ShowSnackbar).isConfirmation)
+        }
+    }
+
+    @Test
+    fun `search does not offer a chat that is being deleted`() = runTest {
+        val viewModel = createViewModel()
+        conversations.value = listOf(conversation("kept"), conversation("branch").copy(parentId = "kept"), conversation("gone"))
+        archived.value = listOf(conversation("archived").copy(isArchived = true))
+        runCurrent()
+        val found = SearchUiState.Results(
+            query = "q",
+            results = listOf("kept", "branch", "gone", "archived").map {
+                SearchResultUiItem(it, it, it, null, MatchType.TITLE, emptyList(), "", "model")
+            },
+            totalResults = 4
+        )
+        assertEquals(found, found.onlyChatsOf(viewModel.uiState.value))
+        assertEquals("nothing is dropped before the list has loaded", found, found.onlyChatsOf(ConversationsUiState.Loading))
+
+        viewModel.deleteConversation(conversation("gone"))
+        runCurrent()
+        val shown = found.onlyChatsOf(viewModel.uiState.value) as SearchUiState.Results
+        assertEquals(listOf("kept", "branch", "archived"), shown.results.map { it.conversationId })
+        assertEquals(3, shown.totalResults)
+
+        val onlyGone = found.copy(results = found.results.filter { it.id == "gone" })
+        assertEquals(SearchUiState.Empty("q"), onlyGone.onlyChatsOf(viewModel.uiState.value))
     }
 
     private fun TestScope.createViewModel(): ConversationsViewModel {

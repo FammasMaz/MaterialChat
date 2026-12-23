@@ -11,15 +11,18 @@ import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.usecase.ManageBookmarksUseCase
 import com.materialchat.domain.usecase.SearchBookmarksUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -44,43 +47,34 @@ class BookmarksViewModel @Inject constructor(
     private val _events = MutableSharedFlow<BookmarksEvent>(extraBufferCapacity = 4)
     val events: SharedFlow<BookmarksEvent> = _events.asSharedFlow()
 
+    private var listJob: Job? = null
+
     init {
         loadBookmarks()
     }
 
+    private fun loadBookmarks() = show(searchBookmarksUseCase::observeAllBookmarks, failure = "load bookmarks")
+
     /**
-     * Loads bookmarks and observes changes, joining with message and conversation data.
+     * Shows [source] and follows its changes, joined with message and conversation data. It replaces
+     * the list shown before, which would otherwise keep writing its own bookmarks over this one.
      */
-    private fun loadBookmarks() {
-        viewModelScope.launch(ioDispatcher) {
+    private fun show(source: () -> Flow<List<Bookmark>>, failure: String) {
+        listJob?.cancel()
+        listJob = viewModelScope.launch(ioDispatcher) {
             try {
-                searchBookmarksUseCase.observeAllBookmarks()
-                    .catch { e ->
-                        _uiState.value = BookmarksUiState.Error(
-                            message = CopyRules.failureLine("load bookmarks")
-                        )
+                source().collectLatest { bookmarks ->
+                    val bookmarkItems = buildBookmarkItems(bookmarks)
+                    val allTags = searchBookmarksUseCase.getAllTags()
+                    _uiState.update { state ->
+                        (state as? BookmarksUiState.Success ?: BookmarksUiState.Success())
+                            .copy(bookmarks = bookmarkItems, allTags = allTags)
                     }
-                    .collectLatest { bookmarks ->
-                        val bookmarkItems = buildBookmarkItems(bookmarks)
-                        val allTags = searchBookmarksUseCase.getAllTags()
-
-                        val currentState = _uiState.value
-                        val selectedCategory = (currentState as? BookmarksUiState.Success)?.selectedCategory
-                        val selectedTag = (currentState as? BookmarksUiState.Success)?.selectedTag
-                        val searchQuery = (currentState as? BookmarksUiState.Success)?.searchQuery ?: ""
-
-                        _uiState.value = BookmarksUiState.Success(
-                            bookmarks = bookmarkItems,
-                            allTags = allTags,
-                            selectedCategory = selectedCategory,
-                            selectedTag = selectedTag,
-                            searchQuery = searchQuery
-                        )
-                    }
-            } catch (e: Exception) {
-                _uiState.value = BookmarksUiState.Error(
-                    message = CopyRules.failureLine("load bookmarks")
-                )
+                }
+            } catch (e: CancellationException) {
+                throw e // Another list took over, nothing failed.
+            } catch (_: Exception) {
+                _uiState.value = BookmarksUiState.Error(message = CopyRules.failureLine(failure))
             }
         }
     }
@@ -97,36 +91,13 @@ class BookmarksViewModel @Inject constructor(
             selectedCategory = category,
             selectedTag = null // Clear tag filter when changing category
         )
-
-        // Reload with new filter
-        viewModelScope.launch(ioDispatcher) {
-            try {
-                val flow = if (category != null) {
-                    searchBookmarksUseCase.observeByCategory(category)
-                } else {
-                    searchBookmarksUseCase.observeAllBookmarks()
-                }
-
-                flow.catch { e ->
-                    _uiState.value = BookmarksUiState.Error(
-                        message = CopyRules.failureLine("filter bookmarks")
-                    )
-                }.collectLatest { bookmarks ->
-                    val bookmarkItems = buildBookmarkItems(bookmarks)
-                    val allTags = searchBookmarksUseCase.getAllTags()
-                    val state = _uiState.value as? BookmarksUiState.Success ?: return@collectLatest
-
-                    _uiState.value = state.copy(
-                        bookmarks = bookmarkItems,
-                        allTags = allTags
-                    )
-                }
-            } catch (e: Exception) {
-                _uiState.value = BookmarksUiState.Error(
-                    message = CopyRules.failureLine("filter bookmarks")
-                )
-            }
-        }
+        show(
+            source = {
+                if (category != null) searchBookmarksUseCase.observeByCategory(category)
+                else searchBookmarksUseCase.observeAllBookmarks()
+            },
+            failure = "filter bookmarks"
+        )
     }
 
     /**
@@ -141,35 +112,13 @@ class BookmarksViewModel @Inject constructor(
             selectedTag = tag,
             selectedCategory = null // Clear category filter when selecting a tag
         )
-
-        viewModelScope.launch(ioDispatcher) {
-            try {
-                val flow = if (tag != null) {
-                    searchBookmarksUseCase.observeByTag(tag)
-                } else {
-                    searchBookmarksUseCase.observeAllBookmarks()
-                }
-
-                flow.catch { e ->
-                    _uiState.value = BookmarksUiState.Error(
-                        message = CopyRules.failureLine("filter bookmarks")
-                    )
-                }.collectLatest { bookmarks ->
-                    val bookmarkItems = buildBookmarkItems(bookmarks)
-                    val allTags = searchBookmarksUseCase.getAllTags()
-                    val state = _uiState.value as? BookmarksUiState.Success ?: return@collectLatest
-
-                    _uiState.value = state.copy(
-                        bookmarks = bookmarkItems,
-                        allTags = allTags
-                    )
-                }
-            } catch (e: Exception) {
-                _uiState.value = BookmarksUiState.Error(
-                    message = CopyRules.failureLine("filter bookmarks")
-                )
-            }
-        }
+        show(
+            source = {
+                if (tag != null) searchBookmarksUseCase.observeByTag(tag)
+                else searchBookmarksUseCase.observeAllBookmarks()
+            },
+            failure = "filter bookmarks"
+        )
     }
 
     /**
@@ -240,6 +189,8 @@ class BookmarksViewModel @Inject constructor(
                 } else {
                     null
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 null
             }

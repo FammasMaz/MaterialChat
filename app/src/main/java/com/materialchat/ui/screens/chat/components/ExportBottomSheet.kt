@@ -102,10 +102,10 @@ private fun ExportBottomSheetContent(
                 animationSpec = ExpressiveMotion.Spatial.contentSize()
             )
     ) {
-        SheetHeader(title = "Export conversation", onClose = onClose)
+        SheetHeader(title = "Export chat", onClose = onClose)
 
         Text(
-            text = "Choose a format to export this conversation",
+            text = "Choose a format to export this chat",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
