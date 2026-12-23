@@ -1,4 +1,6 @@
 name: Android Attachment Regression
+# A run of another commit says so: scripts/find-passed-regression.sh must not take it for this one.
+run-name: ${{ inputs.ref && format('Regression of {0}', inputs.ref) || 'Android Attachment Regression' }}
 
 on:
   workflow_dispatch:

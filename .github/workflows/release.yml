@@ -28,8 +28,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     outputs:
       release_sha: ${{ steps.reserve.outputs.release_sha }}
+      tested_run: ${{ steps.tested.outputs.run }}
       new_version: ${{ steps.version.outputs.new_version }}
       new_code: ${{ steps.version.outputs.new_code }}
 
@@ -45,6 +47,14 @@ jobs:
           ref: main
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      # The device tests take about 25 minutes. When this exact app code already passed them on
+      # both Android versions, running them again proves nothing. Anything else still runs them.
+      - name: Look for a passed test run of this code
+        id: tested
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/find-passed-regression.sh >> "$GITHUB_OUTPUT"
 
       - name: Parse current version and calculate new version
         id: version
@@ -126,6 +136,7 @@ jobs:
 
   native-regression:
     needs: prepare-release
+    if: needs.prepare-release.outputs.tested_run == ''
     uses: ./.github/workflows/android-regression.yml
     with:
       ref: ${{ needs.prepare-release.outputs.release_sha }}
@@ -134,6 +145,10 @@ jobs:
 
   build-release:
     needs: [prepare-release, native-regression]
+    if: >-
+      !cancelled() && needs.prepare-release.result == 'success' &&
+      (needs.native-regression.result == 'success' ||
+      (needs.native-regression.result == 'skipped' && needs.prepare-release.outputs.tested_run != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
