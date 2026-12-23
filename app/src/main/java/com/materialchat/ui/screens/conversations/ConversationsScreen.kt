@@ -133,6 +133,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -637,7 +638,9 @@ internal fun ConversationsTopBar(
                     // is a 40sp line (52dp at scale 1.3) and the wordmark clips to its bounds.
                     .heightIn(min = ExpressiveSizes.CompactTarget)
                     .align(Alignment.BottomStart)
-                    .padding(bottom = baseBottomPadding)
+                    // Keeps clear of the two buttons at the other end of this row.
+                    .padding(bottom = baseBottomPadding, end = ExpressiveSizes.Target * 2 + 16.dp)
+                    .scaleDownToFit(titleOriginX)
                     .graphicsLayer {
                         scaleX = titleScale
                         scaleY = titleScale
@@ -849,6 +852,20 @@ internal fun SearchUiState.onlyChatsOf(home: ConversationsUiState): SearchUiStat
         listed.size == results.size -> this
         listed.isEmpty() -> SearchUiState.Empty(query)
         else -> copy(results = listed, totalResults = listed.size)
+    }
+}
+
+/** Scales content that is wider than its place (large text, a narrow phone) down to it, instead of cutting it. */
+private fun Modifier.scaleDownToFit(originX: Float): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(maxWidth = Constraints.Infinity))
+    val fit = if (placeable.width > constraints.maxWidth) constraints.maxWidth.toFloat() / placeable.width else 1f
+    val width = minOf(placeable.width, constraints.maxWidth)
+    layout(width, placeable.height) {
+        placeable.placeWithLayer(((width - placeable.width) * originX).roundToInt(), 0) {
+            scaleX = fit
+            scaleY = fit
+            transformOrigin = TransformOrigin(originX, 0.5f)
+        }
     }
 }
 

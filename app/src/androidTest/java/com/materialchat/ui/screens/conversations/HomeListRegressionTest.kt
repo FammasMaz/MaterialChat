@@ -270,6 +270,33 @@ class HomeListRegressionTest {
         assertEquals("the big title must fold away", with(compose.density) { 80.dp.toPx() }, (upright - sideways).toFloat(), 2f)
     }
 
+    /** With very large text the title ran under the buttons beside it. */
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun theTitleEndsBeforeTheHeaderButtonsWithVeryLargeText() {
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        show(fontScale = 2f) {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                ConversationsTopBar(
+                    scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(),
+                    statusText = "12 chats"
+                )
+            }
+        }
+        compose.waitForIdle()
+        fun title() = compose.onNodeWithText("Chat").fetchSemanticsNode().boundsInRoot
+        fun button() = compose.onNodeWithContentDescription("Temporary chat").fetchSemanticsNode().boundsInRoot
+        fun page() = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        save("header-large-text")
+        assertTrue("title ${title()}, button ${button()}", title().right <= button().left)
+        assertTrue("the whole title is on the page", title().width > title().height)
+
+        compose.runOnIdle { direction = LayoutDirection.Rtl }
+        compose.waitForIdle()
+        assertTrue("title ${title()}, button ${button()}", title().left >= button().right)
+        assertTrue("on the page: ${title()} in ${page()}", title().right <= page().right)
+    }
+
     @Test
     fun navigationLabelFitsAtLargeFontsAndTheTabReportsItself() {
         show(fontScale = 1.5f) {

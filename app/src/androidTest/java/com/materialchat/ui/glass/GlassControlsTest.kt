@@ -302,6 +302,11 @@ class GlassControlsTest {
         assertTrue("messages are behind the header", firstVisibleTop < headerBottom())
         save(picture(), "glass-header-folded")
 
+        // A chat nobody has touched goes back to its end, so a finger moves it first. That unfolds the header.
+        compose.onRoot().performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.5f) }
+        compose.waitForIdle()
+        compose.runOnIdle { header.reset(collapsed = true) }
+        compose.waitForIdle()
         compose.runOnIdle { listState.requestScrollToItem(0) }
         compose.waitForIdle()
         val first = compose.onNodeWithText("Message 0.", substring = true).fetchSemanticsNode().boundsInRoot
