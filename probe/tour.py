@@ -217,7 +217,8 @@ def leave_mid_answer(tag):
     time.sleep(14); step(f"{tag}-home-new-answer")
     sent = requests[before:]
     print("requests for one new chat:", sent, flush=True)
-    if len(sent) != 1 or not sent[0][2]: raise Exception(f"expected one request that asks for the title: {sent}")
+    # The memory feature sends its own request; no other one may ask for a title.
+    if [r[2] for r in sent].count(True) != 1 or any("title" in r[3].lower() for r in sent[1:]): raise Exception(f"expected one request that asks for the title: {sent}")
     if not find("New answer", 5): raise Exception("no dot")
     if not find("Choosing between three phones", 5): raise Exception("no line about the chat")
     go("Phone comparison"); time.sleep(2); back(); step(f"{tag}-home-answer-seen", 2)
@@ -247,7 +248,7 @@ for _ in range(5):
     if find("Skip and explore the app", 1): break
     sh("input swipe 540 1700 540 600 300"); time.sleep(1)
 time.sleep(1); tap("Skip and explore the app"); time.sleep(4); seed()
-print("update:", adb("install", "-r", "apks/new.apk").strip()); fresh(); step("updated-home")
+print("update:", adb("install", "-r", "apks/new.apk").strip()); fresh(); step("updated-home"); tap("Got it", 5, required=False); time.sleep(1); step("updated-home-list")
 if not find("The quick answer is", 5): print("NO LINE FOR OLD CHATS", flush=True)
 adb("reverse", "tcp:11434", "tcp:11434"); adb("logcat", "-c", check=False)
 failed = []
@@ -260,7 +261,9 @@ run(home, "light"); run(chat, "light"); run(follow_up, "light"); run(leave_mid_a
 sh("cmd uimode night yes"); run(home, "dark"); run(chat, "dark"); run(leave_mid_answer, "dark")
 sh("cmd uimode night no"); sh("settings put system font_scale 1.5"); run(home, "bigtext"); run(chat, "bigtext")
 sh("settings put system font_scale 1.0")
-sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); fresh(); step("landscape-home"); sh("input swipe 1200 900 1200 350 300"); time.sleep(1); step("landscape-home-scrolled"); go("Phone comparison", "landscape-chat", 6)
+sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); fresh(); step("landscape-home"); sh("input swipe 1200 900 1200 350 300"); time.sleep(1); step("landscape-home-scrolled"); go("Phone comparison", None, 6); step("landscape-chat", 6)
+sh("input swipe 1200 400 1200 900 300"); step("landscape-chat-scrolled"); back(); time.sleep(1); fresh(); go("Settings"); step("landscape-settings", 3)
+fresh(); go("Search"); time.sleep(1); sh("input keyevent 111", check=False); step("landscape-search")
 sh("settings put system user_rotation 0")
 log = adb("logcat", "-d"); open(f"{OUT}/logcat.txt", "w").write(log)
 crash = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or f"ANR in {PKG}" in l or "StrictMode" in l and PKG in l]

@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-        with: {ref: feat/chat-list, fetch-depth: 0}
+        with: {ref: fix/sideways, fetch-depth: 0}
       - uses: actions/setup-java@v4
         with: {java-version: '17', distribution: temurin, cache: gradle}
       # Keep the emulator's native libraries; code shrinking is untouched.
