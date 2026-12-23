@@ -26,7 +26,7 @@
     <string name="settings_section_providers_supporting">Cloud and on-device model backends</string>
     <string name="settings_section_premium_supporting">Support development or go ad-free</string>
     <string name="settings_section_appearance_supporting">Theme, palette, shapes and type</string>
-    <string name="settings_section_chat_supporting">How conversations behave</string>
+    <string name="settings_section_chat_supporting">How chats behave</string>
     <string name="settings_section_data_supporting">Memories, backup and restore</string>
     <string name="settings_section_web_search_supporting">Ground answers in live results</string>
     <string name="settings_section_assistant_supporting">Voice, read-aloud and the system assistant</string>

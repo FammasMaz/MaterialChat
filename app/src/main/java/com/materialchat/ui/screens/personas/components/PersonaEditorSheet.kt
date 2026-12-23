@@ -182,7 +182,7 @@ fun PersonaEditorSheet(
             OutlinedTextField(
                 value = startersText,
                 onValueChange = { startersText = it },
-                label = { Text("Conversation starters (one per line)") },
+                label = { Text("Chat starters (one per line)") },
                 minLines = 3,
                 maxLines = 5,
                 shape = MaterialTheme.shapes.medium,

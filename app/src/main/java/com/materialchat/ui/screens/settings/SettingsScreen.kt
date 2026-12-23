@@ -2349,7 +2349,7 @@ private fun TitleGenerationModelField(
     }
 
     val selectedLabel = when {
-        currentModel.isBlank() -> "Use conversation's model"
+        currentModel.isBlank() -> "Use the chat's model"
         currentProviderId != null -> {
             val provName = providers.firstOrNull { it.id == currentProviderId }?.name ?: currentProviderId
             "$provName · $currentModelId"
@@ -2487,9 +2487,9 @@ private fun TitleGenerationModelField(
                         modifier = Modifier
                             .fillMaxWidth(0.95f)
                     ) {
-                        // "Use conversation's model" option.
+                        // "Use the chat's model" option.
                         DropdownMenuItem(
-                            text = { Text("Use conversation's model") },
+                            text = { Text("Use the chat's model") },
                             onClick = {
                                 dropdownExpanded = false
                                 onModelChange("")

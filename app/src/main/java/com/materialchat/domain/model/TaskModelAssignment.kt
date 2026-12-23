@@ -9,7 +9,7 @@ enum class TaskModelAssignment(
     val footnote: String?
 ) {
     CONVERSATION_TITLE(
-        title = "Conversation titles",
+        title = "Chat titles",
         subtitle = "Emoji + short title after the first reply",
         footnote = null
     ),
