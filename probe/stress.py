@@ -41,7 +41,7 @@ def scroll(name, rounds):
 
 try:
     fresh(); scroll("home", 10)
-    t = time.time(); go("Long reference chat"); print("chat opened:", bool(find("Ask anything", 40)), f"{time.time() - t:.0f}s", flush=True); time.sleep(3)
+    fresh(); time.sleep(4); t = time.time(); go("Long reference chat"); print("chat opened:", bool(find("Ask anything", 40)), f"{time.time() - t:.0f}s", flush=True); time.sleep(3)
     scroll("chat", 30)
     sh("cmd uimode night yes"); time.sleep(4); scroll("chat-dark", 30)
     print("SURVIVED", flush=True)
