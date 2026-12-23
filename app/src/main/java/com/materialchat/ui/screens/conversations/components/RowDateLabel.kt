@@ -59,16 +59,80 @@ internal fun RowTitle(
     }
 }
 
-/** What the chat is about, on one line under its title. */
+/**
+ * The first line of a chat row: its title, then [trailing] (pin, date) at the end edge.
+ *
+ * The title gives way first. When that would leave it less than half the line (large text, long
+ * dates in the archive), [trailing] moves under it, so the date never runs off the row.
+ */
 @Composable
-internal fun RowSummary(text: String) {
-    Text(
-        text = ChatLabelLine.shownSummary(text),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-    )
+internal fun RowTitleLine(
+    title: String,
+    hasUnread: Boolean,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.titleMedium,
+    trailing: @Composable RowScope.() -> Unit
+) {
+    Layout(
+        modifier = modifier,
+        content = {
+            RowTitle(title = title, hasUnread = hasUnread, style = style)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = trailing
+            )
+        }
+    ) { (titleRow, end), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val tail = end.measure(loose)
+        val beside = constraints.maxWidth - tail.width - 12.dp.roundToPx()
+        val oneLine = beside >= constraints.maxWidth / 2
+        val name = titleRow.measure(loose.copy(maxWidth = if (oneLine) beside else constraints.maxWidth))
+        val height = if (oneLine) maxOf(name.height, tail.height) else name.height + tail.height
+        layout(constraints.maxWidth, height) {
+            if (oneLine) {
+                name.placeRelative(0, (height - name.height) / 2)
+                tail.placeRelative(constraints.maxWidth - tail.width, (height - tail.height) / 2)
+            } else {
+                name.placeRelative(0, 0)
+                tail.placeRelative(0, name.height)
+            }
+        }
+    }
+}
+
+/** What the chat is about, on one line under its title, then how many branches it has. */
+@Composable
+internal fun RowSummary(text: String?, branchCount: Int = 0) {
+    if (text == null && branchCount == 0) return
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (text != null) {
+            Text(
+                text = ChatLabelLine.shownSummary(text),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (branchCount > 0) {
+            Text(
+                text = "$branchCount ${if (branchCount == 1) "branch" else "branches"}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(ExpressiveShapes.Chip)
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+    }
 }
 
 /** Marks a pinned chat, right before the date. */
@@ -83,70 +147,11 @@ internal fun RowPinnedIcon(modifier: Modifier = Modifier) {
 }
 
 /**
- * The details line of a conversation row: provider, model, then [trailing] at the end edge.
- *
- * The model name gives way first. When not even that leaves enough room (large text), [trailing]
- * moves to a line of its own, so the date never runs off the row or under the expand button.
- */
-@Composable
-internal fun RowMetaLine(
-    providerName: String,
-    modelName: String,
-    trailing: @Composable RowScope.() -> Unit
-) {
-    Layout(
-        content = {
-            Text(
-                text = providerName,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .clip(ExpressiveShapes.Chip)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-            )
-            Text(
-                text = modelName,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                content = trailing
-            )
-        }
-    ) { (provider, model, end), constraints ->
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val gap = 8.dp.roundToPx()
-        val chip = provider.measure(loose)
-        val tail = end.measure(loose)
-        val beside = constraints.maxWidth - chip.width - tail.width - gap * 2
-        val oneLine = beside >= 16.dp.roundToPx()
-        val nameWidth = if (oneLine) beside else constraints.maxWidth - chip.width - gap
-        val name = model.measure(loose.copy(maxWidth = nameWidth.coerceAtLeast(0)))
-        val line = maxOf(chip.height, name.height, if (oneLine) tail.height else 0)
-        val height = if (oneLine) line else line + 4.dp.roundToPx() + tail.height
-        layout(constraints.maxWidth, height) {
-            chip.placeRelative(0, (line - chip.height) / 2)
-            name.placeRelative(chip.width + gap, (line - name.height) / 2)
-            tail.placeRelative(
-                constraints.maxWidth - tail.width,
-                if (oneLine) (line - tail.height) / 2 else height - tail.height
-            )
-        }
-    }
-}
-
-/**
  * The trailing date on a conversation row.
  *
- * Measured at its intrinsic width and never wrapped: [RowMetaLine] shortens the model name, or
- * gives this label its own line, so it is laid out on exactly one line with no ellipsis. The label itself is kept short by [com.materialchat.ui.screens.conversations.RelativeDateLabel].
+ * Measured at its intrinsic width and never wrapped: [RowTitleLine] shortens the title, or gives
+ * this label its own line, so it is laid out on exactly one line with no ellipsis. The label itself
+ * is kept short by [com.materialchat.ui.screens.conversations.RelativeDateLabel].
  */
 @Composable
 internal fun RowDateLabel(

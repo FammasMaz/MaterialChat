@@ -50,7 +50,6 @@ import com.materialchat.ui.theme.SquircleShape
  *
  * Design specifications per M3 Expressive:
  * - Uses `surfaceContainer` for container (medium emphasis)
- * - Uses `primaryContainer` for provider badge
  * - Uses `outlineVariant` for dividers
  * - Shape morphing on press: resting → less rounded when pressed
  * - 48dp+ minimum touch target (row height)
@@ -170,16 +169,11 @@ fun ConversationItem(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                RowTitle(
+                // Provider and model are in "Chat info", one long press away.
+                // Archived chats say so in the date ("Archived 8:50 PM"), so they get no chip.
+                RowTitleLine(
                     title = conversationItem.conversation.title,
                     hasUnread = conversationItem.conversation.hasUnread
-                )
-                conversationItem.summary?.let { RowSummary(it) }
-
-                // Archived chats say so in the date ("Archived 8:50 PM"), so they get no chip.
-                RowMetaLine(
-                    providerName = conversationItem.providerName,
-                    modelName = conversationItem.conversation.modelName
                 ) {
                     if (conversationItem.conversation.isPinned) RowPinnedIcon()
                     if (conversationItem.isStreaming) {
@@ -188,6 +182,7 @@ fun ConversationItem(
                         RowDateLabel(text = conversationItem.relativeTime)
                     }
                 }
+                RowSummary(conversationItem.summary)
             }
 
         }

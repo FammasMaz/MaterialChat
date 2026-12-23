@@ -237,31 +237,12 @@ fun ExpandableConversationGroup(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            RowTitle(
+                            RowTitleLine(
                                 title = group.parent.conversation.title,
                                 // A folded row speaks for the branches it hides.
                                 hasUnread = group.parent.conversation.hasUnread ||
                                     (!group.isExpanded && group.branches.any { it.conversation.hasUnread })
-                            )
-                            group.parent.summary?.let { RowSummary(it) }
-
-                            RowMetaLine(
-                                providerName = group.parent.providerName,
-                                modelName = group.parent.conversation.modelName
                             ) {
-                                // Branch count badge - M3: secondaryContainer
-                                if (group.hasBranches) {
-                                    Text(
-                                        text = "${group.branchCount} ${if (group.branchCount == 1) "branch" else "branches"}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        maxLines = 1,
-                                        modifier = Modifier
-                                            .clip(ExpressiveShapes.Chip) // M3: full (pill)
-                                            .background(MaterialTheme.colorScheme.secondaryContainer)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
                                 if (group.parent.conversation.isPinned) RowPinnedIcon()
                                 if (group.parent.isStreaming) {
                                     GroupActiveIndicator()
@@ -269,6 +250,7 @@ fun ExpandableConversationGroup(
                                     RowDateLabel(text = group.parent.relativeTime)
                                 }
                             }
+                            RowSummary(group.parent.summary, branchCount = if (group.hasBranches) group.branchCount else 0)
                         }
 
                         // Expand chevron - M3: 48dp touch target

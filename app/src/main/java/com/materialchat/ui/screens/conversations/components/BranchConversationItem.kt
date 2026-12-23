@@ -9,7 +9,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,7 +36,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.materialchat.ui.screens.conversations.ConversationUiItem
 import com.materialchat.ui.theme.ExpressiveMotion
@@ -146,6 +144,7 @@ fun BranchConversationItem(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 56.dp)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -163,52 +162,24 @@ fun BranchConversationItem(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                // Content
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    // Title with icon if present
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (conversationItem.conversation.icon != null) {
-                            Text(
-                                text = conversationItem.conversation.icon,
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                        }
-                        RowTitle(
-                            title = conversationItem.conversation.title,
-                            hasUnread = conversationItem.conversation.hasUnread,
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                    }
-
-                    // Model name - uses onSurfaceVariant per M3
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = conversationItem.conversation.modelName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                    }
+                if (conversationItem.conversation.icon != null) {
+                    Text(
+                        text = conversationItem.conversation.icon,
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                 }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                // Relative time or active generation indicator.
-                if (conversationItem.isStreaming) {
-                    BranchActiveIndicator()
-                } else {
-                    RowDateLabel(text = conversationItem.relativeTime)
+                RowTitleLine(
+                    title = conversationItem.conversation.title,
+                    hasUnread = conversationItem.conversation.hasUnread,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (conversationItem.isStreaming) {
+                        BranchActiveIndicator()
+                    } else {
+                        RowDateLabel(text = conversationItem.relativeTime)
+                    }
                 }
             }
         }

@@ -33,6 +33,8 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -391,6 +393,36 @@ class HomeListRegressionTest {
     }
 
     @Test
+    fun providerAndModelShowOnlyAfterALongPress() {
+        groups = listOf(group(item("a", "Trip to Lisbon"), listOf(item("b", "Hotels", "a"))), group(item("c", "Old plans")))
+        var info by mutableStateOf<ConversationUiItem?>(null)
+        show {
+            GroupedConversationList(
+                groups = groups,
+                listState = listState,
+                onConversationClick = {},
+                onConversationLongClick = { info = it },
+                onConversationDelete = {},
+                onConversationArchiveToggle = {},
+                onToggleGroupExpanded = {},
+                hapticsEnabled = false
+            )
+            info?.let { ConversationMetadataDialog(item = it, onDismiss = { info = null }) }
+        }
+        for (title in listOf("Trip to Lisbon", "Hotels", "Old plans")) {
+            compose.onNodeWithText("OpenAI", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithText("gpt-5", useUnmergedTree = true).assertDoesNotExist()
+            row(title).performTouchInput { longClick() }
+            compose.onNodeWithText("OpenAI").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("gpt-5").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Done").performClick()
+            compose.waitForIdle()
+        }
+        val dp = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.widthPixels / 412f
+        assertTrue("a branch row is easy to hit", row("Hotels").fetchSemanticsNode().size.height >= 48 * dp)
+    }
+
+    @Test
     fun largeTextKeepsEveryDateInsideItsRow() {
         fun chat(id: String, title: String, time: String, parentId: String? = null) = item(id, title, parentId)
             .let { it.copy(conversation = it.conversation.copy(modelName = "llama3.2"), providerName = "Local Ollama", relativeTime = time) }
@@ -406,8 +438,10 @@ class HomeListRegressionTest {
         val branches = bounds("1 branch")
         val date = bounds("7:50 PM")
         assertTrue("date $date runs under the arrow $arrow", date.right <= arrow.left)
-        assertTrue("date $date touches the label $branches", branches.right < date.left)
+        assertTrue("label $branches runs under the arrow $arrow", branches.right <= arrow.left)
+        assertTrue("date $date touches the title", bounds("Trip to Lisbon").right < date.left)
         val archived = bounds("Archived 8:50 PM")
+        assertTrue("a long date leaves the title its room", archived.top >= bounds("Old plans").bottom - 1f)
         val row = row("Old plans").fetchSemanticsNode().boundsInRoot
         assertTrue("date $archived leaves its row $row", archived.right <= row.right && archived.left >= row.left)
     }
