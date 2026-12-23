@@ -41,6 +41,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -112,7 +114,7 @@ class GlassControlsTest {
                 }
             }
         }
-        val page = compose.onNodeWithTag("page").captureToImage().asAndroidBitmap()
+        val page = picture(compose.onNodeWithTag("page"))
         save(page, "glass-stripes")
         val reach = (30 * compose.density.density).toInt()
         val row = (-reach..reach).map { page.getPixel(page.width / 2 + it, page.height / 2) }
@@ -139,23 +141,28 @@ class GlassControlsTest {
         fun box() = compose.onNodeWithText("Draft").fetchSemanticsNode().boundsInRoot
         fun lastMessage() = compose.onNodeWithText("Message 39.", substring = true).fetchSemanticsNode().boundsInRoot
 
-        save(compose.onRoot().captureToImage().asAndroidBitmap(), "glass-chat-light")
+        save(picture(), "glass-chat-light")
         assertFalse("the chat opens at its end", listState.canScrollForward)
         assertTrue("the last message ends above the message box", lastMessage().bottom <= box().top)
         val screen = compose.onRoot().fetchSemanticsNode().size.height
         assertEquals("the list reaches the bottom of the screen", screen, listState.layoutInfo.viewportSize.height)
 
-        // With the keyboard open the end of the chat rises with the message box.
-        val resting = box().bottom
-        compose.runOnIdle {
-            ViewCompat.dispatchApplyWindowInsets(
-                view,
-                WindowInsetsCompat.Builder()
-                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 500))
-                    .build()
-            )
+        // With the keyboard open the end of the chat rises with the message box. Both without a
+        // navigation bar: the keyboard covers it, so it would count for less than its height.
+        fun keyboard(height: Int) {
+            compose.runOnIdle {
+                ViewCompat.dispatchApplyWindowInsets(
+                    view,
+                    WindowInsetsCompat.Builder()
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, height))
+                        .build()
+                )
+            }
+            compose.waitForIdle()
         }
-        compose.waitForIdle()
+        keyboard(0)
+        val resting = box().bottom
+        keyboard(500)
         assertEquals(resting - 500f, box().bottom, 2f)
         assertFalse("the end of the chat stays in view", listState.canScrollForward)
         assertTrue("above the message box", lastMessage().bottom <= box().top)
@@ -176,7 +183,7 @@ class GlassControlsTest {
         compose.setContent { Themed(dark = true) { GlassHost(Modifier.fillMaxSize()) { Chat(listState) } } }
         compose.onRoot().performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.5f) }
         compose.waitForIdle()
-        save(compose.onRoot().captureToImage().asAndroidBitmap(), "glass-chat-dark")
+        save(picture(), "glass-chat-dark")
         // A message is behind the message box now; the button to go back down is there and works.
         compose.onNodeWithContentDescription("Scroll to bottom").performClick()
         compose.waitForIdle()
@@ -206,7 +213,7 @@ class GlassControlsTest {
         }
         fun plus() = compose.onNodeWithContentDescription("New chat").fetchSemanticsNode().boundsInRoot
         val screen = compose.onRoot().fetchSemanticsNode().size.width
-        save(compose.onRoot().captureToImage().asAndroidBitmap(), "glass-bar")
+        save(picture(), "glass-bar")
         val beside = plus()
         compose.onNodeWithContentDescription(TopLevelTab.SETTINGS.label).performClick()
         compose.onNodeWithContentDescription("New chat").performClick()
@@ -216,7 +223,7 @@ class GlassControlsTest {
         compose.mainClock.autoAdvance = false
         expanded = false
         compose.mainClock.advanceTimeBy(180)
-        save(compose.onRoot().captureToImage().asAndroidBitmap(), "glass-bar-folding")
+        save(picture(), "glass-bar-folding")
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         val margin = 16 * compose.density.density
@@ -269,7 +276,7 @@ class GlassControlsTest {
             listState.layoutInfo.visibleItemsInfo.first().offset + listState.layoutInfo.beforeContentPadding
         }
         assertTrue("messages are behind the header", firstVisibleTop < headerBottom())
-        save(compose.onRoot().captureToImage().asAndroidBitmap(), "glass-header-folded")
+        save(picture(), "glass-header-folded")
 
         compose.runOnIdle { listState.requestScrollToItem(0) }
         compose.waitForIdle()
@@ -279,7 +286,7 @@ class GlassControlsTest {
         compose.onNodeWithContentDescription("Weekend plans. Tap to expand header").performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertFalse(header.isCollapsed) }
-        save(compose.onRoot().captureToImage().asAndroidBitmap(), "glass-header-open")
+        save(picture(), "glass-header-open")
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Export").assertExists()
     }
@@ -353,7 +360,7 @@ class GlassControlsTest {
             }
         }
         compose.waitForIdle()
-        save(compose.onRoot().captureToImage().asAndroidBitmap(), "glass-home")
+        save(picture(), "glass-home")
         compose.onNodeWithContentDescription("Search").performClick()
         compose.onNodeWithContentDescription("Temporary chat").performClick()
         compose.onNodeWithText("New persona").performClick()
@@ -361,7 +368,7 @@ class GlassControlsTest {
         compose.waitForIdle()
         compose.onNode(hasSetTextAction()).performTextInput("lisbon")
         compose.waitForIdle()
-        save(compose.onRoot().captureToImage().asAndroidBitmap(), "glass-search")
+        save(picture(), "glass-search")
         compose.onNodeWithContentDescription("Close search").performClick()
         compose.runOnIdle { assertEquals(listOf("search", "temporary", "new", "lisbon", "close"), log.toList()) }
     }
@@ -427,6 +434,21 @@ class GlassControlsTest {
             onSubmitEdit = {},
             onCancelEdit = {}
         )
+    }
+
+    /**
+     * The first glass in a process builds its shader, which takes the test phone's software graphics
+     * longer than the two seconds a picture waits for its frame.
+     */
+    private fun picture(node: SemanticsNodeInteraction = compose.onRoot()): Bitmap {
+        repeat(3) {
+            try {
+                return node.captureToImage().asAndroidBitmap()
+            } catch (_: ComposeTimeoutException) {
+                // Drawn by now, or the next try waits again.
+            }
+        }
+        return node.captureToImage().asAndroidBitmap()
     }
 
     private fun save(bitmap: Bitmap, name: String) {

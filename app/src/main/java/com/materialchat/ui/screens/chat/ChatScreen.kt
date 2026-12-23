@@ -85,7 +85,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.materialchat.domain.model.Attachment
 import com.materialchat.util.AttachmentImporter
@@ -171,9 +171,11 @@ fun ChatScreen(
     viewModel: ChatViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    LifecycleResumeEffect(viewModel) {
+    // Started, not resumed: a page is resumed only when its opening animation ends, and a chat left
+    // before that kept its "New answer" dot.
+    LifecycleStartEffect(viewModel) {
         viewModel.onScreenShown()
-        onPauseOrDispose { viewModel.onScreenHidden() }
+        onStopOrDispose { viewModel.onScreenHidden() }
     }
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboardManager = LocalClipboardManager.current
