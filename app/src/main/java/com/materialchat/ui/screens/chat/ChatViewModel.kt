@@ -99,7 +99,7 @@ private const val HISTORY_TOKENS_MIN_INTERVAL_MS = 500L
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ChatViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val getConversationsUseCase: GetConversationsUseCase,
     private val sendMessageUseCase: SendMessageUseCase,
     private val regenerateResponseUseCase: RegenerateResponseUseCase,
