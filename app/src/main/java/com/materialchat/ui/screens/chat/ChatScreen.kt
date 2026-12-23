@@ -40,12 +40,19 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import com.materialchat.ui.components.ErrorContent
 import com.materialchat.ui.components.ErrorContentCopy
 import com.materialchat.ui.components.ExpressiveSnackbar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import com.materialchat.ui.components.sideInsetsPadding
+import com.materialchat.ui.glass.GlassHost
+import com.materialchat.ui.theme.LocalGlassControls
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.currentCoroutineContext
 import androidx.compose.foundation.lazy.LazyListState
@@ -698,6 +705,12 @@ internal fun ChatContent(
         withContext(Dispatchers.Default) { warmMarkdownCache(replies, replyColor, replyLinkColor) }
     }
     var inputHeightPx by remember { mutableIntStateOf(0) }
+    // Everything below the list. With glass controls the messages pass behind it, so the list is this
+    // much taller and keeps the same amount free after its last message. Read during layout.
+    var belowListPx by remember { mutableIntStateOf(0) }
+    val glassControls by rememberUpdatedState(LocalGlassControls.current)
+    val coveredPx = remember { { if (glassControls) belowListPx else 0 } }
+    val listPadding = remember(density) { MessageListPadding(density, coveredPx) }
     val bottomThresholdPx = remember(density) { with(density) { 24.dp.toPx() } }
 
     // Sibling switching slide animation (M3 Expressive spring physics)
@@ -744,7 +757,7 @@ internal fun ChatContent(
                     return@derivedStateOf false
                 }
                 val itemEnd = lastVisible.offset + lastVisible.size
-                val viewportEnd = layoutInfo.viewportEndOffset
+                val viewportEnd = layoutInfo.viewportEndOffset - coveredPx()
                 itemEnd <= viewportEnd + bottomThresholdPx
             }
         }
@@ -826,7 +839,7 @@ internal fun ChatContent(
     LaunchedEffect(listState, autoScrollEnabled) {
         if (!autoScrollEnabled) return@LaunchedEffect
         var previousHeight = 0
-        snapshotFlow { listState.layoutInfo.viewportSize.height }
+        snapshotFlow { listState.layoutInfo.viewportSize.height - coveredPx() }
             .collect { height ->
                 val lost = previousHeight - height
                 previousHeight = height
@@ -866,7 +879,7 @@ internal fun ChatContent(
                     listState.scrollIgnoringInterruption { scrollToItem(lastIndex, END_OF_ITEM) }
                 } else {
                     val overflow = (lastVisible.offset + lastVisible.size) -
-                        layoutInfo.viewportEndOffset + scrollBufferPx
+                        (layoutInfo.viewportEndOffset - coveredPx()) + scrollBufferPx
                     if (overflow > 2) {
                         listState.scrollIgnoringInterruption { scrollBy(overflow.toFloat()) }
                     }
@@ -897,7 +910,7 @@ internal fun ChatContent(
             } else {
                 // After streaming ends: larger buffer (~56dp) to reveal action buttons
                 val overflow = (lastVisible.offset + lastVisible.size) -
-                    layoutInfo.viewportEndOffset + actionButtonHeightPx
+                    (layoutInfo.viewportEndOffset - coveredPx()) + actionButtonHeightPx
                 // Only animate when there is somewhere to scroll: a no-op animateScrollBy at
                 // the end of the list still holds the scroll session open for its whole
                 // duration, during which every tap inside the bubbles is swallowed.
@@ -928,7 +941,7 @@ internal fun ChatContent(
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         // Fix 3: Apply nestedScroll to detect upward scroll gestures immediately
-        Box(modifier = Modifier.fillMaxSize()) {
+        GlassHost(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -964,6 +977,7 @@ internal fun ChatContent(
                 },
                 onOpenCanvas = onOpenCanvas,
                 onQuoteMessage = onQuoteMessage,
+                contentPadding = listPadding,
                 isReplying = state.isStreaming,
                 onSectionToggled = onSectionToggled,
                 hapticsEnabled = state.hapticsEnabled,
@@ -982,12 +996,34 @@ internal fun ChatContent(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val covered = coveredPx()
+                        val list = measurable.measure(
+                            constraints.copy(
+                                minHeight = constraints.minHeight + covered,
+                                maxHeight = constraints.maxHeight + covered
+                            )
+                        )
+                        layout(list.width, list.height - covered) { list.place(0, 0) }
+                    }
                     .graphicsLayer {
                         translationX = slideOffset.value * size.width * 0.3f
                         alpha = 1f - (kotlin.math.abs(slideOffset.value) * 0.2f)
                     }
             )
 
+            val page = MaterialTheme.colorScheme.surfaceContainerLow
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { belowListPx = it.height }
+                    .drawBehind {
+                        // Quiets the messages behind the glass, most at the very bottom.
+                        if (glassControls) {
+                            drawRect(Brush.verticalGradient(listOf(page.copy(alpha = 0f), page.copy(alpha = 0.7f))))
+                        }
+                    }
+            ) {
             // Conversation starter chips when empty + persona assigned
             if (state.messages.isEmpty() && state.persona != null &&
                 state.persona.conversationStarters.isNotEmpty()
@@ -1035,6 +1071,7 @@ internal fun ChatContent(
                     onComposerHeightChange(it.height)
                 }
             )
+            }
         }
 
             // M3 Expressive: Scroll-to-bottom FAB overlay
@@ -1053,7 +1090,7 @@ internal fun ChatContent(
                             val li = listState.layoutInfo
                             val last = li.visibleItemsInfo.lastOrNull()
                             if (last != null && last.index == lastIdx) {
-                                val overflow = (last.offset + last.size) - li.viewportEndOffset
+                                val overflow = (last.offset + last.size) - (li.viewportEndOffset - coveredPx())
                                 if (overflow > 0) {
                                     listState.animateScrollBy(overflow.toFloat())
                                 }
@@ -1069,6 +1106,17 @@ internal fun ChatContent(
             )
         }
     }
+}
+
+/**
+ * The message list's own margins (symmetric, so bubble edges are never clipped unevenly) plus the part
+ * of the list that lies [covered] behind the message box, read while the list is measured.
+ */
+private class MessageListPadding(private val density: Density, private val covered: () -> Int) : PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 16.dp
+    override fun calculateRightPadding(layoutDirection: LayoutDirection) = 16.dp
+    override fun calculateTopPadding() = 4.dp
+    override fun calculateBottomPadding() = 4.dp + with(density) { covered().toDp() }
 }
 
 /** Scroll offset past the end of any message: the list stops at the last line. */
@@ -1122,6 +1170,7 @@ internal fun MessageList(
     hapticsEnabled: Boolean = true,
     emptyStateCopy: ChatEmptyStateCopy? = null,
     errorNotice: String? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
     modifier: Modifier = Modifier
 ) {
     // Which bubbles arrive with the entrance animation: only ids created after the first
@@ -1138,7 +1187,9 @@ internal fun MessageList(
             // The shared state card carries its own screen gutter (ExpressiveSpacing.Gutter).
             ChatEmptyState(
                 copy = emptyStateCopy,
-                modifier = Modifier.align(Alignment.Center)
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(bottom = contentPadding.calculateBottomPadding())
             )
         }
         LazyColumn(
@@ -1147,13 +1198,7 @@ internal fun MessageList(
             // Settles instead of trailing off: an open scroll session makes the list consume
             // every tap and cancel every table drag inside the bubbles (see tapThroughScroll).
             flingBehavior = rememberChatListFlingBehavior(),
-            contentPadding = PaddingValues(
-                // Symmetric insets so bubble tonal edges are never clipped unevenly.
-                start = 16.dp,
-                end = 16.dp,
-                top = 4.dp,
-                bottom = 4.dp
-            ),
+            contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
         itemsIndexed(

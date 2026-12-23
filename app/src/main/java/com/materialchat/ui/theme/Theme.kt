@@ -24,6 +24,8 @@ import com.materialchat.data.local.preferences.AppPreferences
 val LocalChatBubbleStyle = staticCompositionLocalOf { AppPreferences.ChatBubbleStyle.EXPRESSIVE }
 /** Replies are drawn straight on the chat background; only the user's messages get a bubble. */
 val LocalPlainReplies = staticCompositionLocalOf { AppPreferences.DEFAULT_PLAIN_REPLIES }
+/** The floating controls are glass. Off on phones that cannot draw it. */
+val LocalGlassControls = staticCompositionLocalOf { AppPreferences.DEFAULT_GLASS_CONTROLS }
 val LocalControlShapeStyle = staticCompositionLocalOf { AppPreferences.DEFAULT_CONTROL_SHAPE_STYLE }
 val LocalMainButtonShape = staticCompositionLocalOf { AppPreferences.DEFAULT_COMPONENT_BUTTON_SHAPE }
 val LocalChatButtonShape = staticCompositionLocalOf { AppPreferences.DEFAULT_COMPONENT_BUTTON_SHAPE }
@@ -147,6 +149,7 @@ fun MaterialChatTheme(
     themePalette: AppPreferences.ThemePalette = AppPreferences.DEFAULT_THEME_PALETTE,
     chatBubbleStyle: AppPreferences.ChatBubbleStyle = AppPreferences.DEFAULT_CHAT_BUBBLE_STYLE,
     plainReplies: Boolean = AppPreferences.DEFAULT_PLAIN_REPLIES,
+    glassControls: Boolean = AppPreferences.DEFAULT_GLASS_CONTROLS,
     controlShapeStyle: AppPreferences.ControlShapeStyle = AppPreferences.DEFAULT_CONTROL_SHAPE_STYLE,
     mainButtonShape: AppPreferences.ComponentButtonShape = AppPreferences.DEFAULT_COMPONENT_BUTTON_SHAPE,
     chatButtonShape: AppPreferences.ComponentButtonShape = AppPreferences.DEFAULT_COMPONENT_BUTTON_SHAPE,
@@ -200,6 +203,7 @@ fun MaterialChatTheme(
     CompositionLocalProvider(
         LocalChatBubbleStyle provides chatBubbleStyle,
         LocalPlainReplies provides plainReplies,
+        LocalGlassControls provides glassControls,
         LocalControlShapeStyle provides controlShapeStyle,
         LocalMainButtonShape provides mainButtonShape,
         LocalChatButtonShape provides chatButtonShape,

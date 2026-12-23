@@ -206,7 +206,7 @@ fun MaterialChatNavBar(
 }
 
 @Composable
-private fun ToolbarDestinationPill(
+internal fun ToolbarDestinationPill(
     tab: TopLevelTab,
     selected: Boolean,
     expanded: Boolean,

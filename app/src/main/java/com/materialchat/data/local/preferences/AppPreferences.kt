@@ -43,6 +43,7 @@ class AppPreferences(private val context: Context) {
         val THEME_PALETTE = stringPreferencesKey("theme_palette")
         val CHAT_BUBBLE_STYLE = stringPreferencesKey("chat_bubble_style")
         val PLAIN_REPLIES = booleanPreferencesKey("plain_replies")
+        val GLASS_CONTROLS = booleanPreferencesKey("glass_controls")
         val CHAT_SUMMARIES = booleanPreferencesKey("chat_summaries")
         val CONTROL_SHAPE_STYLE = stringPreferencesKey("control_shape_style")
         val MAIN_BUTTON_SHAPE = stringPreferencesKey("main_button_shape")
@@ -187,6 +188,7 @@ class AppPreferences(private val context: Context) {
         const val DEFAULT_DYNAMIC_COLOR_ENABLED = true
         const val DEFAULT_PITCH_BLACK_DARK = false
         const val DEFAULT_PLAIN_REPLIES = false
+        const val DEFAULT_GLASS_CONTROLS = false
         const val DEFAULT_CHAT_SUMMARIES = true
         const val DEFAULT_NEURAL_EXPRESSIVE = true
         const val DEFAULT_HAPTICS_ENABLED = true
@@ -311,6 +313,17 @@ class AppPreferences(private val context: Context) {
     suspend fun setPlainReplies(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[Keys.PLAIN_REPLIES] = enabled
+        }
+    }
+
+    /** Whether the bottom bar, the message box and the floating buttons are glass. */
+    val glassControls: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[Keys.GLASS_CONTROLS] ?: DEFAULT_GLASS_CONTROLS
+    }.distinctUntilChanged()
+
+    suspend fun setGlassControls(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[Keys.GLASS_CONTROLS] = enabled
         }
     }
 

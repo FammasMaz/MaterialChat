@@ -2,6 +2,7 @@
 
 package com.materialchat.ui.screens.settings
 
+import androidx.compose.material.icons.outlined.WaterDrop
 import com.materialchat.ui.components.AppDropdownMenu
 import com.materialchat.ui.components.LoadErrorContent
 
@@ -106,6 +107,7 @@ import androidx.compose.material3.Text
 import com.materialchat.ui.components.ExpressiveButtonStyle
 import androidx.compose.material3.TopAppBarDefaults
 import com.materialchat.ui.components.sideInsetsPadding
+import com.materialchat.ui.glass.GlassSupported
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.Composable
@@ -357,6 +359,7 @@ fun SettingsScreen(
     val onChatBubbleStyleChange = remember(viewModel) { { style: AppPreferences.ChatBubbleStyle -> viewModel.updateChatBubbleStyle(style) } }
     val onPlainRepliesChange = remember(viewModel) { { enabled: Boolean -> viewModel.updatePlainReplies(enabled) } }
     val onChatSummariesChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateChatSummaries(enabled) } }
+    val onGlassControlsChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateGlassControls(enabled) } }
     val onControlShapeStyleChange = remember(viewModel) { { style: AppPreferences.ControlShapeStyle -> viewModel.updateControlShapeStyle(style) } }
     val onDynamicColorChange = remember(viewModel) { { enabled: Boolean -> viewModel.updateDynamicColorEnabled(enabled) } }
     val onPitchBlackChange = remember(viewModel) { { enabled: Boolean -> viewModel.updatePitchBlackDark(enabled) } }
@@ -488,6 +491,7 @@ fun SettingsScreen(
             onChatBubbleStyleChange = onChatBubbleStyleChange,
             onPlainRepliesChange = onPlainRepliesChange,
             onChatSummariesChange = onChatSummariesChange,
+            onGlassControlsChange = onGlassControlsChange,
             onControlShapeStyleChange = onControlShapeStyleChange,
             onDynamicColorChange = onDynamicColorChange,
             onPitchBlackChange = onPitchBlackChange,
@@ -692,6 +696,7 @@ private fun SettingsContent(
     onChatBubbleStyleChange: (AppPreferences.ChatBubbleStyle) -> Unit,
     onPlainRepliesChange: (Boolean) -> Unit,
     onChatSummariesChange: (Boolean) -> Unit,
+    onGlassControlsChange: (Boolean) -> Unit,
     onControlShapeStyleChange: (AppPreferences.ControlShapeStyle) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onPitchBlackChange: (Boolean) -> Unit,
@@ -771,6 +776,7 @@ private fun SettingsContent(
                     onChatBubbleStyleChange = onChatBubbleStyleChange,
                     onPlainRepliesChange = onPlainRepliesChange,
                     onChatSummariesChange = onChatSummariesChange,
+                    onGlassControlsChange = onGlassControlsChange,
                     onControlShapeStyleChange = onControlShapeStyleChange,
                     onDynamicColorChange = onDynamicColorChange,
                     onPitchBlackChange = onPitchBlackChange,
@@ -859,6 +865,7 @@ private fun SuccessContent(
     onChatBubbleStyleChange: (AppPreferences.ChatBubbleStyle) -> Unit,
     onPlainRepliesChange: (Boolean) -> Unit,
     onChatSummariesChange: (Boolean) -> Unit,
+    onGlassControlsChange: (Boolean) -> Unit,
     onControlShapeStyleChange: (AppPreferences.ControlShapeStyle) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onPitchBlackChange: (Boolean) -> Unit,
@@ -1026,9 +1033,10 @@ private fun SuccessContent(
 
         item {
             SettingsGroup {
+                val rows = if (GlassSupported) 3 else 2
                 SettingsToggleRow(
                     index = 0,
-                    count = 2,
+                    count = rows,
                     title = "Replies without bubbles",
                     supporting = "Only your messages sit in a bubble",
                     icon = Icons.AutoMirrored.Outlined.Chat,
@@ -1037,13 +1045,24 @@ private fun SuccessContent(
                 )
                 SettingsToggleRow(
                     index = 1,
-                    count = 2,
+                    count = rows,
                     title = "Chat summaries",
                     supporting = "One line in the chat list about each chat",
                     icon = Icons.AutoMirrored.Outlined.Notes,
                     checked = uiState.chatSummaries,
                     onCheckedChange = onChatSummariesChange
                 )
+                if (GlassSupported) {
+                    SettingsToggleRow(
+                        index = 2,
+                        count = rows,
+                        title = "Glass controls",
+                        supporting = "See-through bottom bar, message box and buttons",
+                        icon = Icons.Outlined.WaterDrop,
+                        checked = uiState.glassControls,
+                        onCheckedChange = onGlassControlsChange
+                    )
+                }
             }
         }
 

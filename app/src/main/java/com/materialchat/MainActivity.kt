@@ -1,5 +1,9 @@
 package com.materialchat
 
+import com.materialchat.ui.glass.GlassHost
+import com.materialchat.ui.glass.GlassSupported
+import com.materialchat.ui.glass.LocalGlassScope
+import com.materialchat.ui.navigation.GlassNavBar
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import com.materialchat.ui.whatsnew.WhatsNewSheet
@@ -157,6 +161,9 @@ class MainActivity : ComponentActivity() {
             val plainReplies by appPreferences.plainReplies.collectAsState(
                 initial = AppPreferences.DEFAULT_PLAIN_REPLIES
             )
+            val glassControls by appPreferences.glassControls.collectAsState(
+                initial = AppPreferences.DEFAULT_GLASS_CONTROLS
+            )
             val controlShapeStyle by appPreferences.controlShapeStyle.collectAsState(
                 initial = AppPreferences.DEFAULT_CONTROL_SHAPE_STYLE
             )
@@ -190,6 +197,7 @@ class MainActivity : ComponentActivity() {
                 themePalette = themePalette ?: AppPreferences.DEFAULT_THEME_PALETTE,
                 chatBubbleStyle = chatBubbleStyle,
                 plainReplies = plainReplies,
+                glassControls = glassControls && GlassSupported,
                 controlShapeStyle = controlShapeStyle,
                 mainButtonShape = mainButtonShape,
                 chatButtonShape = chatButtonShape,
@@ -386,6 +394,8 @@ fun MaterialChatApp(
     SharedTransitionLayout {
     CompositionLocalProvider(LocalSharedTransitionScope provides this@SharedTransitionLayout) {
     Box(modifier = Modifier.fillMaxSize()) {
+        // The pages are what a glass toolbar bends.
+        GlassHost(modifier = Modifier.fillMaxSize()) {
         // Main content - each screen handles its own Scaffold and insets
         CompositionLocalProvider(LocalAdBannerHeight provides if (showAds) adHeight else 0.dp) {
             MaterialChatNavHost(
@@ -427,7 +437,36 @@ fun MaterialChatApp(
         }
 
         // M3 Expressive: Floating toolbar navigation overlay
-        AnimatedVisibility(
+        val onTabSelected: (TopLevelTab) -> Unit = { tab ->
+            // Avoid re-navigating to the current tab
+            if (currentRoute != tab.route) {
+                navController.navigate(tab.route) {
+                    // Pop up to the start destination to avoid building
+                    // up a large back stack of top-level destinations
+                    popUpTo(Screen.startDestination) {
+                        saveState = true
+                    }
+                    // Avoid multiple copies of the same destination
+                    launchSingleTop = true
+                    // Restore state when re-selecting a previously selected tab
+                    restoreState = true
+                }
+            }
+        }
+        val glass = LocalGlassScope.current
+        glass?.GlassNavBar(
+            visible = showBottomBar,
+            currentRoute = currentRoute,
+            onTabSelected = onTabSelected,
+            onNewChat = { mainViewModel.createNewConversation() },
+            onNewChatLongPress = { mainViewModel.showPersonaPicker() },
+            expanded = isToolbarExpanded,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = HomeListInsets.ToolbarBottomMargin)
+        )
+        if (glass == null) AnimatedVisibility(
             visible = showBottomBar,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -453,28 +492,14 @@ fun MaterialChatApp(
             ) {
                 MaterialChatNavBar(
                     currentRoute = currentRoute,
-                    onTabSelected = { tab ->
-                        // Avoid re-navigating to the current tab
-                        if (currentRoute != tab.route) {
-                            navController.navigate(tab.route) {
-                                // Pop up to the start destination to avoid building
-                                // up a large back stack of top-level destinations
-                                popUpTo(Screen.startDestination) {
-                                    saveState = true
-                                }
-                                // Avoid multiple copies of the same destination
-                                launchSingleTop = true
-                                // Restore state when re-selecting a previously selected tab
-                                restoreState = true
-                            }
-                        }
-                    },
+                    onTabSelected = onTabSelected,
                     onNewChat = { mainViewModel.createNewConversation() },
                     onNewChatLongPress = { mainViewModel.showPersonaPicker() },
                     expanded = isToolbarExpanded
                 )
             }
             }
+        }
         }
 
         SnackbarHost(

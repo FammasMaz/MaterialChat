@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.toPath
 import com.materialchat.R
+import com.materialchat.ui.glass.GlassButton
+import com.materialchat.ui.glass.GlassGroup
+import com.materialchat.ui.glass.LocalGlassScope
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveSizes
 import com.materialchat.ui.theme.SquircleShape
@@ -138,10 +141,49 @@ internal fun ComposerSendButton(
     canSend: Boolean,
     onSend: () -> Unit,
     onCancel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    glassGroup: GlassGroup? = null
 ) {
     val scheme = MaterialTheme.colorScheme
     val state = composerSendState(isStreaming, canSend)
+    val description = stringResource(
+        when (state) {
+            ComposerSendState.Streaming -> R.string.chat_stop_generating
+            ComposerSendState.Ready -> R.string.chat_send_message
+            ComposerSendState.Idle -> R.string.chat_send_message_disabled
+        }
+    )
+    val onClick = {
+        when (state) {
+            ComposerSendState.Streaming -> onCancel()
+            ComposerSendState.Ready -> onSend()
+            ComposerSendState.Idle -> Unit
+        }
+    }
+    val glass = LocalGlassScope.current
+    if (glass != null) {
+        glass.GlassButton(
+            onClick = onClick,
+            enabled = state != ComposerSendState.Idle,
+            containerColor = when (state) {
+                ComposerSendState.Streaming -> scheme.errorContainer
+                ComposerSendState.Ready -> scheme.primary
+                ComposerSendState.Idle -> scheme.surfaceContainerHigh
+            },
+            contentColor = when (state) {
+                ComposerSendState.Streaming -> scheme.onErrorContainer
+                ComposerSendState.Ready -> scheme.onPrimary
+                ComposerSendState.Idle -> scheme.onSurfaceVariant
+            },
+            // A circle sends, a rounded square stops.
+            cornerRadius = if (state == ComposerSendState.Streaming) 14.dp else 24.dp,
+            group = glassGroup,
+            modifier = modifier.semantics { contentDescription = description }
+        ) {
+            ComposerSendIcon(streaming = state == ComposerSendState.Streaming)
+        }
+        return
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
@@ -180,22 +222,8 @@ internal fun ComposerSendButton(
         label = "composerSendContent"
     )
 
-    val description = stringResource(
-        when (state) {
-            ComposerSendState.Streaming -> R.string.chat_stop_generating
-            ComposerSendState.Ready -> R.string.chat_send_message
-            ComposerSendState.Idle -> R.string.chat_send_message_disabled
-        }
-    )
-
     Button(
-        onClick = {
-            when (state) {
-                ComposerSendState.Streaming -> onCancel()
-                ComposerSendState.Ready -> onSend()
-                ComposerSendState.Idle -> Unit
-            }
-        },
+        onClick = onClick,
         shape = shape,
         modifier = modifier
             .size(48.dp)
@@ -219,32 +247,38 @@ internal fun ComposerSendButton(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            AnimatedContent(
-                targetState = state == ComposerSendState.Streaming,
-                transitionSpec = {
-                    (fadeIn(animationSpec = ExpressiveMotion.Effects.alpha()) +
-                        scaleIn(animationSpec = ExpressiveMotion.Spatial.scale(), initialScale = 0.6f))
-                        .togetherWith(
-                            fadeOut(animationSpec = ExpressiveMotion.Effects.alpha()) +
-                                scaleOut(animationSpec = ExpressiveMotion.Effects.alpha(), targetScale = 0.6f)
-                        )
-                },
-                label = "composerSendIcon"
-            ) { streaming ->
-                if (streaming) {
-                    Icon(
-                        imageVector = Icons.Filled.Stop,
-                        contentDescription = null,
-                        modifier = Modifier.size(ExpressiveSizes.IconLarge)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = null,
-                        modifier = Modifier.size(ExpressiveSizes.IconLarge)
-                    )
-                }
-            }
+            ComposerSendIcon(streaming = state == ComposerSendState.Streaming)
+        }
+    }
+}
+
+/** Send, turning into stop while a reply is written. */
+@Composable
+private fun ComposerSendIcon(streaming: Boolean) {
+    AnimatedContent(
+        targetState = streaming,
+        transitionSpec = {
+            (fadeIn(animationSpec = ExpressiveMotion.Effects.alpha()) +
+                scaleIn(animationSpec = ExpressiveMotion.Spatial.scale(), initialScale = 0.6f))
+                .togetherWith(
+                    fadeOut(animationSpec = ExpressiveMotion.Effects.alpha()) +
+                        scaleOut(animationSpec = ExpressiveMotion.Effects.alpha(), targetScale = 0.6f)
+                )
+        },
+        label = "composerSendIcon"
+    ) { showStop ->
+        if (showStop) {
+            Icon(
+                imageVector = Icons.Filled.Stop,
+                contentDescription = null,
+                modifier = Modifier.size(ExpressiveSizes.IconLarge)
+            )
+        } else {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.Send,
+                contentDescription = null,
+                modifier = Modifier.size(ExpressiveSizes.IconLarge)
+            )
         }
     }
 }

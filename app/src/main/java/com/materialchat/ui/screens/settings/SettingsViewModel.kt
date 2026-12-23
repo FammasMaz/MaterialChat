@@ -217,9 +217,10 @@ class SettingsViewModel @Inject constructor(
                             appPreferences.pitchBlackDark,
                             appPreferences.neuralExpressive,
                             appPreferences.plainReplies,
-                            appPreferences.chatSummaries
-                        ) { pitchBlackDark, neuralExpressive, plainReplies, chatSummaries ->
-                            SurfaceFlags(pitchBlackDark, neuralExpressive, plainReplies, chatSummaries)
+                            appPreferences.chatSummaries,
+                            appPreferences.glassControls
+                        ) { pitchBlackDark, neuralExpressive, plainReplies, chatSummaries, glassControls ->
+                            SurfaceFlags(pitchBlackDark, neuralExpressive, plainReplies, chatSummaries, glassControls)
                         }
                     ) { dynamicColorEnabled, themePalette, chatBubbleStyle, controlShapeStyle, surfaceFlags ->
                         AppearancePrefs(
@@ -230,7 +231,8 @@ class SettingsViewModel @Inject constructor(
                             surfaceFlags.pitchBlackDark,
                             surfaceFlags.neuralExpressive,
                             surfaceFlags.plainReplies,
-                            surfaceFlags.chatSummaries
+                            surfaceFlags.chatSummaries,
+                            surfaceFlags.glassControls
                         )
                     },
                     combine(
@@ -291,6 +293,7 @@ class SettingsViewModel @Inject constructor(
                         neuralExpressive = appearancePrefs.neuralExpressive,
                         plainReplies = appearancePrefs.plainReplies,
                         chatSummaries = appearancePrefs.chatSummaries,
+                        glassControls = appearancePrefs.glassControls,
                         hapticsEnabled = toggles.haptics,
                         notificationsEnabled = toggles.notifications,
                         aiGeneratedTitlesEnabled = toggles.aiTitles,
@@ -390,6 +393,7 @@ class SettingsViewModel @Inject constructor(
                         neuralExpressive = data.neuralExpressive,
                         plainReplies = data.plainReplies,
                         chatSummaries = data.chatSummaries,
+                        glassControls = data.glassControls,
                         dynamicColorEnabled = data.dynamicColorEnabled,
                         isDynamicColorSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                         hapticsEnabled = data.hapticsEnabled,
@@ -1010,6 +1014,19 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /** Makes the floating controls glass, or solid again. */
+    fun updateGlassControls(enabled: Boolean) {
+        viewModelScope.launch {
+            try {
+                appPreferences.setGlassControls(enabled)
+            } catch (e: Exception) {
+                _events.emit(SettingsEvent.ShowSnackbar(
+                    message = CopyRules.failureLine("save the glass setting")
+                ))
+            }
+        }
+    }
+
     /**
      * Shows or hides the line about each chat in the chat list.
      */
@@ -1544,6 +1561,7 @@ class SettingsViewModel @Inject constructor(
         val neuralExpressive: Boolean = AppPreferences.DEFAULT_NEURAL_EXPRESSIVE,
         val plainReplies: Boolean = AppPreferences.DEFAULT_PLAIN_REPLIES,
         val chatSummaries: Boolean = AppPreferences.DEFAULT_CHAT_SUMMARIES,
+        val glassControls: Boolean = AppPreferences.DEFAULT_GLASS_CONTROLS,
         val hapticsEnabled: Boolean,
         val notificationsEnabled: Boolean,
         val aiGeneratedTitlesEnabled: Boolean,
@@ -1589,14 +1607,16 @@ class SettingsViewModel @Inject constructor(
         val pitchBlackDark: Boolean,
         val neuralExpressive: Boolean,
         val plainReplies: Boolean,
-        val chatSummaries: Boolean
+        val chatSummaries: Boolean,
+        val glassControls: Boolean
     )
 
     private data class SurfaceFlags(
         val pitchBlackDark: Boolean,
         val neuralExpressive: Boolean,
         val plainReplies: Boolean,
-        val chatSummaries: Boolean
+        val chatSummaries: Boolean,
+        val glassControls: Boolean
     )
 
     /**

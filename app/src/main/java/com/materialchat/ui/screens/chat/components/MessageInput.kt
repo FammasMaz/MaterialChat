@@ -83,6 +83,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.semantics.Role
@@ -98,6 +100,13 @@ import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.rememberHapticFeedback
+import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
+import com.materialchat.ui.glass.GlassAppearance
+import com.materialchat.ui.glass.GlassButton
+import com.materialchat.ui.glass.GlassGroup
+import com.materialchat.ui.glass.LocalGlassScope
+import com.materialchat.ui.glass.rememberGlassTint
+import com.materialchat.ui.glass.sizedFor
 import com.materialchat.ui.navigation.LocalAnimatedVisibilityScope
 import com.materialchat.ui.navigation.LocalSharedTransitionScope
 import com.materialchat.ui.navigation.SHARED_ELEMENT_FAB_TO_INPUT
@@ -185,6 +194,10 @@ fun MessageInput(
         }
     }
 
+    // With "Glass controls" the row is one piece of glass per control, sharing one surface.
+    val glass = LocalGlassScope.current
+    val glassGroup = remember { GlassGroup(mergeRadius = 0.dp) }
+
     // M3 Expressive: Transparent container, edge-to-edge with nav bar padding
     Column(
         modifier = modifier
@@ -266,6 +279,8 @@ fun MessageInput(
                         chatButtonShape.toExpressiveShapeToken(ExpressiveShapeToken.CookieSoft)
                     },
                     startAngle = if (imageActionMenuExpanded) 12 else 30,
+                    glassGroup = glassGroup,
+                    active = imageActionMenuExpanded,
                     onClick = {
                         haptics.perform(HapticPattern.MORPH_TRANSITION, hapticsEnabled)
                         imageActionMenuExpanded = !imageActionMenuExpanded
@@ -306,7 +321,7 @@ fun MessageInput(
             
             // Container morph only for brand-new chats (empty thread). Existing chats
             // skip it so predictive-back does not fight the shared bounds transition.
-            val pillModifier = if (shouldAutoFocus && sharedTransitionScope != null && animatedVisibilityScope != null && sharedContentState != null) {
+            val pillModifier = if (glass == null && shouldAutoFocus && sharedTransitionScope != null && animatedVisibilityScope != null && sharedContentState != null) {
                 with(sharedTransitionScope) {
                     basePillModifier
                         .sharedBounds(
@@ -342,13 +357,12 @@ fun MessageInput(
                 label = "composerFieldRadius"
             )
             val fieldShape = remember(fieldRadius) { SquircleShape(fieldRadius) }
-            Surface(
+            ComposerField(
                 modifier = pillModifier,
                 shape = fieldShape,
+                radius = fieldRadius,
                 color = fieldColor,
-                // Match FAB elevation so the morph does not pop flat after landing.
-                tonalElevation = 3.dp,
-                shadowElevation = 0.dp
+                glassGroup = glassGroup
             ) {
                 BasicTextField(
                     value = inputText,
@@ -405,6 +419,7 @@ fun MessageInput(
                 reasoningEffort = reasoningEffort,
                 enabled = !isStreaming,
                 onReasoningEffortChange = onReasoningEffortChange,
+                glassGroup = glassGroup,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             )
 
@@ -420,7 +435,8 @@ fun MessageInput(
                 onCancel = {
                     haptics.perform(HapticPattern.GESTURE_END, hapticsEnabled)
                     onCancel()
-                }
+                },
+                glassGroup = glassGroup
             )
         }
 
@@ -428,10 +444,51 @@ fun MessageInput(
         if (showTokenCounter) {
             TokenCounter(
                 text = inputText,
-                modifier = Modifier.fillMaxWidth()
+                modifier = if (glass == null) Modifier.fillMaxWidth() else {
+                    // Messages pass behind the glass message box, so the count brings its own page.
+                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, CircleShape)
+                }
             )
         }
     }
+}
+
+/** The container of the message box: solid, or glass. */
+@Composable
+private fun ComposerField(
+    shape: Shape,
+    radius: androidx.compose.ui.unit.Dp,
+    color: androidx.compose.ui.graphics.Color,
+    glassGroup: GlassGroup,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val glass = LocalGlassScope.current
+    if (glass == null) {
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = color,
+            // Match FAB elevation so the morph does not pop flat after landing.
+            tonalElevation = 3.dp,
+            shadowElevation = 0.dp,
+            content = content
+        )
+        return
+    }
+    val tint = rememberGlassTint(color, MaterialTheme.colorScheme.onSurfaceVariant, GLASS_TEXT_CONTRAST)
+    // The corner's spring dips below its target; a corner cannot.
+    val corner = radius.coerceAtLeast(0.dp)
+    Box(
+        modifier = with(glass) {
+            modifier.glass(
+                cornerRadius = corner,
+                tint = tint,
+                group = glassGroup,
+                appearance = GlassAppearance().sizedFor(48.dp)
+            )
+        }.clip(RoundedCornerShape(corner))
+    ) { content() }
 }
 
 @Composable
@@ -445,8 +502,29 @@ private fun InputShapeButton(
     startAngle: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    iconRotation: Float = 0f
+    iconRotation: Float = 0f,
+    glassGroup: GlassGroup? = null,
+    active: Boolean = false
 ) {
+    val glass = LocalGlassScope.current
+    if (glass != null) {
+        glass.GlassButton(
+            onClick = onClick,
+            enabled = enabled,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            cornerRadius = if (active) 14.dp else 24.dp,
+            group = glassGroup,
+            modifier = modifier.semantics { this.contentDescription = contentDescription }
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.graphicsLayer { rotationZ = iconRotation }
+            )
+        }
+        return
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val animatedContainerColor by animateColorAsState(
@@ -675,7 +753,8 @@ private fun ReasoningEffortSelector(
     reasoningEffort: ReasoningEffort,
     enabled: Boolean,
     onReasoningEffortChange: (ReasoningEffort) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    glassGroup: GlassGroup? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     var menuVisible by remember { mutableStateOf(false) }
@@ -794,9 +873,28 @@ private fun ReasoningEffortSelector(
         }
     }
 
+    // Use filled icon for higher thinking intensity, outlined for lower
+    val reasoningIcon = when (selectedEffort) {
+        ReasoningEffort.NONE, ReasoningEffort.LOW -> Icons.Outlined.Lightbulb
+        else -> Icons.Filled.Lightbulb
+    }
+    val onToggle = { if (enabled) { haptics.perform(HapticPattern.CLICK); expanded = !expanded } }
+    val glass = LocalGlassScope.current
+
     Box(modifier = modifier) {
-        Surface(
-            onClick = { if (enabled) { haptics.perform(HapticPattern.CLICK); expanded = !expanded } },
+        glass?.GlassButton(
+            onClick = onToggle,
+            enabled = enabled,
+            containerColor = baseContainerColor,
+            contentColor = contentColor,
+            cornerRadius = if (expanded) 14.dp else 24.dp,
+            group = glassGroup,
+            modifier = Modifier.align(Alignment.CenterStart)
+        ) {
+            Icon(reasoningIcon, contentDescription = "Reasoning: ${selectedEffort.displayName}")
+        }
+        if (glass == null) Surface(
+            onClick = onToggle,
             enabled = enabled,
             shape = reasoningShape,
             color = containerColor,
@@ -811,13 +909,8 @@ private fun ReasoningEffortSelector(
                 }
         ) {
             Box(contentAlignment = Alignment.Center) {
-                // Use filled icon for higher thinking intensity, outlined for lower
-                val icon = when (selectedEffort) {
-                    ReasoningEffort.NONE, ReasoningEffort.LOW -> Icons.Outlined.Lightbulb
-                    else -> Icons.Filled.Lightbulb
-                }
                 Icon(
-                    imageVector = icon,
+                    imageVector = reasoningIcon,
                     contentDescription = "Reasoning: ${selectedEffort.displayName}"
                 )
             }

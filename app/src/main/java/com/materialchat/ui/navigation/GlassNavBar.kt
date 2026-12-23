@@ -1,0 +1,182 @@
+package com.materialchat.ui.navigation
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import com.materialchat.ui.components.HapticPattern
+import com.materialchat.ui.components.rememberHapticFeedback
+import com.materialchat.ui.glass.GlassAppearance
+import com.materialchat.ui.glass.GlassButton
+import com.materialchat.ui.glass.GlassGroup
+import com.materialchat.ui.glass.GlassScope
+import com.materialchat.ui.glass.glassShrink
+import com.materialchat.ui.glass.rememberGlassTint
+import com.materialchat.ui.glass.sizedFor
+import com.materialchat.ui.theme.LocalNavigationHapticsEnabled
+import kotlin.math.roundToInt
+
+private fun between(start: Float, end: Float, fraction: Float) = start + (end - start) * fraction
+
+private val BarHeight = 64.dp
+private val FabSize = 56.dp
+/** M3's corner of a 56dp FAB. */
+private val FabCorner = 16.dp
+private val FabGap = 8.dp
+/** Where M3 puts a lone FAB. */
+private val FabEndMargin = 16.dp
+/** How far the bar and the + button reach for each other halfway through folding; 0 at rest. */
+private val TravelMerge = 60.dp
+
+/**
+ * [MaterialChatNavBar] made of glass. Bar and + button are two shapes of one surface: scrolling down
+ * folds the bar into the button, which slides to the end corner, and scrolling up pours it out again.
+ *
+ * @param visible false shrinks the whole bar away (inside a chat).
+ */
+@Composable
+internal fun GlassScope.GlassNavBar(
+    visible: Boolean,
+    currentRoute: String?,
+    onTabSelected: (TopLevelTab) -> Unit,
+    onNewChat: () -> Unit,
+    onNewChatLongPress: () -> Unit,
+    expanded: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val shown = animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+        label = "glassNavBarShown"
+    )
+    val gone by remember { derivedStateOf { shown.value < 0.01f } }
+    if (!visible && gone) return
+
+    val haptics = rememberHapticFeedback()
+    val hapticsEnabled = LocalNavigationHapticsEnabled.current
+    val scheme = MaterialTheme.colorScheme
+    val appearance = remember { GlassAppearance().sizedFor(FabSize) }
+    val group = remember { GlassGroup(mergeRadius = 0.dp) }
+    // 1 = bar and button side by side, 0 = the bar is inside the button.
+    val expansion = remember { Animatable(if (expanded) 1f else 0f) }
+    LaunchedEffect(expanded) {
+        expansion.animateTo(
+            targetValue = if (expanded) 1f else 0f,
+            // Playful going out, calm coming in.
+            animationSpec = spring(
+                dampingRatio = if (expanded) Spring.DampingRatioLowBouncy else Spring.DampingRatioNoBouncy,
+                stiffness = 160f,
+                visibilityThreshold = 0.0001f
+            )
+        )
+    }
+    LaunchedEffect(group) {
+        snapshotFlow { expansion.value.coerceIn(0f, 1f) }
+            .collect { e -> group.mergeRadius = TravelMerge * (4f * e * (1f - e)) }
+    }
+    // The bar's full width, for the button's place next to it while the bar is narrower.
+    val fullBarWidth = remember { IntArray(1) }
+
+    Layout(
+        modifier = modifier.glassShrink { shown.value },
+        content = {
+            Row(
+                modifier = Modifier
+                    // Keeps its size for the first third of the way, then shrinks away inside the button.
+                    .glassShrink(aboutEachCenter = true) {
+                        1f - ((1f - expansion.value - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                    }
+                    .glass(
+                        cornerRadius = BarHeight / 2,
+                        tint = rememberGlassTint(scheme.primaryContainer, scheme.onPrimaryContainer),
+                        group = group,
+                        appearance = appearance
+                    )
+                    .clip(CircleShape)
+                    // The icons leave before the shapes touch.
+                    .graphicsLayer { alpha = (1f - (1f - expansion.value) / 0.2f).coerceIn(0f, 1f) }
+                    .then(if (expanded) Modifier else Modifier.clearAndSetSemantics { })
+                    .layout { measurable, constraints ->
+                        val bar = measurable.measure(constraints.copy(minWidth = 0))
+                        fullBarWidth[0] = bar.width
+                        val width = between(FabSize.toPx(), bar.width.toFloat(), expansion.value.coerceIn(0f, 1f)).roundToInt()
+                        layout(width, bar.height) { bar.place((width - bar.width) / 2, 0) }
+                    }
+                    .height(BarHeight)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TopLevelTab.entries.forEach { tab ->
+                    ToolbarDestinationPill(
+                        tab = tab,
+                        selected = currentRoute == tab.route,
+                        expanded = true,
+                        onClick = { if (expanded && visible) onTabSelected(tab) }
+                    )
+                }
+            }
+            GlassButton(
+                onClick = {
+                    haptics.perform(HapticPattern.CLICK, hapticsEnabled)
+                    onNewChat()
+                },
+                onLongClickLabel = "Choose a persona",
+                onLongClick = {
+                    haptics.perform(HapticPattern.LONG_PRESS, hapticsEnabled)
+                    onNewChatLongPress()
+                },
+                containerColor = scheme.primary,
+                contentColor = scheme.onPrimary,
+                enabled = visible,
+                size = FabSize,
+                cornerRadius = FabCorner,
+                group = group,
+                appearance = appearance,
+                modifier = Modifier.semantics { contentDescription = "New chat" }
+            ) {
+                Icon(imageVector = Icons.Filled.Add, contentDescription = null)
+            }
+        }
+    ) { measurables, constraints ->
+        val gap = FabGap.roundToPx()
+        val fab = measurables[1].measure(Constraints())
+        val bar = measurables[0].measure(
+            Constraints(maxWidth = (constraints.maxWidth - gap - fab.width).coerceAtLeast(0))
+        )
+        val fold = 1f - expansion.value
+        val beside = (constraints.maxWidth + fullBarWidth[0] + gap - fab.width) / 2f
+        val corner = (constraints.maxWidth - FabEndMargin.roundToPx() - fab.width).toFloat()
+        val fabX = between(beside, corner, fold)
+        val barEnd = between(fabX - gap, fabX + fab.width, fold)
+        layout(constraints.maxWidth, bar.height) {
+            bar.placeRelative((barEnd - bar.width).roundToInt(), 0)
+            // Last, so a folded bar never takes its touches.
+            fab.placeRelative(fabX.roundToInt(), (bar.height - fab.height) / 2)
+        }
+    }
+}

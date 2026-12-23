@@ -5,7 +5,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -14,6 +16,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -27,8 +33,10 @@ import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -40,6 +48,10 @@ import androidx.compose.ui.unit.dp
 import com.materialchat.R
 import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.rememberHapticFeedback
+import com.materialchat.ui.glass.GlassButton
+import com.materialchat.ui.glass.GlassScope
+import com.materialchat.ui.glass.LocalGlassScope
+import com.materialchat.ui.glass.glassShrink
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.particles.rememberParticleMotionGate
 
@@ -82,6 +94,20 @@ fun ScrollToBottomFab(
     unreadCount: Int = 0
 ) {
     val haptics = rememberHapticFeedback()
+    val glass = LocalGlassScope.current
+    if (glass != null) {
+        glass.GlassScrollButton(
+            visible = visible,
+            hasNewContent = hasNewContent,
+            badgeLabel = scrollFabBadgeLabel(unreadCount),
+            onClick = {
+                haptics.perform(HapticPattern.CLICK, hapticsEnabled)
+                onClick()
+            },
+            modifier = modifier
+        )
+        return
+    }
 
     AnimatedVisibility(
         visible = visible,
@@ -184,6 +210,63 @@ fun ScrollToBottomFab(
                 ),
                 interactionSource = interactionSource
             )
+        }
+    }
+}
+
+/** The button as glass: it grows out of its own centre and shrinks away again. */
+@Composable
+private fun GlassScope.GlassScrollButton(
+    visible: Boolean,
+    hasNewContent: Boolean,
+    badgeLabel: String?,
+    onClick: () -> Unit,
+    modifier: Modifier
+) {
+    val shown = animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = spring(dampingRatio = if (visible) 0.6f else 1f, stiffness = 380f),
+        label = "glassScrollButtonShown"
+    )
+    val gone by remember { derivedStateOf { shown.value < 0.01f } }
+    if (!visible && gone) return
+    Box(modifier) {
+        GlassButton(
+            onClick = onClick,
+            enabled = visible,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.glassShrink { shown.value }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = if (hasNewContent) 16.dp else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BadgedBox(
+                    badge = {
+                        if (badgeLabel != null) {
+                            Badge(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.semantics {
+                                    contentDescription = "$badgeLabel unread messages"
+                                }
+                            ) {
+                                Text(text = badgeLabel, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.chat_scroll_to_bottom)
+                    )
+                }
+                if (hasNewContent) {
+                    Text(text = stringResource(R.string.chat_new_messages), style = MaterialTheme.typography.labelLarge)
+                }
+            }
         }
     }
 }
