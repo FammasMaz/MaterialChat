@@ -299,6 +299,10 @@ def glass_pages(tag):
     rec = record(f"{tag}-header-fold", 10); time.sleep(.5)
     for _ in range(2): sh("input swipe 540 900 540 1700 250"); time.sleep(1.2); sh("input swipe 540 1700 540 900 250"); time.sleep(1.2)
     shot(f"{tag}-glass-header-folded"); save(rec)
+    p = find("Copy message", 5)
+    if not p: raise Exception("no buttons under the reply")
+    press = subprocess.Popen(["adb", "shell", f"input swipe {p[0]} {p[1]} {p[0]} {p[1]} 350"]); shot(f"{tag}-glass-buttons-pressed"); press.wait()
+    shot(f"{tag}-glass-notice")
 if GLASS:
     # Glass must be on for the rest; a tour of solid controls would prove nothing.
     glass_on("light")

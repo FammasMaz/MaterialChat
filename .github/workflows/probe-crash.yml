@@ -9,9 +9,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    strategy:
+      matrix:
+        include:
+          - {name: new, ref: feat/glass-4}
+          - {name: prev, ref: v2.51.2}
     steps:
       - uses: actions/checkout@v4
-        with: {ref: feat/glass}
+        with: {ref: '${{ matrix.ref }}'}
       - uses: actions/setup-java@v4
         with: {java-version: '17', distribution: temurin, cache: gradle}
       - run: |
@@ -19,24 +24,17 @@ jobs:
           sed -i '/jniLibs.excludes.add("lib\/x86/d' app/build.gradle.kts
           chmod +x gradlew
           ./gradlew assembleGithubRelease -PADS_ENABLED=false
-          mkdir out && cp app/build/outputs/apk/github/release/*.apk out/new.apk
-          # Variant: the page is painted once into a picture, and each glass control copies its part of it.
-          f=app/src/main/java/com/materialchat/ui/glass/GlassBackdrop.kt
-          sed -i 's/private val contentLayer = graphicsContext.createGraphicsLayer()/private val contentLayer = graphicsContext.createGraphicsLayer().apply { compositingStrategy = androidx.compose.ui.graphics.layer.CompositingStrategy.Offscreen }/' $f
-          grep -n Offscreen $f
-          ./gradlew assembleGithubRelease -PADS_ENABLED=false
-          cp app/build/outputs/apk/github/release/*.apk out/once.apk; ls -l out
+          mkdir out && cp app/build/outputs/apk/github/release/*.apk out/${{ matrix.name }}.apk
       - uses: actions/upload-artifact@v4
-        with: {name: apk-candidate, path: out, retention-days: 1}
+        with: {name: 'apk-candidate-${{ matrix.name }}', path: out, retention-days: 1}
   stress:
     needs: build
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {name: solid, apk: new, run: 'GLASS_ON=no python3 probe/stress.py'}
-          - {name: glass, apk: new, run: 'GLASS_ON=yes python3 probe/stress.py'}
-          - {name: glass-once, apk: once, run: 'GLASS_ON=yes python3 probe/stress.py'}
+          - {name: glass-new, apk: new, run: 'GLASS_ON=yes python3 probe/stress.py'}
+          - {name: glass-prev, apk: prev, run: 'GLASS_ON=yes python3 probe/stress.py'}
           - {name: tour, apk: new, run: 'GLASS=yes python3 probe/tour.py'}
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -46,7 +44,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: apk-new, path: old, run-id: 51306231548, github-token: '${{ secrets.GITHUB_TOKEN }}'}
       - uses: actions/download-artifact@v4
-        with: {name: apk-candidate, path: apks}
+        with: {pattern: 'apk-candidate-*', path: apks, merge-multiple: true}
       - run: mv old/new.apk apks/old.apk; [ ${{ matrix.apk }} = new ] || mv apks/${{ matrix.apk }}.apk apks/new.apk
       - run: |
           keytool -genkeypair -keystore k.jks -storepass probe1 -keypass probe1 -alias k -keyalg RSA -validity 30 -dname CN=probe
