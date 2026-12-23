@@ -1,3 +1,9 @@
+## 2.51.1 | 2026-12-23
+Improved
+- With glass controls on, the words in the thinking levels, the plus menu and other menus are easier to read over a message.
+Fixed
+- The cookie and clover glass buttons are now as big as the round buttons next to them.
+
 ## 2.51.0 | 2026-12-23
 New
 - With glass controls on, the buttons keep their playful shapes: cookie, clover and flower, now in glass.
