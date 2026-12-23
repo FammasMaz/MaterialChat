@@ -11,8 +11,8 @@ jobs:
     strategy:
       matrix:
         include:
-          - {name: new, ref: 676669fb7cb5ffa9957380117e34c3b093f0e282}
-          - {name: old, ref: v2.47.0}
+          - {name: new, ref: 339a7a4c10908b173158b4d69ab77404d0d90163}
+          - {name: old, ref: v2.48.0}
     steps:
       - uses: actions/checkout@v4
         with: {ref: '${{ matrix.ref }}', fetch-depth: 0}

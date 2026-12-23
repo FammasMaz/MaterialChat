@@ -1,5 +1,6 @@
 """Old release -> seed a large history -> measure -> update in place -> check and measure again."""
-import json, os, re, sqlite3, statistics, subprocess, sys, time, uuid
+import json, os, re, sqlite3, statistics, subprocess, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import xml.etree.ElementTree as ET
 
 PKG = "com.materialchat"
@@ -44,6 +45,43 @@ def tap(text, wait=20, required=True):
         return None
     sh(f"input tap {p[0]} {p[1]}")
     return p
+
+SENT = threading.Event()
+PROSE = "\n\n".join(f"Paragraph {i} starts here. " + "The **middle one** costs less than the `Pro` and lasts longer, so it is the one most people should look at first. " * 3 for i in range(22))
+class Fake(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a): pass
+    def answer(self, data):
+        self.send_response(200); self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+    def do_GET(self):
+        self.answer(json.dumps({"models": [{"name": n, "model": n} for n in ("test-model", "llama3.2", "qwen3:8b")]}).encode())
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        last = (req.get("messages") or [{}])[-1].get("content", "")
+        print("request", self.path, "stream", req.get("stream"), last[-60:].replace("\n", " "), flush=True)
+        if req.get("stream") is False or "title" in last.lower()[:400]:
+            m = {"role": "assistant", "content": "\U0001F4F1 Phone comparison"}
+            return self.answer(json.dumps({"model": "test-model", "message": m, "response": m["content"], "done": True}).encode())
+        self.send_response(200); self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("Transfer-Encoding", "chunked"); self.end_headers()
+        def line(o):
+            b = (json.dumps(o) + "\n").encode(); self.wfile.write(b"%x\r\n%s\r\n" % (len(b), b)); self.wfile.flush()
+        try:
+            time.sleep(1)
+            for part in re.findall(r"\s*\S+\s*", PROSE):
+                line({"message": {"role": "assistant", "content": part}, "done": False}); time.sleep(.025)
+            line({"model": "test-model", "message": {"role": "assistant", "content": ""}, "done": True})
+            self.wfile.write(b"0\r\n\r\n"); SENT.set()
+        except (BrokenPipeError, ConnectionResetError): print("client stopped the reply", flush=True)
+
+
+def cpu():
+    """Processor time of the app so far, in ms: the main thread and the whole process."""
+    pid = sh(f"pidof {PKG}").split()[0]
+    ms = lambda f: sum(map(int, sh(f"cat {f}").rsplit(")", 1)[1].split()[11:13])) * 10
+    return ms(f"/proc/{pid}/task/{pid}/stat"), ms(f"/proc/{pid}/stat")
+def used(before): return dict(zip(("main_ms", "all_ms"), (b - a for a, b in zip(before, cpu()))))
 
 def start(): return sh(f"am start -W -n {PKG}/.MainActivity")
 
@@ -105,26 +143,33 @@ def measure(name):
     shot(name + "-home")
     time.sleep(3); gfx_reset(); time.sleep(6)
     result["home_idle_6s"] = gfx()
-    gfx_reset()
+    gfx_reset(); c = cpu()
     for _ in range(4): sh("input swipe 540 1700 540 700 180"); time.sleep(.7)
-    result["home_scroll"] = gfx()
+    result["home_scroll"] = gfx() | used(c)
     result["open_chat"] = []
     for i in range(6):
         sh(f"am force-stop {PKG}"); start(); time.sleep(3)
-        p = find("Long reference chat"); gfx_reset()
+        p = find("Long reference chat"); gfx_reset(); c = cpu()
         sh(f"input tap {p[0]} {p[1]}"); time.sleep(3)
-        result["open_chat"].append(gfx())
+        result["open_chat"].append(gfx() | used(c))
     shot(name + "-chat")
-    gfx_reset()
+    gfx_reset(); c = cpu()
     for _ in range(5): sh("input swipe 540 800 540 1600 150"); time.sleep(.8)
-    result["chat_scroll"] = gfx()
+    result["chat_scroll"] = gfx() | used(c)
     shot(name + "-chat-scrolled")
     sh(f"am force-stop {PKG}"); start(); time.sleep(3); tap("Long reference chat"); time.sleep(3)
     gfx_reset(); tap("Ask anything"); time.sleep(2.5)
     result["keyboard_open"] = gfx(); shot(name + "-keyboard")
-    gfx_reset(); 
+    gfx_reset(); c = cpu()
     for w in ("hello", "there", "friend", "typing", "test"): sh(f"input text {w}%s"); time.sleep(.4)
-    result["typing"] = gfx(); shot(name + "-typed")
+    result["typing"] = gfx() | used(c); shot(name + "-typed")
+    # A long reply, written into a chat that is already long.
+    SENT.clear(); p = find("Send", 10)
+    if not p: shot(name + "-no-send"); sys.exit("no send button")
+    sh(f"input tap {p[0]} {p[1]}"); time.sleep(.5); gfx_reset(); c = cpu()
+    if not SENT.wait(150): shot(name + "-no-reply"); sys.exit("the reply was never asked for or never finished")
+    time.sleep(4)
+    result["long_reply"] = gfx() | used(c); shot(name + "-reply")
     return result
 
 def crashes(name):
@@ -137,6 +182,8 @@ for _ in range(10):  # the first call can arrive before the emulator accepts con
     if sh("id -u", check=False).strip() == "0": break
 else: sys.exit("no root")
 sh("settings put global window_animation_scale 1")
+threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 11434), Fake).serve_forever, daemon=True).start()
+adb("reverse", "tcp:11434", "tcp:11434")
 
 def block(version, turn):
     """A clean install with the same history, so no version profits from what ran before it."""
