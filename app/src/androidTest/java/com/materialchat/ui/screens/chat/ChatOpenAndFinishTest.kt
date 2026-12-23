@@ -57,6 +57,8 @@ import com.materialchat.ui.components.MathWebView
 import com.materialchat.ui.components.buildMathHtml
 import com.materialchat.ui.components.createMathWebView
 import com.materialchat.ui.screens.chat.components.SmoothStreamingText
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
