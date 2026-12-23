@@ -113,6 +113,8 @@ That is why the middle phone wins for most people. If you take many photos in th
 """
 THINKING = "The user wants a phone. I should compare price, battery and weight, then give one clear pick. Let me line up the three options and work out the cost per hour of battery."
 
+requests = []
+
 class Fake(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def log_message(self, *a): pass
@@ -124,7 +126,9 @@ class Fake(BaseHTTPRequestHandler):
     def do_POST(self):
         req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         last = (req.get("messages") or [{}])[-1].get("content", "")
-        print("request", self.path, "stream", req.get("stream"), last[-60:].replace("\n", " "), flush=True)
+        names = any("[[chat:" in (m.get("content") or "") for m in req.get("messages") or []) or "[[chat:" in (req.get("system") or "")
+        requests.append((self.path, bool(req.get("stream")), names, last[-60:]))
+        print("request", self.path, "stream", req.get("stream"), "asks for a title", names, last[-60:].replace("\n", " "), flush=True)
         if req.get("stream") is False or "title" in last.lower()[:400]:
             m = {"role": "assistant", "content": "\U0001F4F1 Phone comparison"}
             return self.answer(json.dumps({"model": "test-model", "message": m, "response": m["content"], "done": True}).encode())
@@ -137,6 +141,7 @@ class Fake(BaseHTTPRequestHandler):
             for part in re.findall(r"\S+\s*", THINKING):
                 line({"message": {"role": "assistant", "content": "", "thinking": part}, "done": False}); time.sleep(.05)
             text = REPLY * (4 if "long" in last else 1)
+            if names: text += "\n[[chat: \U0001F4F1 | Phone comparison | Choosing between three phones by price and battery]]"
             for k, part in enumerate(re.findall(r"\s*\S+\s*", text)):
                 line({"message": {"role": "assistant", "content": part}, "done": False}); time.sleep(.04)
                 if k == 24: time.sleep(1.5)  # a pause in the middle of the answer
@@ -183,6 +188,7 @@ def chat(tag):
     rec = record(f"{tag}-reply", 34); time.sleep(1); send("Which phone should I buy")
     for i in range(5): time.sleep(2.2); shot(f"{tag}-reply-live-{i}")
     save(rec); step(f"{tag}-reply-done", 3)
+    if any("[[" in (n.get("text") or "") for n in nodes()): raise Exception("part of the title line is on screen")
     sh("input keyevent 111", check=False); time.sleep(1)
     if go("Redo with different", f"{tag}-redo", 5): back()
     sh("input swipe 540 900 540 1700 250"); step(f"{tag}-reply-middle")
@@ -204,12 +210,35 @@ def follow_up(tag):
     sh(f"input tap {p[0]} {p[1]}" if p else f"input tap {int(w * .92)} {int(h * .94)}")
     step(f"{tag}-long-stopped", 2.5)
 
+def leave_mid_answer(tag):
+    """Go home while the answer is written: its row must get a name, a line and a dot, and lose the dot once opened."""
+    fresh(); before = len(requests); go("New chat", None, 10); time.sleep(1.5); send("Which phone should I buy")
+    time.sleep(4); sh("input keyevent 111", check=False); time.sleep(.5); back(); step(f"{tag}-home-while-answering", .5)
+    time.sleep(14); step(f"{tag}-home-new-answer")
+    sent = requests[before:]
+    print("requests for one new chat:", sent, flush=True)
+    if len(sent) != 1 or not sent[0][2]: raise Exception(f"expected one request that asks for the title: {sent}")
+    if not find("New answer", 5): raise Exception("no dot")
+    if not find("Choosing between three phones", 5): raise Exception("no line about the chat")
+    go("Phone comparison"); time.sleep(2); back(); step(f"{tag}-home-answer-seen", 2)
+    if find("New answer", 2): raise Exception("the dot stayed")
+
+def title_settings(tag):
+    fresh(); go("Settings"); time.sleep(1.5)
+    for label in ("Model assignments", "Replies without bubbles"):
+        for _ in range(12):
+            if find(label, 1): break
+            sh("input swipe 540 1700 540 800 300"); time.sleep(.6)
+        step(f"{tag}-settings-{label.split()[0].lower()}")
+        if label == "Model assignments":
+            go(label, f"{tag}-model-assignments", 5); back(); time.sleep(1)
+
 for _ in range(10):  # the first call can arrive before the emulator accepts connections
     adb("wait-for-device"); adb("root", check=False); time.sleep(4); adb("wait-for-device")
     if sh("id -u", check=False).strip() == "0": break
 else: sys.exit("no root")
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 11434), Fake).serve_forever, daemon=True).start()
-adb("install", "apks/new.apk"); start(); time.sleep(4)
+adb("install", "apks/old.apk"); start(); time.sleep(4)
 if not find("Welcome to Material", 120):
     shot("no-welcome"); open(f"{OUT}/logcat.txt", "w").write(adb("logcat", "-d"))
     print([n.get("text") for n in nodes()]); sys.exit("no welcome screen")
@@ -218,6 +247,8 @@ for _ in range(5):
     if find("Skip and explore the app", 1): break
     sh("input swipe 540 1700 540 600 300"); time.sleep(1)
 time.sleep(1); tap("Skip and explore the app"); time.sleep(4); seed()
+print("update:", adb("install", "-r", "apks/new.apk").strip()); fresh(); step("updated-home")
+if not find("The quick answer is", 5): print("NO LINE FOR OLD CHATS", flush=True)
 adb("reverse", "tcp:11434", "tcp:11434"); adb("logcat", "-c", check=False)
 failed = []
 def run(f, *a):
@@ -225,8 +256,8 @@ def run(f, *a):
     except (SystemExit, Exception) as e:
         failed.append(f"{f.__name__}{a}: {e!r}"); print("FAILED", failed[-1], flush=True)
         shot("failed-" + f.__name__ + "-" + a[0])
-run(home, "light"); run(chat, "light"); run(follow_up, "light")
-sh("cmd uimode night yes"); run(home, "dark"); run(chat, "dark")
+run(home, "light"); run(chat, "light"); run(follow_up, "light"); run(leave_mid_answer, "light"); run(title_settings, "light")
+sh("cmd uimode night yes"); run(home, "dark"); run(chat, "dark"); run(leave_mid_answer, "dark")
 sh("cmd uimode night no"); sh("settings put system font_scale 1.5"); run(home, "bigtext"); run(chat, "bigtext")
 sh("settings put system font_scale 1.0")
 sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); fresh(); step("landscape-home"); sh("input swipe 1200 900 1200 350 300"); time.sleep(1); step("landscape-home-scrolled"); go("Phone comparison", "landscape-chat", 6)
