@@ -106,6 +106,7 @@ import com.materialchat.domain.model.Attachment
 import com.materialchat.util.AttachmentImporter
 import com.materialchat.util.AttachmentLimits
 import com.materialchat.util.CameraCapture
+import com.materialchat.domain.model.ChatVsPhase
 import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.util.normalizeStreamingTextBoundary
 import com.materialchat.domain.model.StreamingState
@@ -130,6 +131,10 @@ import com.materialchat.ui.screens.chat.components.ExportBottomSheet
 import com.materialchat.ui.screens.chat.components.FusionModelSelector
 import com.materialchat.ui.screens.chat.components.FusionProgressView
 import com.materialchat.ui.screens.chat.components.MessageBubble
+import com.materialchat.ui.screens.chat.components.ModelCard
+import com.materialchat.ui.screens.chat.components.VsActions
+import com.materialchat.ui.screens.chat.components.VsQuestion
+import com.materialchat.ui.screens.chat.components.VsReplySlot
 import com.materialchat.ui.screens.chat.components.MessageInput
 import com.materialchat.ui.screens.chat.components.RedoModelPickerSheet
 import com.materialchat.ui.screens.chat.components.DateSeparator
@@ -233,6 +238,17 @@ fun ChatScreen(
     // result is already a file we own. A cancelled capture deletes the empty target.
     // Saved: turning the phone inside the camera restarts this screen, and the photo was lost.
     var cameraTargetPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var isModelCardOpen by rememberSaveable { mutableStateOf(false) }
+    // The provider whose chip was tapped, or null for the whole list.
+    var modelCardProvider by rememberSaveable { mutableStateOf<String?>(null) }
+    val vsActions = remember(viewModel) {
+        VsActions(
+            onVote = viewModel::voteVs,
+            onShown = viewModel::onVsAnswerShown,
+            onRetry = viewModel::retryVs,
+            onClose = viewModel::closeVs
+        )
+    }
     val takePhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { captured: Boolean ->
@@ -424,15 +440,16 @@ fun ChatScreen(
                         modelName = state.modelName,
                         providerName = state.providerName,
                         isStreaming = state.isStreaming,
-                        availableModels = state.availableModels,
-                        isLoadingModels = state.isLoadingModels,
+                        isModelCardOpen = isModelCardOpen,
                         beautifulModelNamesEnabled = state.beautifulModelNamesEnabled,
                         hasBranches = state.hasBranches,
                         contextWindowUsage = state.contextWindowUsage,
                         onNavigateBack = { viewModel.navigateBack() },
                         onExportClick = { viewModel.showExportOptions() },
-                        onModelSelected = { model -> viewModel.changeModel(model) },
-                        onLoadModels = { viewModel.loadModels() },
+                        onModelClick = { provider ->
+                            modelCardProvider = provider
+                            isModelCardOpen = true
+                        },
                         onMindMapClick = { onNavigateToMindMap(state.conversationId) },
                         // A temporary chat never uses memory anyway.
                         canChangeMemory = state.messages.isEmpty() && !state.isEphemeral,
@@ -449,14 +466,11 @@ fun ChatScreen(
                         modelName = "",
                         providerName = "",
                         isStreaming = false,
-                        availableModels = emptyList(),
-                        isLoadingModels = false,
                         // A dead "Select model" chip stood here until the chat was loaded.
                         showModel = false,
                         onNavigateBack = { viewModel.navigateBack() },
                         onExportClick = { },
-                        onModelSelected = { },
-                        onLoadModels = { },
+                        onModelClick = { },
                         headerScrollState = headerScrollState
                     )
                 }
@@ -510,6 +524,7 @@ fun ChatScreen(
                     onSendMessage = { viewModel.sendMessage() },
                     onGenerateImage = { viewModel.generateImage() },
                     onCancelStreaming = { viewModel.cancelStreaming() },
+                    vsActions = vsActions,
                     onCopyMessage = { content ->
                         clipboardManager.setText(AnnotatedString(content))
                         viewModel.copyMessage(content)
@@ -594,10 +609,36 @@ fun ChatScreen(
                     onExportFormat = { format -> viewModel.exportConversation(format) }
                 )
 
+                // The model card: switch the model, or ask two at once
+                if (isModelCardOpen) {
+                    ModelCard(
+                        currentModel = state.modelName,
+                        models = state.availableModels,
+                        usedModels = state.usedModels,
+                        isLoading = state.isLoadingModels,
+                        showsNiceNames = state.beautifulModelNamesEnabled,
+                        provider = modelCardProvider,
+                        question = when {
+                            state.inputText.isNotBlank() || state.hasAttachments -> VsQuestion.DRAFT
+                            state.messages.any { it.message.role == MessageRole.USER } -> VsQuestion.LAST_QUESTION
+                            else -> VsQuestion.NONE
+                        },
+                        onLoadModels = { viewModel.loadModels() },
+                        onSwitch = viewModel::changeModel,
+                        onStartVs = viewModel::startVs,
+                        onDismiss = {
+                            isModelCardOpen = false
+                            // The header was only opened for its chip; the messages need the room.
+                            if (shortScreen) headerScrollState.reset(collapsed = true)
+                        }
+                    )
+                }
+
                 // Redo model picker bottom sheet
                 RedoModelPickerSheet(
                     isVisible = state.showRedoModelPicker,
                     models = state.availableModels,
+                    usedModels = state.usedModels,
                     isLoading = state.isLoadingModels,
                     currentModelName = state.modelName,
                     onModelSelected = { model -> viewModel.redoWithModel(model) },
@@ -618,6 +659,7 @@ fun ChatScreen(
                 FusionModelSelector(
                     isVisible = state.showFusionModelSelector,
                     models = state.availableModels,
+                    usedModels = state.usedModels,
                     isLoading = state.isLoadingModels,
                     selectedModelIds = state.fusionConfig.selectedModels.map { it.modelName }.toSet(),
                     judgeModelId = state.fusionConfig.judgeModel?.modelName,
@@ -701,6 +743,7 @@ internal fun ChatContent(
     onCancelEdit: () -> Unit,
     onOpenCanvas: (com.materialchat.domain.model.CanvasArtifact) -> Unit = {},
     onQuoteMessage: (String) -> Unit = {},
+    vsActions: VsActions = VsActions(),
     onClearQuote: () -> Unit = {},
     quotedMessage: com.materialchat.domain.model.Message? = null,
     onComposerHeightChange: (Int) -> Unit = {},
@@ -732,7 +775,8 @@ internal fun ChatContent(
             // The switched answer ends low on the screen, with its "1/2" switcher in view.
             listState.requestScrollToItem(openAbove, -listState.layoutInfo.viewportSize.height * 3 / 4)
         } else if (autoScrollEnabled && state.messages.isNotEmpty()) {
-            listState.requestScrollToItem(state.messages.lastIndex, END_OF_ITEM)
+            val isChoosing = state.messages.last().vs?.phase == ChatVsPhase.READY
+            listState.requestScrollToItem(state.messages.lastIndex, if (isChoosing) 0 else END_OF_ITEM)
         }
         Unit
     }
@@ -825,6 +869,27 @@ internal fun ChatContent(
         seenMessageCount = size
     }
 
+    // Two answers to choose from are read from the top. Following the end of the chat would jump
+    // to the last line whenever a swipe brings up a longer answer.
+    val openVsId = state.messages.lastOrNull()?.vs?.takeIf { it.phase == ChatVsPhase.READY }?.replyId
+    val isChoosing by rememberUpdatedState(openVsId != null)
+    var wasChoosing by remember(state.conversationId) { mutableStateOf(false) }
+    var followRevealTail by remember { mutableStateOf(false) }
+    LaunchedEffect(openVsId) {
+        if (openVsId != null) {
+            wasChoosing = true
+            autoScrollEnabled = false
+            listState.scrollIgnoringInterruption { animateScrollToItem(state.messages.lastIndex) }
+        } else if (wasChoosing) {
+            // The line that says who was who comes below the answer, where the buttons were.
+            wasChoosing = false
+            autoScrollEnabled = true
+            followRevealTail = true
+            delay(REVEAL_FOLLOW_TAIL_MS)
+            followRevealTail = false
+        }
+    }
+
     // Only re-enable auto-scroll when user returns to bottom (after scroll stops)
     LaunchedEffect(listState, state.conversationId) {
         // Before the first layout the empty list counts as "at the bottom"; that is not the user
@@ -833,7 +898,7 @@ internal fun ChatContent(
             listState.isScrollInProgress to (isAtBottom && listState.layoutInfo.totalItemsCount > 0)
         }
             .collect { (isScrolling, atBottom) ->
-                if (!isScrolling && atBottom) {
+                if (!isScrolling && atBottom && !isChoosing) {
                     autoScrollEnabled = true
                 }
             }
@@ -904,7 +969,6 @@ internal fun ChatContent(
     // revealing (a big final chunk, or a regenerate that clears the flag right after the final
     // write). Stopping the follow at the flag left the last lines below the viewport, so keep
     // following the layout for a short tail after the stream ends.
-    var followRevealTail by remember { mutableStateOf(false) }
     LaunchedEffect(isLastMessageStreaming) {
         if (isLastMessageStreaming) {
             followRevealTail = true
@@ -1074,6 +1138,7 @@ internal fun ChatContent(
                     onCancelEdit()
                 },
                 onOpenCanvas = onOpenCanvas,
+                vsActions = vsActions,
                 onQuoteMessage = onQuoteMessage,
                 contentPadding = listPadding,
                 isReplying = state.isStreaming,
@@ -1257,6 +1322,7 @@ internal fun MessageList(
     onCancelEdit: () -> Unit = {},
     onOpenCanvas: (com.materialchat.domain.model.CanvasArtifact) -> Unit = {},
     onQuoteMessage: (String) -> Unit = {},
+    vsActions: VsActions = VsActions(),
     isReplying: Boolean = false,
     onSectionToggled: () -> Unit = {},
     hapticsEnabled: Boolean = true,
@@ -1312,74 +1378,15 @@ internal fun MessageList(
             }
 
             val arriving = remember(messageItem.message.id) { arrivalTracker.shouldAnimate(messageItem.message.id) }
-            MessageBubble(
-                messageItem = messageItem,
-                onCopy = { onCopyMessage(messageItem.message.content) },
-                onRegenerate = if (messageItem.isLastAssistantMessage && !messageItem.message.isStreaming) {
-                    { onRegenerateResponse() }
-                } else {
-                    null
-                },
-                onBranch = if (!messageItem.message.isStreaming) {
-                    { onBranchFromMessage(messageItem.message.id) }
-                } else {
-                    null
-                },
-                onRedoWithModel = if (messageItem.isLastAssistantMessage && !messageItem.message.isStreaming) {
-                    { onRedoWithModel(messageItem.message.id) }
-                } else {
-                    null
-                },
-                onBookmarkToggle = if (!messageItem.message.isStreaming &&
-                    (messageItem.message.content.isNotEmpty() || messageItem.message.hasAttachments)
-                ) {
-                    { onBookmarkToggle(messageItem.message.id) }
-                } else {
-                    null
-                },
-                onBookmarkLongPress = if (!messageItem.message.isStreaming &&
-                    (messageItem.message.content.isNotEmpty() || messageItem.message.hasAttachments)
-                ) {
-                    { onBookmarkLongPress(messageItem.message.id) }
-                } else {
-                    null
-                },
-                isBookmarked = bookmarkedMessageIds.contains(messageItem.message.id),
-                onNavigatePrevious = messageItem.siblingInfo?.takeUnless { isReplying || messageItem.message.isStreaming }?.let { siblingInfo ->
-                    if (siblingInfo.currentIndex > 0) {
-                        { onNavigatePrevious(siblingInfo) }
-                    } else null
-                },
-                onNavigateNext = messageItem.siblingInfo?.takeUnless { isReplying || messageItem.message.isStreaming }?.let { siblingInfo ->
-                    if (siblingInfo.currentIndex < siblingInfo.totalCount - 1) {
-                        { onNavigateNext(siblingInfo) }
-                    } else null
-                },
-                alwaysShowThinking = alwaysShowThinking,
-                onRetry = if (messageItem.isLastAssistantMessage && messageItem.isErrored && !messageItem.message.isStreaming) {
-                    { onRegenerateResponse() }
-                } else null,
-                errorNotice = if (messageItem.isLastAssistantMessage && messageItem.isErrored) errorNotice else null,
-                // Editing asks again, so it waits until the reply on its way is finished.
-                onEdit = if (messageItem.message.role == MessageRole.USER && !isReplying) {
-                    { onStartEditing(messageItem.message.id) }
-                } else null,
-                isEditing = editingMessageId == messageItem.message.id,
-                editingText = if (editingMessageId == messageItem.message.id) editingText else "",
-                onEditingTextChange = onUpdateEditingText,
-                onSubmitEdit = onSubmitEdit,
-                onCancelEdit = onCancelEdit,
+            VsReplySlot(
+                vs = messageItem.vs,
+                result = messageItem.vsResult,
+                actions = vsActions,
                 onOpenCanvas = onOpenCanvas,
-                onQuoteMessage = if (!messageItem.message.isStreaming && messageItem.message.content.isNotEmpty()) {
-                    { onQuoteMessage(messageItem.message.id) }
-                } else null,
-                onSectionToggled = onSectionToggled,
-                hapticsEnabled = hapticsEnabled,
-                animateArrival = arriving,
                 modifier = Modifier
                     .animateItem(
                         // A new message comes from somewhere, solid: see MessageBubble's arrival.
-                        fadeInSpec = if (arriving) null else ExpressiveMotion.ListItem.FadeIn,
+                        fadeInSpec = if (arriving && messageItem.vs == null) null else ExpressiveMotion.ListItem.FadeIn,
                         // The actively streaming bubble changes height constantly; placement
                         // animation fights the resize/auto-scroll and reads as vertical jitter.
                         placementSpec = if (messageItem.message.isStreaming) {
@@ -1390,7 +1397,75 @@ internal fun MessageList(
                         fadeOutSpec = null // Instant removal to prevent ghost overlap during regeneration
                     )
                     .padding(top = topSpacing)
-            )
+            ) { bubbleModifier ->
+                MessageBubble(
+                    messageItem = messageItem,
+                    onCopy = { onCopyMessage(messageItem.message.content) },
+                    onRegenerate = if (messageItem.isLastAssistantMessage && !messageItem.message.isStreaming) {
+                        { onRegenerateResponse() }
+                    } else {
+                        null
+                    },
+                    onBranch = if (!messageItem.message.isStreaming) {
+                        { onBranchFromMessage(messageItem.message.id) }
+                    } else {
+                        null
+                    },
+                    onRedoWithModel = if (messageItem.isLastAssistantMessage && !messageItem.message.isStreaming) {
+                        { onRedoWithModel(messageItem.message.id) }
+                    } else {
+                        null
+                    },
+                    onBookmarkToggle = if (!messageItem.message.isStreaming &&
+                        (messageItem.message.content.isNotEmpty() || messageItem.message.hasAttachments)
+                    ) {
+                        { onBookmarkToggle(messageItem.message.id) }
+                    } else {
+                        null
+                    },
+                    onBookmarkLongPress = if (!messageItem.message.isStreaming &&
+                        (messageItem.message.content.isNotEmpty() || messageItem.message.hasAttachments)
+                    ) {
+                        { onBookmarkLongPress(messageItem.message.id) }
+                    } else {
+                        null
+                    },
+                    isBookmarked = bookmarkedMessageIds.contains(messageItem.message.id),
+                    onNavigatePrevious = messageItem.siblingInfo?.takeUnless { isReplying || messageItem.message.isStreaming }?.let { siblingInfo ->
+                        if (siblingInfo.currentIndex > 0) {
+                            { onNavigatePrevious(siblingInfo) }
+                        } else null
+                    },
+                    onNavigateNext = messageItem.siblingInfo?.takeUnless { isReplying || messageItem.message.isStreaming }?.let { siblingInfo ->
+                        if (siblingInfo.currentIndex < siblingInfo.totalCount - 1) {
+                            { onNavigateNext(siblingInfo) }
+                        } else null
+                    },
+                    alwaysShowThinking = alwaysShowThinking,
+                    onRetry = if (messageItem.isLastAssistantMessage && messageItem.isErrored && !messageItem.message.isStreaming) {
+                        { onRegenerateResponse() }
+                    } else null,
+                    errorNotice = if (messageItem.isLastAssistantMessage && messageItem.isErrored) errorNotice else null,
+                    // Editing asks again, so it waits until the reply on its way is finished.
+                    onEdit = if (messageItem.message.role == MessageRole.USER && !isReplying) {
+                        { onStartEditing(messageItem.message.id) }
+                    } else null,
+                    isEditing = editingMessageId == messageItem.message.id,
+                    editingText = if (editingMessageId == messageItem.message.id) editingText else "",
+                    onEditingTextChange = onUpdateEditingText,
+                    onSubmitEdit = onSubmitEdit,
+                    onCancelEdit = onCancelEdit,
+                    onOpenCanvas = onOpenCanvas,
+                    onQuoteMessage = if (!messageItem.message.isStreaming && messageItem.message.content.isNotEmpty()) {
+                        { onQuoteMessage(messageItem.message.id) }
+                    } else null,
+                    onSectionToggled = onSectionToggled,
+                    hapticsEnabled = hapticsEnabled,
+                    // The answer kept from a vs was already here, in its card.
+                    animateArrival = arriving && messageItem.vsResult == null,
+                    modifier = bubbleModifier
+                )
+            }
         }
     }
 

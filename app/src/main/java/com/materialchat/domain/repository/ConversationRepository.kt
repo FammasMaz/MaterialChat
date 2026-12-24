@@ -384,4 +384,7 @@ interface ConversationRepository {
      * @param metadata The serialized memory metadata JSON string
      */
     suspend fun updateMessageMemoryMetadata(messageId: String, metadata: String?)
+
+    /** Names of the models used last in any chat, newest first. */
+    suspend fun getRecentModelNames(): List<String>
 }

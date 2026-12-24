@@ -55,6 +55,9 @@ interface ArenaRepository {
      */
     suspend fun deleteBattle(battleId: String)
 
+    /** Removes what is left of a vs in a chat that no longer exists. */
+    suspend fun deleteBattlesOfDeletedChats()
+
     /**
      * Replaces all contender rows for a battle (one per slot).
      */

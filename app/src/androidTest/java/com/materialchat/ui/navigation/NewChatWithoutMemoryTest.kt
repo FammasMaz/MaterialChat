@@ -233,13 +233,10 @@ class NewChatWithoutMemoryTest {
                             modelName = "gpt-5",
                             providerName = "Cloud",
                             isStreaming = false,
-                            availableModels = emptyList(),
-                            isLoadingModels = false,
                             contextWindowUsage = ContextWindowUsage(),
                             onNavigateBack = {},
                             onExportClick = {},
-                            onModelSelected = {},
-                            onLoadModels = {},
+                            onModelClick = {},
                             canChangeMemory = empty,
                             onMemoryOffChange = { memoryOff = it }
                         )

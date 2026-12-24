@@ -364,6 +364,26 @@ interface MessageDao {
         return matches
     }
 
+    /**
+     * Names of the models used last, newest first. Only the newest replies are read, straight from
+     * the date index: model_name lies behind the text of a message, so going through all of them
+     * would load every long chat. Older use is taken from the model each chat was left with.
+     */
+    @Query("""
+        SELECT model_name FROM (
+            SELECT * FROM (
+                SELECT model_name, created_at AS answered_at, 0 AS changed_at FROM messages
+                WHERE role = 'ASSISTANT' AND model_name IS NOT NULL
+                ORDER BY created_at DESC LIMIT 200
+            )
+            UNION ALL
+            SELECT model_name, 0 AS answered_at, updated_at AS changed_at FROM conversations
+            WHERE EXISTS (SELECT 1 FROM messages WHERE messages.conversation_id = conversations.id)
+        )
+        GROUP BY model_name ORDER BY MAX(answered_at) DESC, MAX(changed_at) DESC
+    """)
+    suspend fun getRecentModelNames(): List<String>
+
     // ========== Insights ==========
     // A branch copies the messages before it, with their dates: the same role at the same
     // millisecond is counted once.

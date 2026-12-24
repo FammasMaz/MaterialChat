@@ -53,8 +53,6 @@ sealed interface ArenaUiState {
     data class Ready(
         val providers: List<Provider> = emptyList(),
         val availableModels: Map<String, List<AiModel>> = emptyMap(),
-        /** Model names ranked by personal usage, most used first. */
-        val usageRanking: List<String> = emptyList(),
         /** Provider whose model list is being browsed in the picker. */
         val pickerProviderId: String? = null,
         val contenders: List<ContenderUi> = emptyList(),

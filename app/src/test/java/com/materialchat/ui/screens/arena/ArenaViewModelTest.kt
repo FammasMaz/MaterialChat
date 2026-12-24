@@ -1,12 +1,11 @@
 package com.materialchat.ui.screens.arena
 
 import com.materialchat.domain.model.AiModel
-import com.materialchat.domain.model.InsightsTimeRange
 import com.materialchat.domain.model.Provider
 import com.materialchat.domain.model.ProviderType
 import com.materialchat.domain.model.StreamingState
 import com.materialchat.domain.usecase.GetArenaLeaderboardUseCase
-import com.materialchat.domain.usecase.GetConversationInsightsUseCase
+import com.materialchat.domain.usecase.GetRecentModelsUseCase
 import com.materialchat.domain.usecase.ManageProvidersUseCase
 import com.materialchat.domain.usecase.RunArenaBattleUseCase
 import com.materialchat.domain.usecase.VoteArenaBattleUseCase
@@ -40,7 +39,7 @@ class ArenaViewModelTest {
     private val battle = mockk<RunArenaBattleUseCase>()
     private val vote = mockk<VoteArenaBattleUseCase>()
     private val leaderboard = mockk<GetArenaLeaderboardUseCase>()
-    private val insights = mockk<GetConversationInsightsUseCase>()
+    private val recentModels = mockk<GetRecentModelsUseCase>()
 
     private val provider = Provider(
         id = "p1",
@@ -61,7 +60,7 @@ class ArenaViewModelTest {
         runArenaBattleUseCase = battle,
         voteArenaBattleUseCase = vote,
         getArenaLeaderboardUseCase = leaderboard,
-        getConversationInsightsUseCase = insights,
+        getRecentModels = recentModels,
         ioDispatcher = dispatcher
     )
 
@@ -87,7 +86,7 @@ class ArenaViewModelTest {
             if (attempts == 1) throw IOException("database closed") else listOf(provider)
         }
         coEvery { providers.getActiveProvider() } returns null
-        coEvery { insights(InsightsTimeRange.ALL_TIME) } throws IllegalStateException("no dao")
+        coEvery { recentModels() } returns emptyList()
         coEvery { providers.fetchModels("p1") } returns Result.success(listOf(AiModel(id = "m", providerId = "p1")))
 
         val viewModel = viewModel(dispatcher)
@@ -116,7 +115,7 @@ class ArenaViewModelTest {
         Dispatchers.setMain(dispatcher)
         coEvery { providers.getProviders() } returns listOf(provider)
         coEvery { providers.getActiveProvider() } returns provider
-        coEvery { insights(InsightsTimeRange.ALL_TIME) } throws IllegalStateException("no dao")
+        coEvery { recentModels() } returns emptyList()
         var fetches = 0
         coEvery { providers.fetchModels("p1") } answers {
             fetches++

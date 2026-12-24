@@ -57,6 +57,7 @@ object ChatErrorCopy {
     const val COULD_NOT_SHARE = CopyRules.COULD_NOT_SHARE
     const val COULD_NOT_REDO = "Could not redo with that model"
     const val COULD_NOT_UPDATE_BOOKMARK = "Could not update the bookmark"
+    const val COULD_NOT_VOTE = "Could not count your vote"
     const val COULD_NOT_RUN_FUSION = "Could not complete the fusion"
 
     /**

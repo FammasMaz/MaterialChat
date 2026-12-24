@@ -320,12 +320,9 @@ class GlassControlsTest {
                             modelName = "openai/gpt-5",
                             providerName = "Test",
                             isStreaming = false,
-                            availableModels = emptyList(),
-                            isLoadingModels = false,
                             onNavigateBack = {},
                             onExportClick = {},
-                            onModelSelected = {},
-                            onLoadModels = {},
+                            onModelClick = {},
                             headerScrollState = header
                         )
                     }

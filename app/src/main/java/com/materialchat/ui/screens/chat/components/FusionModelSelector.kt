@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.materialchat.domain.model.AiModel
+import com.materialchat.domain.util.recentlyUsedFirst
 import com.materialchat.ui.components.AppBottomSheet
 import com.materialchat.ui.components.ExpressiveButton
 import com.materialchat.ui.components.ExpressiveButtonColors
@@ -72,6 +73,7 @@ private const val MaxFusionModels = 3
  *
  * @param isVisible Whether the sheet is visible
  * @param models Available models to choose from
+ * @param usedModels Names of the models used last, newest first; they come first here
  * @param isLoading Whether models are still loading
  * @param selectedModelIds Set of currently selected model IDs
  * @param judgeModelId The currently selected judge model ID
@@ -85,6 +87,7 @@ private const val MaxFusionModels = 3
 fun FusionModelSelector(
     isVisible: Boolean,
     models: List<AiModel>,
+    usedModels: List<String>,
     isLoading: Boolean,
     selectedModelIds: Set<String>,
     judgeModelId: String?,
@@ -96,7 +99,10 @@ fun FusionModelSelector(
     if (isVisible) {
         val haptics = rememberHapticFeedback()
         val sheetState = rememberModalBottomSheetState()
-        val choices = androidx.compose.runtime.remember(models) { models.distinctBy { it.id } }
+        // Set when the sheet opens: a reply ending behind it must not move the rows.
+        val choices = androidx.compose.runtime.remember(models, usedModels.isEmpty()) {
+            models.distinctBy { it.id }.recentlyUsedFirst(usedModels) { it.id }
+        }
         val selectedCount = selectedModelIds.size
         val canStart = selectedCount in 2..MaxFusionModels && choices.any { it.id == judgeModelId } &&
             selectedModelIds.all { id -> choices.any { it.id == id } }

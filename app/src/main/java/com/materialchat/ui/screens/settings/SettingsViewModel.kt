@@ -25,7 +25,9 @@ import com.materialchat.data.repository.UpdateManager
 import com.materialchat.domain.model.AppUpdate
 import com.materialchat.domain.model.Provider
 import com.materialchat.domain.model.ProviderType
+import com.materialchat.domain.usecase.GetRecentModelsUseCase
 import com.materialchat.domain.usecase.ManageProvidersUseCase
+import com.materialchat.domain.util.recentlyUsedFirst
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -53,6 +55,7 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val manageProvidersUseCase: ManageProvidersUseCase,
+    private val getRecentModels: GetRecentModelsUseCase,
     private val appPreferences: AppPreferences,
     private val encryptedPreferences: EncryptedPreferences,
     private val updateManager: UpdateManager,
@@ -167,6 +170,7 @@ class SettingsViewModel @Inject constructor(
         )
 
         viewModelScope.launch {
+            val usedModels = getRecentModels()
             val results = mutableMapOf<String, List<com.materialchat.domain.model.AiModel>>()
             val failures = mutableListOf<String>()
             for (provider in providers) {
@@ -179,7 +183,7 @@ class SettingsViewModel @Inject constructor(
                 }
                 res.onSuccess { models ->
                     if (models.isNotEmpty()) {
-                        results[provider.id] = models.sortedBy { it.name }
+                        results[provider.id] = models.sortedBy { it.name }.recentlyUsedFirst(usedModels) { it.id }
                     }
                 }.onFailure { err ->
                     failures += provider.name
@@ -726,8 +730,9 @@ class SettingsViewModel @Inject constructor(
             )
 
             result.onSuccess { models ->
+                val usedModels = getRecentModels()
                 _formState.value = _formState.value.copy(
-                    availableModels = models.sortedBy { it.name },
+                    availableModels = models.sortedBy { it.name }.recentlyUsedFirst(usedModels) { it.id },
                     isFetchingModels = false,
                     modelsError = null
                 )

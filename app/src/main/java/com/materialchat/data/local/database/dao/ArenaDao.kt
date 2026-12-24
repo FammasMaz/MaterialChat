@@ -33,6 +33,10 @@ interface ArenaDao {
     @Query("DELETE FROM arena_battles WHERE id = :battleId")
     suspend fun deleteBattleById(battleId: String)
 
+    /** A vs held in a chat is stored as "chat-" and the id of that chat. */
+    @Query("DELETE FROM arena_battles WHERE id LIKE 'chat-%' AND substr(id, 6) NOT IN (SELECT id FROM conversations)")
+    suspend fun deleteBattlesOfDeletedChats()
+
     @Query("SELECT * FROM arena_battles ORDER BY created_at DESC")
     fun getAllBattles(): Flow<List<ArenaBattleEntity>>
 
