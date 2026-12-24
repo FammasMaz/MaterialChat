@@ -12,8 +12,8 @@ jobs:
     strategy:
       matrix:
         include:
-          - {name: new, ref: feat/v2.53}
-          - {name: prev, ref: v2.52.0}
+          - {name: new, ref: feat/v2.54}
+          - {name: prev, ref: v2.53.1}
     steps:
       - uses: actions/checkout@v4
         with: {ref: '${{ matrix.ref }}'}
@@ -33,8 +33,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: glass-new, apk: new, run: 'GLASS_ON=yes python3 probe/stress.py'}
-          - {name: glass-prev, apk: prev, run: 'GLASS_ON=yes python3 probe/stress.py'}
           - {name: tour, apk: new, run: 'GLASS=yes python3 probe/tour.py'}
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest

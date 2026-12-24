@@ -310,14 +310,31 @@ def glass_pages(tag):
     if not p: raise Exception("no buttons under the reply")
     press = subprocess.Popen(["adb", "shell", f"input swipe {p[0]} {p[1]} {p[0]} {p[1]} 350"]); shot(f"{tag}-glass-buttons-pressed"); press.wait()
     shot(f"{tag}-glass-notice")
+def glass_menus(tag):
+    """The menus that pour out of their button, as the phone shows them by itself."""
+    fresh(); go("Long reference chat"); time.sleep(3)
+    for label, name in (("Reasoning", "thinking"), ("Image actions", "plus")):
+        rec = record(f"{tag}-glass-{name}", 9); time.sleep(1); go(label); shot(f"{tag}-glass-{name}-soon"); time.sleep(3); shot(f"{tag}-glass-{name}"); save(rec); back(); time.sleep(1)
+def versus(tag):
+    """Two models answer the last question, from the card behind the model's name."""
+    fresh(); go("Phone comparison", None, 10); time.sleep(2)
+    go("Llama3.2"); time.sleep(3); go("Vs: ask two models", f"{tag}-vs-card", 10)
+    go("Ask both"); time.sleep(3); shot(f"{tag}-vs-waiting")
+    end = time.time() + 60
+    while time.time() < end and not find("B is better", 1):
+        if find("Scroll to bottom", 1): go("Scroll to bottom")
+        time.sleep(1)
+    shot(f"{tag}-vs-answers"); go("B is better"); time.sleep(3)
+    if not find("You picked B", 10): raise Exception("no result under the reply")
+    shot(f"{tag}-vs-voted")
 if GLASS:
     # Glass must be on for the rest; a tour of solid controls would prove nothing.
     glass_on("light")
-run(home, "light"); run(chat, "light"); run(follow_up, "light"); run(leave_mid_answer, "light")
+run(home, "light"); run(chat, "light"); run(follow_up, "light"); run(leave_mid_answer, "light"); run(versus, "light")
 if not GLASS: run(title_settings, "light")
-if GLASS: run(glass_pages, "light")
+if GLASS: run(glass_menus, "light"); run(glass_pages, "light")
 sh("cmd uimode night yes")
-if GLASS: run(glass_pages, "dark")
+if GLASS: run(glass_menus, "dark"); run(glass_pages, "dark"); run(versus, "dark")
 run(home, "dark"); run(chat, "dark"); run(leave_mid_answer, "dark")
 sh("cmd uimode night no"); sh("settings put system font_scale 1.5"); run(home, "bigtext"); run(chat, "bigtext")
 sh("settings put system font_scale 1.0")
