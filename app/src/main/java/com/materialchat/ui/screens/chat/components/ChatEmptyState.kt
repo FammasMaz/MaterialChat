@@ -1,5 +1,14 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.theme.ExpressiveSpacing
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.Animatable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -60,15 +69,42 @@ fun ChatEmptyState(
         }
     }
 
-    ExpressiveEmptyState(
-        icon = Icons.Filled.AutoAwesome,
-        title = copy.title,
-        message = copy.supporting,
-        accent = EmptyStateAccent.Primary,
-        modifier = modifier.graphicsLayer {
-            val p = entrance.value
-            scaleX = 0.92f + 0.08f * p
-            scaleY = 0.92f + 0.08f * p
+    val arrive = Modifier.graphicsLayer {
+        val p = entrance.value
+        scaleX = 0.92f + 0.08f * p
+        scaleY = 0.92f + 0.08f * p
+    }
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        if (maxHeight >= CardRoom) {
+            ExpressiveEmptyState(
+                icon = Icons.Filled.AutoAwesome,
+                title = copy.title,
+                message = copy.supporting,
+                accent = EmptyStateAccent.Primary,
+                modifier = arrive
+            )
+        } else {
+            // The keyboard is open on a small phone: the card would be squeezed until its words are gone.
+            Column(
+                modifier = arrive.padding(horizontal = ExpressiveSpacing.Gutter),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = copy.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = copy.supporting,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
-    )
+    }
 }
+
+/** The card with a message of two lines, and the space around it. */
+private val CardRoom = 264.dp
