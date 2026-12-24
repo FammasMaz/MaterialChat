@@ -131,7 +131,7 @@ internal enum class HomeSettingsSlot(
 
     // --- Full-screen error state (LoadErrorContent on HomeEmptyState) ---------------------
     // Home, settings, bookmarks and workflow execution draw it inside ExpressiveContentSurface
-    // (surfaceContainerLow); the Arena leaderboard draws it straight on the scaffold (surfaceContainer).
+    // (surfaceContainerLow); the Arena draws it straight on the scaffold (surfaceContainer).
     ErrorHeadline(ThemeContrast.BODY_TEXT, { it.surfaceContainerLow }, { it.onSurface }),
     ErrorBody(ThemeContrast.BODY_TEXT, { it.surfaceContainerLow }, { it.onSurfaceVariant }, { listOf(it.onSurface) }),
     ErrorHeadlineOnContainer(ThemeContrast.BODY_TEXT, { it.surfaceContainer }, { it.onSurface }),
