@@ -28,11 +28,9 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
 import com.materialchat.ui.theme.LocalGlassControls
 import com.materialchat.ui.theme.SquircleShape
 import com.materialchat.ui.theme.TopSquircleShape
@@ -174,16 +172,12 @@ internal fun DrawScope.drawFlatGlass(shapes: List<GlassBounds>, appearance: Glas
  * fade in the chain, so it follows them. Does nothing with "Glass controls" off.
  *
  * @param interactionSource lights up where it is pressed.
- * @param height for a button lower than its 48dp touch target: the height of the part you see.
+ * A control smaller than its 48dp touch target needs `touchTarget()` before it, or the edge goes around that.
  */
 @Composable
-fun Modifier.glassSheen(
-    shape: Shape,
-    interactionSource: InteractionSource? = null,
-    height: Dp = Dp.Unspecified
-): Modifier =
+fun Modifier.glassSheen(shape: Shape, interactionSource: InteractionSource? = null): Modifier =
     if (LocalGlassControls.current && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        this then GlassSheenElement(shape, interactionSource, height, MaterialTheme.colorScheme.surface.luminance() < 0.5f)
+        this then GlassSheenElement(shape, interactionSource, MaterialTheme.colorScheme.surface.luminance() < 0.5f)
     } else {
         this
     }
@@ -192,19 +186,17 @@ fun Modifier.glassSheen(
 private data class GlassSheenElement(
     val shape: Shape,
     val interactionSource: InteractionSource?,
-    val height: Dp,
     val darkPage: Boolean
 ) : ModifierNodeElement<GlassSheenNode>() {
-    override fun create() = GlassSheenNode(shape, interactionSource, height, darkPage)
+    override fun create() = GlassSheenNode(shape, interactionSource, darkPage)
 
-    override fun update(node: GlassSheenNode) = node.update(shape, interactionSource, height, darkPage)
+    override fun update(node: GlassSheenNode) = node.update(shape, interactionSource, darkPage)
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class GlassSheenNode(
     private var shape: Shape,
     private var interactionSource: InteractionSource?,
-    private var height: Dp,
     private var darkPage: Boolean
 ) : Modifier.Node(), DrawModifierNode {
     private val press = Animatable(0f)
@@ -217,9 +209,8 @@ private class GlassSheenNode(
         watching = null
     }
 
-    fun update(shape: Shape, interactionSource: InteractionSource?, height: Dp, darkPage: Boolean) {
+    fun update(shape: Shape, interactionSource: InteractionSource?, darkPage: Boolean) {
         this.shape = shape
-        this.height = height
         this.darkPage = darkPage
         if (interactionSource !== this.interactionSource) {
             this.interactionSource = interactionSource
@@ -246,23 +237,18 @@ private class GlassSheenNode(
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        val seen = if (height.isSpecified && height < TouchTarget && size.height <= TouchTarget.toPx()) {
-            Size(size.width, height.toPx())
-        } else {
-            size
-        }
-        val corners = glassCorners(shape, seen, layoutDirection, this) ?: return
-        val appearance = GlassAppearance().sizedFor(seen.minDimension.toDp().coerceAtMost(SheenHeight))
+        val corners = glassCorners(shape, size, layoutDirection, this) ?: return
+        val appearance = GlassAppearance().sizedFor(size.minDimension.toDp().coerceAtMost(SheenHeight))
         val light = press.value * GLASS_GLOW
         val glass = GlassBounds(
             center = Offset(size.width / 2f, size.height / 2f),
-            halfSize = seen / 2f,
+            halfSize = size / 2f,
             cornerRadii = corners,
             tint = Color.Transparent,
             glow = if (light > 0.01f) GlassGlow(pressedAt, light) else null
         )
         // At rest only the edge has something to draw, and a long reply is mostly not edge.
-        val parts = if (glass.glow != null || seen != size) null else edgeParts(size, corners, appearance.bevelWidth.toPx() * GLASS_EDGE_REACH + 1f)
+        val parts = if (glass.glow != null) null else edgeParts(size, corners, appearance.bevelWidth.toPx() * GLASS_EDGE_REACH + 1f)
         drawGlassEdge(glass, appearance, darkPage, parts, SheenStrength)
     }
 }
@@ -272,7 +258,6 @@ private const val SheenStrength = 0.6f
 
 /** Glass taller than this keeps the bevel of this height: a card is a sheet, not a pillow. */
 private val SheenHeight = 56.dp
-private val TouchTarget = 48.dp
 
 /** How bright the light under a finger is. */
 internal const val GLASS_GLOW = 0.3f

@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.settings.components
 
+import androidx.compose.material3.SplitButtonShapes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -239,7 +240,8 @@ fun ProviderCard(
                         trailingButton = {
                             SplitButtonDefaults.TonalTrailingButton(
                                 checked = actionsExpanded,
-                                onCheckedChange = { actionsExpanded = it }
+                                onCheckedChange = { actionsExpanded = it },
+                                shapes = ProviderMenuButtonShapes
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.ArrowDropDown,
@@ -278,6 +280,18 @@ fun ProviderCard(
         }
     }
 }
+
+/**
+ * Material's own shapes for this button, with the round end in dp instead of in percent. Material asks
+ * for the corners once before the button has a size; half of nothing is a square corner, and it often
+ * stayed square. The end is cut down to half the button's height.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private val ProviderMenuButtonShapes = SplitButtonShapes(
+    shape = RoundedCornerShape(topStart = 4.dp, topEnd = 40.dp, bottomEnd = 40.dp, bottomStart = 4.dp),
+    pressedShape = RoundedCornerShape(topStart = 12.dp, topEnd = 40.dp, bottomEnd = 40.dp, bottomStart = 12.dp),
+    checkedShape = RoundedCornerShape(40.dp)
+)
 
 /**
  * Icon representing the provider type.

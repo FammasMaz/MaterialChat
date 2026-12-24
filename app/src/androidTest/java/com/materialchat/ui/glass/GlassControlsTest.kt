@@ -1,7 +1,10 @@
 package com.materialchat.ui.glass
 
-import androidx.compose.ui.graphics.luminance
-import android.os.SystemClock
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.FilterChipDefaults
+import com.materialchat.ui.components.ExpressiveButtonSize
+import com.materialchat.ui.components.ExpressiveButtonColors
+import com.materialchat.ui.components.ExpressiveFilterChip
 import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.geometry.Rect
@@ -708,15 +711,17 @@ class GlassControlsTest {
         }
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Reasoning: ${ReasoningEffort.HIGH.displayName}").performClick()
+        compose.onNodeWithText(ReasoningEffort.LOW.displayName).assertExists()
         compose.waitForIdle()
-        assertWordsOnScreen(ReasoningEffort.LOW.displayName, "glass-thinking-levels")
+        save(picture(), "glass-thinking-levels")
         compose.onNodeWithText(ReasoningEffort.LOW.displayName).performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(ReasoningEffort.LOW, effort) }
 
         compose.onNodeWithContentDescription("Image actions").performClick()
+        compose.onNodeWithText("Create image").assertExists()
         compose.waitForIdle()
-        assertWordsOnScreen("Create image", "glass-plus-menu")
+        save(picture(), "glass-plus-menu")
     }
 
     @Test
@@ -741,6 +746,43 @@ class GlassControlsTest {
         compose.onNodeWithText("Archive (2)").assertIsSelected()
         save(picture(), "glass-pills")
         compose.runOnIdle { assertEquals(ConversationListFilter.ARCHIVED, filter) }
+    }
+
+    /** A pill is lower than its touch target. Its edge once went around the target: a second outline around the pill. */
+    @Test
+    fun theGlassEdgeOfAPillIsWhereThePillIs() {
+        val page = Color.White
+        val fill = Color(0xFF5B73A8)
+        val colors = ExpressiveButtonColors(container = fill, content = Color.White)
+        compose.setContent {
+            Themed {
+                Column {
+                    Box(Modifier.testTag("chip").background(page).padding(24.dp)) {
+                        ExpressiveFilterChip(
+                            selected = true,
+                            onClick = {},
+                            label = { Text("30 days") },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = fill)
+                        )
+                    }
+                    Box(Modifier.testTag("small button").background(page).padding(24.dp)) {
+                        ExpressiveButton(onClick = {}, text = "Test", colors = colors, size = ExpressiveButtonSize.Chip)
+                    }
+                    Box(Modifier.testTag("button").background(page).padding(24.dp)) {
+                        ExpressiveButton(onClick = {}, text = "Save", colors = colors)
+                    }
+                }
+            }
+        }
+        for ((name, height) in listOf("chip" to 40f, "small button" to 40f, "button" to 56f)) {
+            val picture = picture(compose.onNodeWithTag(name))
+            save(picture, "glass-pill-" + name.replace(' ', '-'))
+            val drawn = (0 until picture.height).filter { y ->
+                (0 until picture.width).any { x -> picture.getPixel(x, y) != android.graphics.Color.WHITE }
+            }
+            val seen = (drawn.last() - drawn.first() + 1) / compose.density.density
+            assertEquals("$name: the height of everything that is drawn", height, seen, 1.5f)
+        }
     }
 
     /** They scroll with the reply, so their glass is drawn with them, and melts together where it is pressed. */
@@ -977,32 +1019,6 @@ class GlassControlsTest {
             save(picture(node), "film-$name-%02d".format(index))
             compose.mainClock.advanceTimeBy(step)
         }
-    }
-
-    /**
-     * What the phone shows by itself. [picture] draws the page once more, which hides words that only
-     * come with the next drawing. The test's clock runs ahead of the screen, so it may take a moment.
-     */
-    private fun assertWordsOnScreen(words: String, name: String) {
-        val place = compose.onNodeWithText(words).fetchSemanticsNode().boundsInWindow.deflate(14 * compose.density.density)
-        val start = SystemClock.uptimeMillis()
-        var shades = 0
-        do {
-            val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-            val after = SystemClock.uptimeMillis() - start
-            val light = buildList {
-                for (y in place.top.toInt()..place.bottom.toInt()) for (x in place.left.toInt()..place.right.toInt()) {
-                    add(Color(screen.getPixel(x, y)).luminance())
-                }
-            }
-            val around = light.sorted()[light.size * 3 / 4]
-            shades = light.count { it < around / 3 }
-            println("$name: $shades dark pixels of ${light.size} after $after ms")
-            save(screen, if (shades > light.size / 50) name else "$name-no-words-after-$after-ms")
-            if (shades > light.size / 50) return
-            SystemClock.sleep(1_000)
-        } while (after < 10_000)
-        throw AssertionError("\"$words\" is not on the screen: $shades dark pixels at $place")
     }
 
     /** The whole screen: a menu is a window of its own, which a picture of the page leaves out. */

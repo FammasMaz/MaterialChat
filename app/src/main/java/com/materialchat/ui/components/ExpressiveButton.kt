@@ -129,71 +129,77 @@ fun ExpressiveButton(
     val containerShape = shape ?: RoundedCornerShape(cornerRadius)
     val expressivePadding = remember(size) { PaddingValues(horizontal = size.inset, vertical = 0.dp) }
 
+    val control = modifier.defaultMinSize(minHeight = size.minHeight).scale(scale)
+        .touchTarget().glassSheen(containerShape, interactionSource)
+
     when (style) {
         ExpressiveButtonStyle.Filled -> {
-            Button(
-                onClick = clickWithHaptics,
-                modifier = modifier.defaultMinSize(minHeight = size.minHeight).scale(scale)
-                    .glassSheen(containerShape, interactionSource, size.minHeight),
-                enabled = enabled,
-                shape = containerShape,
-                colors = if (colors != null) {
-                    ButtonDefaults.buttonColors(containerColor = colors.container, contentColor = colors.content)
-                } else {
-                    ButtonDefaults.buttonColors()
-                },
-                interactionSource = interactionSource,
-                contentPadding = expressivePadding
-            ) {
-                ButtonContent(
-                    text = text,
-                    leadingIcon = leadingIcon,
-                    trailingIcon = trailingIcon,
-                    iconSize = size.icon
-                )
+            WithoutTouchTarget {
+                Button(
+                    onClick = clickWithHaptics,
+                    modifier = control,
+                    enabled = enabled,
+                    shape = containerShape,
+                    colors = if (colors != null) {
+                        ButtonDefaults.buttonColors(containerColor = colors.container, contentColor = colors.content)
+                    } else {
+                        ButtonDefaults.buttonColors()
+                    },
+                    interactionSource = interactionSource,
+                    contentPadding = expressivePadding
+                ) {
+                    ButtonContent(
+                        text = text,
+                        leadingIcon = leadingIcon,
+                        trailingIcon = trailingIcon,
+                        iconSize = size.icon
+                    )
+                }
             }
         }
 
         ExpressiveButtonStyle.FilledTonal -> {
-            FilledTonalButton(
-                onClick = clickWithHaptics,
-                modifier = modifier.defaultMinSize(minHeight = size.minHeight).scale(scale)
-                    .glassSheen(containerShape, interactionSource, size.minHeight),
-                enabled = enabled,
-                shape = containerShape,
-                colors = if (colors != null) {
-                    ButtonDefaults.filledTonalButtonColors(containerColor = colors.container, contentColor = colors.content)
-                } else {
-                    ButtonDefaults.filledTonalButtonColors()
-                },
-                interactionSource = interactionSource,
-                contentPadding = expressivePadding
-            ) {
-                ButtonContent(
-                    text = text,
-                    leadingIcon = leadingIcon,
-                    trailingIcon = trailingIcon,
-                    iconSize = size.icon
-                )
+            WithoutTouchTarget {
+                FilledTonalButton(
+                    onClick = clickWithHaptics,
+                    modifier = control,
+                    enabled = enabled,
+                    shape = containerShape,
+                    colors = if (colors != null) {
+                        ButtonDefaults.filledTonalButtonColors(containerColor = colors.container, contentColor = colors.content)
+                    } else {
+                        ButtonDefaults.filledTonalButtonColors()
+                    },
+                    interactionSource = interactionSource,
+                    contentPadding = expressivePadding
+                ) {
+                    ButtonContent(
+                        text = text,
+                        leadingIcon = leadingIcon,
+                        trailingIcon = trailingIcon,
+                        iconSize = size.icon
+                    )
+                }
             }
         }
 
         ExpressiveButtonStyle.Outlined -> {
-            OutlinedButton(
-                onClick = clickWithHaptics,
-                modifier = modifier.defaultMinSize(minHeight = size.minHeight).scale(scale)
-                    .glassSheen(containerShape, interactionSource, size.minHeight),
-                enabled = enabled,
-                shape = containerShape,
-                interactionSource = interactionSource,
-                contentPadding = expressivePadding
-            ) {
-                ButtonContent(
-                    text = text,
-                    leadingIcon = leadingIcon,
-                    trailingIcon = trailingIcon,
-                    iconSize = size.icon
-                )
+            WithoutTouchTarget {
+                OutlinedButton(
+                    onClick = clickWithHaptics,
+                    modifier = control,
+                    enabled = enabled,
+                    shape = containerShape,
+                    interactionSource = interactionSource,
+                    contentPadding = expressivePadding
+                ) {
+                    ButtonContent(
+                        text = text,
+                        leadingIcon = leadingIcon,
+                        trailingIcon = trailingIcon,
+                        iconSize = size.icon
+                    )
+                }
             }
         }
 

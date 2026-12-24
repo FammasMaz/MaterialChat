@@ -99,19 +99,23 @@ fun ExpressiveFilterChip(
         { haptics.perform(hapticPattern); onClick() }
     }
     val (scale, shape) = rememberChipPress(interactionSource)
-    FilterChip(
-        selected = selected,
-        onClick = clickWithHaptics,
-        label = label,
-        modifier = modifier.height(ExpressiveChipDefaults.Height).scale(scale).glassSheen(shape, interactionSource),
-        enabled = enabled,
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
-        shape = shape,
-        colors = colors,
-        border = border,
-        interactionSource = interactionSource
-    )
+    val control = modifier.height(ExpressiveChipDefaults.Height).scale(scale)
+        .touchTarget().glassSheen(shape, interactionSource)
+    WithoutTouchTarget {
+        FilterChip(
+            selected = selected,
+            onClick = clickWithHaptics,
+            label = label,
+            modifier = control,
+            enabled = enabled,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            shape = shape,
+            colors = colors,
+            border = border,
+            interactionSource = interactionSource
+        )
+    }
 }
 
 /**
@@ -134,16 +138,20 @@ fun ExpressiveAssistChip(
         { haptics.perform(HapticPattern.CLICK); onClick() }
     }
     val (scale, shape) = rememberChipPress(interactionSource)
-    AssistChip(
-        onClick = clickWithHaptics,
-        label = label,
-        modifier = modifier.height(ExpressiveChipDefaults.Height).scale(scale).glassSheen(shape, interactionSource),
-        enabled = enabled,
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
-        shape = shape,
-        colors = colors,
-        border = border,
-        interactionSource = interactionSource
-    )
+    val control = modifier.height(ExpressiveChipDefaults.Height).scale(scale)
+        .touchTarget().glassSheen(shape, interactionSource)
+    WithoutTouchTarget {
+        AssistChip(
+            onClick = clickWithHaptics,
+            label = label,
+            modifier = control,
+            enabled = enabled,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            shape = shape,
+            colors = colors,
+            border = border,
+            interactionSource = interactionSource
+        )
+    }
 }
