@@ -42,8 +42,9 @@ internal class GlassSurface(private val graphicsContext: GraphicsContext) {
      * Draws [backdrop] (in the scope's pixels) under [bounds], filtered through [effect]. The
      * effect's coordinates are local to [bounds]' top-left. [page] fills what the backdrop leaves
      * empty, such as a page that is still fading in: glass takes an empty pixel for a black one.
+     * The glass itself is only drawn within [drawn].
      */
-    fun DrawScope.draw(bounds: IntRect, page: Color, effect: RenderEffect, backdrop: DrawScope.() -> Unit) {
+    fun DrawScope.draw(bounds: IntRect, drawn: IntRect, page: Color, effect: RenderEffect, backdrop: DrawScope.() -> Unit) {
         val left = bounds.left.toFloat()
         val top = bounds.top.toFloat()
         layer.record(size = bounds.size) {
@@ -53,7 +54,7 @@ internal class GlassSurface(private val graphicsContext: GraphicsContext) {
         layer.renderEffect = effect.asComposeRenderEffect()
         // Android runs a shader effect over everything inside the clip, not just over the layer.
         // Without this one, each small button would paint the whole screen on every frame.
-        clipRect(left, top, bounds.right.toFloat(), bounds.bottom.toFloat()) {
+        clipRect(drawn.left.toFloat(), drawn.top.toFloat(), drawn.right.toFloat(), drawn.bottom.toFloat()) {
             translate(left, top) { drawLayer(layer) }
         }
     }
