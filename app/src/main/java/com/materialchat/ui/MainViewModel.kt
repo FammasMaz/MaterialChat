@@ -7,14 +7,11 @@ import androidx.lifecycle.viewModelScope
 import com.materialchat.BuildConfig
 import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.data.monetization.MonetizationManager
-import com.materialchat.domain.model.Persona
 import com.materialchat.domain.usecase.CreateConversationUseCase
-import com.materialchat.domain.usecase.ManagePersonasUseCase
 import com.materialchat.ui.whatsnew.WhatsNew
 import com.materialchat.ui.whatsnew.WhatsNewRelease
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +31,6 @@ data class MainError(val message: String, val offerSettings: Boolean = false)
 @HiltViewModel
 class MainViewModel @Inject constructor(
     private val createConversationUseCase: CreateConversationUseCase,
-    private val managePersonasUseCase: ManagePersonasUseCase,
     private val appPreferences: AppPreferences,
     monetizationManager: MonetizationManager,
     @ApplicationContext private val appContext: Context
@@ -45,13 +41,6 @@ class MainViewModel @Inject constructor(
 
     private val _showError = MutableSharedFlow<MainError>()
     val showError = _showError.asSharedFlow()
-
-    /** Whether the persona picker bottom sheet is visible. */
-    private val _showPersonaPicker = MutableStateFlow(false)
-    val showPersonaPicker: StateFlow<Boolean> = _showPersonaPicker.asStateFlow()
-
-    /** Reactive list of all personas for the picker. */
-    val personas: Flow<List<Persona>> = managePersonasUseCase.observeAllPersonas()
 
     /** Premium state used by the app shell to decide whether ads should be shown. */
     val premiumState = monetizationManager.premiumState
@@ -84,9 +73,6 @@ class MainViewModel @Inject constructor(
         _whatsNew.value = emptyList()
         viewModelScope.launch { appPreferences.setWhatsNewSeenVersion(BuildConfig.VERSION_NAME) }
     }
-
-    fun showPersonaPicker() { _showPersonaPicker.value = true }
-    fun hidePersonaPicker() { _showPersonaPicker.value = false }
 
     fun createNewConversation() {
         viewModelScope.launch {
@@ -124,21 +110,6 @@ class MainViewModel @Inject constructor(
             } catch (e: Exception) {
                 _showError.emit(MainError(CopyRules.failureLine("create the chat")))
             }
-            _showPersonaPicker.value = false
-        }
-    }
-
-    fun createNewConversationWithPersona(personaId: String) {
-        viewModelScope.launch {
-            try {
-                val conversationId = createConversationUseCase.withPersona(personaId)
-                _navigateToChat.emit(conversationId)
-            } catch (e: IllegalStateException) {
-                _showError.emit(MainError("No provider configured", offerSettings = true))
-            } catch (e: Exception) {
-                _showError.emit(MainError(CopyRules.failureLine("create the chat")))
-            }
-            _showPersonaPicker.value = false
         }
     }
 }

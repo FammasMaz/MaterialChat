@@ -32,7 +32,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.NorthEast
@@ -97,15 +96,13 @@ fun ExploreScreen(
     onNavigateToBookmarks: () -> Unit,
     onNavigateToGeneratedImages: () -> Unit,
     onNavigateToWorkflows: () -> Unit,
-    onNavigateToPersonas: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val features = remember(
         onNavigateToInsights,
         onNavigateToBookmarks,
         onNavigateToGeneratedImages,
-        onNavigateToWorkflows,
-        onNavigateToPersonas
+        onNavigateToWorkflows
     ) {
         listOf(
             ExploreFeature(
@@ -139,15 +136,8 @@ fun ExploreScreen(
                 description = "Run prompt chains for repeatable tasks.",
                 icon = Icons.Filled.AccountTree,
                 onClick = onNavigateToWorkflows,
-                tone = ExploreTone.Neutral
-            ),
-            ExploreFeature(
-                title = "Personas",
-                eyebrow = "Style",
-                description = "Shape how assistants answer across chats.",
-                icon = Icons.Filled.Face,
-                onClick = onNavigateToPersonas,
-                tone = ExploreTone.Secondary
+                tone = ExploreTone.Neutral,
+                isWide = true
             )
         )
     }

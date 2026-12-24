@@ -85,6 +85,7 @@ data class ConversationEntity(
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
 
+    // Unused since personas were removed; see MIGRATION_27_28 for why the column stays.
     @ColumnInfo(name = "persona_id", defaultValue = "NULL")
     val personaId: String? = null,
 

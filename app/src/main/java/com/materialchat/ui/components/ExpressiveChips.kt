@@ -14,8 +14,6 @@ import androidx.compose.material3.ChipColors
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.SelectableChipColors
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -29,8 +27,8 @@ import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.theme.ExpressiveSizes
 
 /**
- * The chip class as one family (W8 part 3; W6 audit F4): `ExpressiveFilterChip`,
- * `ExpressiveAssistChip` and `ExpressiveSuggestionChip` wrap the M3 chips so every site gets
+ * The chip class as one family (W8 part 3; W6 audit F4): `ExpressiveFilterChip` and
+ * `ExpressiveAssistChip` wrap the M3 chips so every site gets
  * the same capsule ([ExpressiveShapes.Chip]), the same height ([ExpressiveSizes.Chip.Height],
  * 40dp, not the M3 32dp default), the same press morph (capsule -> [PressedRadius] on
  * `ExpressiveMotion.Press.Shape`, scale dip on `Press.Scale`) and the click haptic every
@@ -57,7 +55,7 @@ object ExpressiveChipDefaults {
 }
 
 /**
- * The shared press state of the three chips: scale on `Press.Scale`, corner radius on
+ * The shared press state of the chips: scale on `Press.Scale`, corner radius on
  * `Press.Shape`, and the resting shape is the chip capsule token itself (not an equal-looking
  * copy) so a `shape ==` check against [ExpressiveShapes.Chip] holds while the chip is at rest.
  */
@@ -143,38 +141,6 @@ fun ExpressiveAssistChip(
         enabled = enabled,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
-        shape = shape,
-        colors = colors,
-        border = border,
-        interactionSource = interactionSource
-    )
-}
-
-/**
- * M3 [SuggestionChip] at the chip class: 40dp capsule, press morph, click haptic.
- */
-@Composable
-fun ExpressiveSuggestionChip(
-    onClick: () -> Unit,
-    label: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    icon: @Composable (() -> Unit)? = null,
-    colors: ChipColors = SuggestionChipDefaults.suggestionChipColors(),
-    border: BorderStroke? = SuggestionChipDefaults.suggestionChipBorder(enabled)
-) {
-    val haptics = rememberHapticFeedback()
-    val interactionSource = remember { MutableInteractionSource() }
-    val clickWithHaptics = remember(haptics, onClick) {
-        { haptics.perform(HapticPattern.CLICK); onClick() }
-    }
-    val (scale, shape) = rememberChipPress(interactionSource)
-    SuggestionChip(
-        onClick = clickWithHaptics,
-        label = label,
-        modifier = modifier.height(ExpressiveChipDefaults.Height).scale(scale).glassSheen(shape, interactionSource),
-        enabled = enabled,
-        icon = icon,
         shape = shape,
         colors = colors,
         border = border,

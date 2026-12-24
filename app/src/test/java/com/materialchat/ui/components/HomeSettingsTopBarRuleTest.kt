@@ -20,7 +20,7 @@ class HomeSettingsTopBarRuleTest {
 
     private val ownedScreens = listOf(
         "ui/screens/conversations", "ui/screens/settings", "ui/screens/bookmarks", "ui/screens/memories",
-        "ui/screens/workflows", "ui/screens/personas", "ui/screens/insights", "ui/screens/arena",
+        "ui/screens/workflows", "ui/screens/insights", "ui/screens/arena",
         "ui/screens/canvas", "ui/screens/mindmap", "ui/screens/explore", "ui/screens/search",
         "ui/screens/onboarding", "ui/screens/generatedimages"
     )

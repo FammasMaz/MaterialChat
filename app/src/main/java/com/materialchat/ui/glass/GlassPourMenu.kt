@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** The menu's button and its items are this high. */
+/** The menu's items are this high, and its button at least. */
 private val PourSize = 48.dp
 private val PourGap = 4.dp
 private val PourGapToButton = 8.dp
@@ -183,13 +183,14 @@ internal fun GlassScope.GlassPourMenu(
             val whole = line.maxIntrinsicWidth(side).coerceAtLeast(side)
             line.measure(Constraints.fixed(between(side.toFloat(), whole.toFloat(), glassUnrolled(out)).roundToInt(), side))
         }
-        layout(side, 0) {
+        val anchor = pour.button?.takeIf { it.isAttached }?.size?.width ?: side
+        layout(anchor, 0) {
             lines.forEachIndexed { index, line ->
                 val rest = -(PourGapToButton.roundToPx() + side + (lines.lastIndex - index) * step)
-                val x = if (fromEnd) side - line.width else 0
+                val x = if (fromEnd) anchor - line.width else 0
                 val y = (rest * pour.items.pieces[index].out.value.coerceAtLeast(0f)).roundToInt()
                 line.placeRelative(x, y)
-                val left = if (layoutDirection == LayoutDirection.Ltr) x else side - line.width - x
+                val left = if (layoutDirection == LayoutDirection.Ltr) x else anchor - line.width - x
                 pour.bounds[index] = Rect(left.toFloat(), y.toFloat(), (left + line.width).toFloat(), (y + line.height).toFloat())
             }
         }

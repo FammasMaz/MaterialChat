@@ -17,6 +17,7 @@ data class EncryptedBackupFile(
     val payloadBase64: String
 )
 
+/** Older files also list personas. Those keys are unknown now, so reading a file skips them. */
 @Serializable
 data class BackupPayload(
     val formatVersion: Int,
@@ -25,7 +26,6 @@ data class BackupPayload(
     val appVersionCode: Int,
     val createdAtMillis: Long,
     val providers: List<BackupProvider>,
-    val personas: List<BackupPersona>,
     val conversations: List<BackupConversation>,
     val messages: List<BackupMessage>,
     val bookmarks: List<BackupBookmark>,
@@ -45,22 +45,6 @@ data class BackupProvider(
 )
 
 @Serializable
-data class BackupPersona(
-    val id: String,
-    val name: String,
-    val emoji: String,
-    val description: String,
-    val systemPrompt: String,
-    val expertiseTags: String?,
-    val tone: String,
-    val conversationStarters: String?,
-    val colorSeed: Int?,
-    val isBuiltin: Int,
-    val createdAt: Long,
-    val updatedAt: Long
-)
-
-@Serializable
 data class BackupConversation(
     val id: String,
     val title: String,
@@ -72,7 +56,6 @@ data class BackupConversation(
     val parentId: String?,
     val branchSourceMessageId: String?,
     val createdAt: Long,
-    val personaId: String?,
     val updatedAt: Long,
     val memoryDisabled: Boolean = false,
     val isPinned: Boolean = false,
@@ -147,14 +130,13 @@ data class BackupSummary(
     val conversations: Int,
     val messages: Int,
     val bookmarks: Int,
-    val customPersonas: Int,
     val providers: Int,
     val memories: Int = 0,
     val memorySnippets: Int = 0
 ) {
     fun label(): String {
         val base = "$conversations conversations, $messages messages, " +
-            "$bookmarks bookmarks, $customPersonas personas, $providers providers"
+            "$bookmarks bookmarks, $providers providers"
         val memoryLabel = when {
             memories > 0 && memorySnippets > 0 -> "$memories memories, $memorySnippets memory snippets"
             memories > 0 -> "$memories memories"

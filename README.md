@@ -161,7 +161,7 @@ API keys are encrypted at rest using industry-standard practices:
 
 Chat history is stored locally and never transmitted to external servers beyond your configured AI providers. Android backup is disabled so local chat history and provider metadata are not copied to cloud/device backups.
 
-Manual backup files are encrypted with a user-entered password and AES-GCM/PBKDF2 before being written through Android's system file picker. Backups include non-ephemeral conversations, messages, bookmarks, custom personas, and provider metadata, but they intentionally do not include provider API keys.
+Manual backup files are encrypted with a user-entered password and AES-GCM/PBKDF2 before being written through Android's system file picker. Backups include non-ephemeral conversations, messages, bookmarks, and provider metadata, but they intentionally do not include provider API keys.
 
 ## Requirements
 

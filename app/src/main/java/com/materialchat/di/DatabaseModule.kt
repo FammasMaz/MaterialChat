@@ -8,7 +8,6 @@ import com.materialchat.data.local.database.dao.BookmarkDao
 import com.materialchat.data.local.database.dao.ConversationDao
 import com.materialchat.data.local.database.dao.MessageDao
 import com.materialchat.data.local.database.dao.MemoryDao
-import com.materialchat.data.local.database.dao.PersonaDao
 import com.materialchat.data.local.database.dao.ProviderDao
 import com.materialchat.data.local.database.dao.WorkflowDao
 import dagger.Module
@@ -27,7 +26,6 @@ import javax.inject.Singleton
  * - ConversationDao
  * - MessageDao
  * - ArenaDao
- * - PersonaDao
  * - BookmarkDao
  */
 @Module
@@ -102,15 +100,6 @@ object DatabaseModule {
     @Singleton
     fun provideArenaDao(database: MaterialChatDatabase): ArenaDao {
         return database.arenaDao()
-    }
-
-    /**
-     * Provides the PersonaDao for persona CRUD operations.
-     */
-    @Provides
-    @Singleton
-    fun providePersonaDao(database: MaterialChatDatabase): PersonaDao {
-        return database.personaDao()
     }
 
     /**

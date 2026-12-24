@@ -1,5 +1,8 @@
 package com.materialchat.ui.screens.conversations
 
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleIn
 import com.materialchat.ui.glass.GlassNeighbours
 import com.materialchat.ui.components.AppAlertDialog
 import androidx.compose.ui.semantics.selected
@@ -328,44 +331,53 @@ fun ConversationsScreen(
         }
     ) { paddingValues ->
         // Show search results when search is active, otherwise show conversation list
-        if (isSearchActive) {
-            SearchContent(
-                searchState = remember(searchUiState, uiState) { searchUiState.onlyChatsOf(uiState) },
-                paddingValues = paddingValues,
-                onRetry = { searchViewModel.retry() },
-                onResultLongClick = { metadataConversation = uiState.findConversationItem(it) },
-                onResultClick = { conversationId ->
-                    searchViewModel.clearSearch()
-                    isSearchActive = false
-                    onNavigateToChat(conversationId)
-                }
-            )
-        } else {
-            ConversationsContent(
-                uiState = uiState,
-                paddingValues = paddingValues,
-                chatsListState = chatsListState,
-                archiveListState = archiveListState,
-                onConversationClick = { viewModel.openConversation(it) },
-                onConversationLongClick = { metadataConversation = it },
-                onConversationDelete = { viewModel.deleteConversation(it) },
-                onConversationArchiveToggle = { conversation ->
-                    if (conversation.isArchived) {
-                        viewModel.unarchiveConversation(conversation)
-                    } else {
-                        viewModel.archiveConversation(conversation)
+        AnimatedContent(
+            targetState = isSearchActive,
+            transitionSpec = {
+                (fadeIn(ExpressiveMotion.Effects.alpha()) + scaleIn(ExpressiveMotion.Spatial.container(), initialScale = 0.96f))
+                    .togetherWith(fadeOut(ExpressiveMotion.Effects.fast()))
+            },
+            label = "homePage"
+        ) { searching ->
+            if (searching) {
+                SearchContent(
+                    searchState = remember(searchUiState, uiState) { searchUiState.onlyChatsOf(uiState) },
+                    paddingValues = paddingValues,
+                    onRetry = { searchViewModel.retry() },
+                    onResultLongClick = { metadataConversation = uiState.findConversationItem(it) },
+                    onResultClick = { conversationId ->
+                        searchViewModel.clearSearch()
+                        isSearchActive = false
+                        onNavigateToChat(conversationId)
                     }
-                },
-                onSelectFilter = { viewModel.selectFilter(it) },
-                onConversationSwipeRight = { conversation ->
-                    renameConversationId = conversation.id
-                    renameText = conversation.title
-                },
-                onCreateConversation = { viewModel.createNewConversation() },
-                onRetry = { viewModel.retry() },
-                onNavigateToSettings = { viewModel.navigateToSettings() },
-                onToggleGroupExpanded = { viewModel.toggleGroupExpanded(it) }
-            )
+                )
+            } else {
+                ConversationsContent(
+                    uiState = uiState,
+                    paddingValues = paddingValues,
+                    chatsListState = chatsListState,
+                    archiveListState = archiveListState,
+                    onConversationClick = { viewModel.openConversation(it) },
+                    onConversationLongClick = { metadataConversation = it },
+                    onConversationDelete = { viewModel.deleteConversation(it) },
+                    onConversationArchiveToggle = { conversation ->
+                        if (conversation.isArchived) {
+                            viewModel.unarchiveConversation(conversation)
+                        } else {
+                            viewModel.archiveConversation(conversation)
+                        }
+                    },
+                    onSelectFilter = { viewModel.selectFilter(it) },
+                    onConversationSwipeRight = { conversation ->
+                        renameConversationId = conversation.id
+                        renameText = conversation.title
+                    },
+                    onCreateConversation = { viewModel.createNewConversation() },
+                    onRetry = { viewModel.retry() },
+                    onNavigateToSettings = { viewModel.navigateToSettings() },
+                    onToggleGroupExpanded = { viewModel.toggleGroupExpanded(it) }
+                )
+            }
         }
     }
 
@@ -925,19 +937,6 @@ private fun ConversationsContent(
                     )
                 }
                 is ConversationsUiState.Success -> {
-                    val showingArchived = uiState.selectedFilter == ConversationListFilter.ARCHIVED
-                    val listState = if (showingArchived) archiveListState else chatsListState
-                    val displayedGroups = if (showingArchived) {
-                        uiState.archivedConversationGroups
-                    } else {
-                        uiState.conversationGroups
-                    }
-                    val displayedConversations = if (showingArchived) {
-                        uiState.archivedConversations
-                    } else {
-                        uiState.conversations
-                    }
-
                     Column(modifier = Modifier.fillMaxSize()) {
                         ConversationFilterBar(
                             selectedFilter = uiState.selectedFilter,
@@ -947,40 +946,69 @@ private fun ConversationsContent(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                         )
-                        if (displayedGroups.isNotEmpty()) {
-                            GroupedConversationList(
-                                groups = displayedGroups,
-                                listState = listState,
-                                onConversationClick = onConversationClick,
-                                onConversationLongClick = onConversationLongClick,
-                                onConversationDelete = onConversationDelete,
-                                onConversationArchiveToggle = onConversationArchiveToggle,
-                                onConversationSwipeRight = onConversationSwipeRight,
-                                onToggleGroupExpanded = onToggleGroupExpanded,
-                                hapticsEnabled = uiState.hapticsEnabled,
-                                modifier = Modifier.weight(1f)
-                            )
-                        } else if (displayedConversations.isNotEmpty()) {
-                            ConversationList(
-                                conversations = displayedConversations,
-                                listState = listState,
-                                onConversationClick = onConversationClick,
-                                onConversationLongClick = onConversationLongClick,
-                                onConversationDelete = onConversationDelete,
-                                onConversationArchiveToggle = onConversationArchiveToggle,
-                                onConversationSwipeRight = onConversationSwipeRight,
-                                hapticsEnabled = uiState.hapticsEnabled,
-                                modifier = Modifier.weight(1f)
-                            )
-                        } else {
-                            FilteredEmptyContent(
-                                filter = uiState.selectedFilter,
-                                hasActiveProvider = uiState.activeProvider != null,
-                                hasArchivedChats = uiState.archivedConversationGroups.isNotEmpty(),
-                                onCreateConversation = onCreateConversation,
-                                onNavigateToSettings = onNavigateToSettings,
-                                modifier = Modifier.weight(1f)
-                            )
+                        // The two lists lie next to each other, like their pills.
+                        AnimatedContent(
+                            targetState = uiState.selectedFilter,
+                            transitionSpec = {
+                                val side = if (targetState == ConversationListFilter.ARCHIVED) 1 else -1
+                                (fadeIn(ExpressiveMotion.Effects.alpha()) +
+                                    slideInHorizontally(ExpressiveMotion.Spatial.container()) { side * it / 5 })
+                                    .togetherWith(
+                                        fadeOut(ExpressiveMotion.Effects.fast()) +
+                                            slideOutHorizontally(ExpressiveMotion.Spatial.container()) { -side * it / 5 }
+                                    )
+                            },
+                            label = "homeList",
+                            modifier = Modifier.weight(1f)
+                        ) { filter ->
+                            val showingArchived = filter == ConversationListFilter.ARCHIVED
+                            val listState = if (showingArchived) archiveListState else chatsListState
+                            val displayedGroups = if (showingArchived) {
+                                uiState.archivedConversationGroups
+                            } else {
+                                uiState.conversationGroups
+                            }
+                            val displayedConversations = if (showingArchived) {
+                                uiState.archivedConversations
+                            } else {
+                                uiState.conversations
+                            }
+
+                            if (displayedGroups.isNotEmpty()) {
+                                GroupedConversationList(
+                                    groups = displayedGroups,
+                                    listState = listState,
+                                    onConversationClick = onConversationClick,
+                                    onConversationLongClick = onConversationLongClick,
+                                    onConversationDelete = onConversationDelete,
+                                    onConversationArchiveToggle = onConversationArchiveToggle,
+                                    onConversationSwipeRight = onConversationSwipeRight,
+                                    onToggleGroupExpanded = onToggleGroupExpanded,
+                                    hapticsEnabled = uiState.hapticsEnabled,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else if (displayedConversations.isNotEmpty()) {
+                                ConversationList(
+                                    conversations = displayedConversations,
+                                    listState = listState,
+                                    onConversationClick = onConversationClick,
+                                    onConversationLongClick = onConversationLongClick,
+                                    onConversationDelete = onConversationDelete,
+                                    onConversationArchiveToggle = onConversationArchiveToggle,
+                                    onConversationSwipeRight = onConversationSwipeRight,
+                                    hapticsEnabled = uiState.hapticsEnabled,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                FilteredEmptyContent(
+                                    filter = filter,
+                                    hasActiveProvider = uiState.activeProvider != null,
+                                    hasArchivedChats = uiState.archivedConversationGroups.isNotEmpty(),
+                                    onCreateConversation = onCreateConversation,
+                                    onNavigateToSettings = onNavigateToSettings,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         }
                     }
                 }

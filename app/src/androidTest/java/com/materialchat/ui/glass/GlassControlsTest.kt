@@ -254,7 +254,8 @@ class GlassControlsTest {
                         currentRoute = TopLevelTab.CHAT.route,
                         onTabSelected = { log += it.name },
                         onNewChat = { log += "new" },
-                        onNewChatLongPress = { log += "persona" },
+                        onNewChatWithoutMemory = { log += "no memory" },
+                        onTemporaryChat = {},
                         expanded = expanded,
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
@@ -268,7 +269,8 @@ class GlassControlsTest {
         compose.onNodeWithContentDescription(TopLevelTab.SETTINGS.label).performClick()
         compose.onNodeWithContentDescription("New chat").performClick()
         compose.onNodeWithContentDescription("New chat").performTouchInput { longClick() }
-        compose.runOnIdle { assertEquals(listOf("SETTINGS", "new", "persona"), log.toList()) }
+        compose.onNodeWithText("New chat without memory").performClick()
+        compose.runOnIdle { assertEquals(listOf("SETTINGS", "new", "no memory"), log.toList()) }
 
         compose.mainClock.autoAdvance = false
         expanded = false
@@ -463,7 +465,7 @@ class GlassControlsTest {
                         icon = Icons.Filled.Add,
                         contentDescription = "Create",
                         expanded = true,
-                        text = "New persona",
+                        text = "New chat",
                         modifier = Modifier.align(Alignment.BottomEnd)
                     )
                 }
@@ -473,7 +475,7 @@ class GlassControlsTest {
         save(picture(), "glass-home")
         compose.onNodeWithContentDescription("Search").performClick()
         compose.onNodeWithContentDescription("Temporary chat").performClick()
-        compose.onNodeWithText("New persona").performClick()
+        compose.onNodeWithText("New chat").performClick()
         search = true
         compose.waitForIdle()
         compose.onNode(hasSetTextAction()).performTextInput("lisbon")
@@ -662,7 +664,8 @@ class GlassControlsTest {
                             currentRoute = tab.route,
                             onTabSelected = { tab = it },
                             onNewChat = {},
-                            onNewChatLongPress = {},
+                            onNewChatWithoutMemory = {},
+                            onTemporaryChat = {},
                             expanded = true,
                             modifier = Modifier.align(Alignment.BottomCenter).testTag("bar")
                         )
@@ -676,6 +679,9 @@ class GlassControlsTest {
         compose.mainClock.autoAdvance = false
         compose.onNodeWithContentDescription(TopLevelTab.SETTINGS.label).performClick()
         film("tabs", node = compose.onNodeWithTag("bar"))
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithContentDescription("New chat").performTouchInput { longClick() }
+        film("new-chat-menu")
 
         scene = "new-chat"
         compose.mainClock.advanceTimeBy(64)
@@ -944,7 +950,6 @@ class GlassControlsTest {
             onRemoveAttachment = {},
             reasoningEffort = ReasoningEffort.HIGH,
             onReasoningEffortChange = onEffort,
-            onConversationStarterSelected = {},
             editingMessageId = null,
             editingText = "",
             onStartEditing = {},

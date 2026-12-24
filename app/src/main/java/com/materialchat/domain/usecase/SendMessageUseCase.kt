@@ -21,7 +21,6 @@ import com.materialchat.domain.model.WebSearchConfig
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.repository.LocalModelRepository
-import com.materialchat.domain.repository.PersonaRepository
 import com.materialchat.domain.repository.ProviderRepository
 import com.materialchat.domain.repository.WebSearchRepository
 import com.materialchat.domain.util.TaskModelAssignmentCodec
@@ -62,7 +61,6 @@ class SendMessageUseCase @Inject constructor(
     private val chatRepository: ChatRepository,
     private val conversationRepository: ConversationRepository,
     private val providerRepository: ProviderRepository,
-    private val personaRepository: PersonaRepository,
     private val webSearchRepository: WebSearchRepository,
     private val localModelRepository: LocalModelRepository,
     private val appPreferences: AppPreferences,
@@ -115,14 +113,6 @@ class SendMessageUseCase @Inject constructor(
                     "This on-device model is not ready. Open Settings → On-device models to download it first."
                 )
             }
-        }
-
-        // Resolve the effective system prompt: persona overrides global
-        val effectiveSystemPrompt = if (conversation.personaId != null) {
-            val persona = personaRepository.getPersonaById(conversation.personaId)
-            persona?.systemPrompt ?: systemPrompt
-        } else {
-            systemPrompt
         }
 
         // Create and save the user message (with attachments if any)
@@ -248,7 +238,7 @@ class SendMessageUseCase @Inject constructor(
         }
 
         val webSearchContext = resolveWebSearchPromptContext(
-            basePrompt = effectiveSystemPrompt,
+            basePrompt = systemPrompt,
             messages = messages,
             webSearchConfig = webSearchConfig,
             webSearchRepository = webSearchRepository

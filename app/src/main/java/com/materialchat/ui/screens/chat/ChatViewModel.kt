@@ -12,7 +12,6 @@ import com.materialchat.domain.model.Attachment
 import com.materialchat.domain.model.Bookmark
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
-import com.materialchat.domain.model.Persona
 import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.domain.model.StreamingState
 import com.materialchat.domain.util.median
@@ -26,7 +25,6 @@ import com.materialchat.domain.usecase.ExportConversationUseCase
 import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.usecase.BranchConversationUseCase
 import com.materialchat.domain.usecase.GetConversationsUseCase
-import com.materialchat.domain.usecase.ManagePersonasUseCase
 import com.materialchat.domain.usecase.ManageBookmarksUseCase
 import com.materialchat.domain.usecase.ManageProvidersUseCase
 import com.materialchat.domain.usecase.RedoWithModelUseCase
@@ -116,7 +114,6 @@ class ChatViewModel @Inject constructor(
     private val manageBookmarksUseCase: ManageBookmarksUseCase,
     private val runFusionUseCase: RunFusionUseCase,
     private val manageProvidersUseCase: ManageProvidersUseCase,
-    private val managePersonasUseCase: ManagePersonasUseCase,
     private val appPreferences: AppPreferences,
     private val encryptedPreferences: EncryptedPreferences,
     private val appNotificationManager: AppNotificationManager,
@@ -157,7 +154,6 @@ class ChatViewModel @Inject constructor(
     private var answerVersions: Map<String, SiblingInfo> = emptyMap()
     /** After switching to another version: when the question it answers was asked. */
     private var questionToShowAt: Long? = null
-    private var currentPersona: Persona? = null
     private val activeConversationId = MutableStateFlow(conversationId)
     private var isScreenShown = false
     private val overrideModel: String? = savedStateHandle[Screen.Chat.ARG_OVERRIDE_MODEL]
@@ -200,7 +196,6 @@ class ChatViewModel @Inject constructor(
         loadShowTokenCounterPreference()
         loadWebSearchPreferences()
         loadSiblings()
-        loadPersona()
         loadBookmarkStates()
         keepUnsentText()
     }
@@ -382,7 +377,6 @@ class ChatViewModel @Inject constructor(
                                 quotedMessage = previous?.quotedMessage,
                                 fusionConfig = previous?.fusionConfig ?: FusionConfig(),
                                 bookmarkedMessageIds = loadedBookmarkIds,
-                                persona = currentPersona,
                                 showTokenCounter = currentShowTokenCounter
                             )
                             val modelsMatchProvider = base.availableModels.all {
@@ -438,26 +432,6 @@ class ChatViewModel @Inject constructor(
                 _uiState.value = ChatUiState.Error(
                     message = ChatErrorCopy.COULD_NOT_LOAD_CONVERSATION
                 )
-            }
-        }
-    }
-
-    /**
-     * Loads the persona associated with the conversation (if any).
-     */
-    private fun loadPersona() {
-        viewModelScope.launch {
-            try {
-                val conversation = getConversationsUseCase.getConversation(conversationId)
-                val personaId = conversation?.personaId
-                if (personaId != null) {
-                    currentPersona = managePersonasUseCase.getPersonaById(personaId)
-                    updateSuccess { currentState ->
-                        currentState.copy(persona = currentPersona)
-                    }
-                }
-            } catch (_: Exception) {
-                // Persona loading is non-critical
             }
         }
     }
@@ -1210,6 +1184,11 @@ class ChatViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    /** Whether this chat uses memories and past chats; offered while it is still empty. */
+    fun setMemoryOff(off: Boolean) {
+        viewModelScope.launch { conversationRepository.setConversationMemoryOff(activeConversationId.value, off) }
     }
 
     /**

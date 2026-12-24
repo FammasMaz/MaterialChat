@@ -8,7 +8,6 @@ import com.materialchat.domain.model.FusionConfig
 import com.materialchat.domain.model.FusionResult
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
-import com.materialchat.domain.model.Persona
 import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.domain.model.StreamingState
 
@@ -72,7 +71,6 @@ sealed interface ChatUiState {
          * message after that answer. The chat opens just above it instead of at its end.
          */
         val openAboveMessageId: String? = null,
-        val persona: Persona? = null,
         val showAddBookmarkSheet: Boolean = false,
         val bookmarkTargetMessageId: String? = null,
         val savedBookmark: Bookmark? = null,

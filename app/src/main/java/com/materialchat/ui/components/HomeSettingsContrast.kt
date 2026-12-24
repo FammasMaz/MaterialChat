@@ -131,7 +131,7 @@ internal enum class HomeSettingsSlot(
 
     // --- Full-screen error state (LoadErrorContent on HomeEmptyState) ---------------------
     // Home, settings, bookmarks and workflow execution draw it inside ExpressiveContentSurface
-    // (surfaceContainerLow); Persona Studio draws it straight on the scaffold (surfaceContainer).
+    // (surfaceContainerLow); the Arena draws it straight on the scaffold (surfaceContainer).
     ErrorHeadline(ThemeContrast.BODY_TEXT, { it.surfaceContainerLow }, { it.onSurface }),
     ErrorBody(ThemeContrast.BODY_TEXT, { it.surfaceContainerLow }, { it.onSurfaceVariant }, { listOf(it.onSurface) }),
     ErrorHeadlineOnContainer(ThemeContrast.BODY_TEXT, { it.surfaceContainer }, { it.onSurface }),
@@ -146,9 +146,6 @@ internal enum class HomeSettingsSlot(
     // Explore hero card: the 45% primary clover reaches under the title/body column.
     ExploreHeroTitle(ThemeContrast.BODY_TEXT, { over(it.primary, 0.45f, it.primaryContainer) }, { it.onPrimaryContainer }, { listOf(it.onPrimary, it.onSurface) }),
     ExploreHeroBody(ThemeContrast.BODY_TEXT, { over(it.primary, 0.45f, it.primaryContainer) }, { it.onPrimaryContainer }, { listOf(it.onPrimary, it.onSurface) }),
-    // Persona picker rows: surfaceContainerHighest at 50% over the sheet (surfaceContainerLow).
-    PickerRowTitle(ThemeContrast.BODY_TEXT, { over(it.surfaceContainerHighest, 0.5f, it.surfaceContainerLow) }, { it.onSurface }),
-    PickerRowSupporting(ThemeContrast.BODY_TEXT, { over(it.surfaceContainerHighest, 0.5f, it.surfaceContainerLow) }, { it.onSurfaceVariant }, { listOf(it.onSurface) }),
     // Model assignments on-device status row: surfaceContainerHighest at 55% over the surfaceContainer card.
     OnDeviceRowTitle(ThemeContrast.BODY_TEXT, { over(it.surfaceContainerHighest, 0.55f, it.surfaceContainer) }, { it.onSurface }),
     OnDeviceRowMeta(ThemeContrast.BODY_TEXT, { over(it.surfaceContainerHighest, 0.55f, it.surfaceContainer) }, { it.onSurfaceVariant }, { listOf(it.onSurface) }),

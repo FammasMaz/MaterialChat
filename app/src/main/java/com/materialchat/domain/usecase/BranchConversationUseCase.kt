@@ -62,7 +62,6 @@ class BranchConversationUseCase @Inject constructor(
             icon = null, // AI will generate new icon based on branch content
             providerId = sourceConversation.providerId,
             modelName = sourceConversation.modelName,
-            personaId = sourceConversation.personaId,
             isEphemeral = sourceConversation.isEphemeral,
             memoryDisabled = sourceConversation.memoryDisabled,
             isArchived = sourceConversation.isArchived,

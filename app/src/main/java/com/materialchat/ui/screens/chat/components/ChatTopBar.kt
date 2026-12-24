@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.HistoryToggleOff
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Timer
@@ -122,6 +123,7 @@ import kotlin.math.roundToInt
  *
  * @param headerScrollState Scroll-driven fold state from [rememberChatHeaderScrollState]; null
  *   keeps the header permanently expanded.
+ * @param canChangeMemory Offers to turn memory off, or on again, in the menu.
  * The header has no container of its own: the screen draws the colour behind it, and the page alone
  * once it is folded.
  */
@@ -147,6 +149,8 @@ fun ChatTopBar(
     onModelSelected: (AiModel) -> Unit,
     onLoadModels: () -> Unit,
     onMindMapClick: () -> Unit = {},
+    canChangeMemory: Boolean = false,
+    onMemoryOffChange: (Boolean) -> Unit = {},
     headerScrollState: ChatHeaderScrollState? = null
 ) {
     val haptics = rememberHapticFeedback()
@@ -361,6 +365,22 @@ fun ChatTopBar(
                                 },
                                 leadingIcon = {
                                     Icon(imageVector = Icons.Outlined.AccountTree, contentDescription = null)
+                                }
+                            )
+                        }
+                        if (canChangeMemory) {
+                            DropdownMenuItem(
+                                text = { Text(if (isMemoryOff) "Use memory in this chat" else "Don't use memory in this chat") },
+                                onClick = {
+                                    haptics.perform(HapticPattern.CLICK)
+                                    showMenu = false
+                                    onMemoryOffChange(!isMemoryOff)
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (isMemoryOff) Icons.Outlined.History else Icons.Outlined.HistoryToggleOff,
+                                        contentDescription = null
+                                    )
                                 }
                             )
                         }

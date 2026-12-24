@@ -5,7 +5,6 @@ import com.materialchat.data.repository.BookmarkRepositoryImpl
 import com.materialchat.data.repository.ChatRepositoryImpl
 import com.materialchat.data.repository.ConversationRepositoryImpl
 import com.materialchat.data.repository.MemoryRepositoryImpl
-import com.materialchat.data.repository.PersonaRepositoryImpl
 import com.materialchat.data.repository.ProviderRepositoryImpl
 import com.materialchat.data.repository.WorkflowRepositoryImpl
 import com.materialchat.domain.repository.ArenaRepository
@@ -15,7 +14,6 @@ import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.data.localmodel.LocalModelRepositoryImpl
 import com.materialchat.domain.repository.LocalModelRepository
 import com.materialchat.domain.repository.MemoryRepository
-import com.materialchat.domain.repository.PersonaRepository
 import com.materialchat.domain.repository.ProviderRepository
 import com.materialchat.data.repository.WebSearchRepositoryImpl
 import com.materialchat.domain.repository.WebSearchRepository
@@ -57,12 +55,6 @@ abstract class RepositoryModule {
     abstract fun bindArenaRepository(
         impl: ArenaRepositoryImpl
     ): ArenaRepository
-
-    @Binds
-    @Singleton
-    abstract fun bindPersonaRepository(
-        impl: PersonaRepositoryImpl
-    ): PersonaRepository
 
     @Binds
     @Singleton

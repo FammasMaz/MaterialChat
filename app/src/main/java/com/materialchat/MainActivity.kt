@@ -80,7 +80,6 @@ import com.materialchat.ui.navigation.Screen
 import com.materialchat.ui.navigation.TopLevelTab
 import com.materialchat.ui.screens.conversations.HomeListInsets
 import com.materialchat.ui.screens.conversations.listBottomClearance
-import com.materialchat.ui.screens.personas.components.PersonaPickerSheet
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveSpacing
 import com.materialchat.ui.theme.MaterialChatTheme
@@ -380,10 +379,6 @@ fun MaterialChatApp(
     // A collapsed toolbar only comes back on a scroll, and the next screen may have nothing to scroll.
     LaunchedEffect(currentRoute) { isToolbarExpanded = true }
 
-    // Persona picker state
-    val showPersonaPicker by mainViewModel.showPersonaPicker.collectAsStateWithLifecycle()
-    val personas by mainViewModel.personas.collectAsStateWithLifecycle(initialValue = emptyList())
-
     // Collect update state if updateManager is provided
     val updateState by updateManager?.updateState?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(UpdateState.Idle) }
@@ -466,7 +461,8 @@ fun MaterialChatApp(
             currentRoute = currentRoute,
             onTabSelected = onTabSelected,
             onNewChat = { mainViewModel.createNewConversation() },
-            onNewChatLongPress = { mainViewModel.showPersonaPicker() },
+            onNewChatWithoutMemory = { mainViewModel.createConversationWithoutMemory() },
+            onTemporaryChat = { mainViewModel.createTemporaryConversation() },
             expanded = isToolbarExpanded,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -501,7 +497,8 @@ fun MaterialChatApp(
                     currentRoute = currentRoute,
                     onTabSelected = onTabSelected,
                     onNewChat = { mainViewModel.createNewConversation() },
-                    onNewChatLongPress = { mainViewModel.showPersonaPicker() },
+                    onNewChatWithoutMemory = { mainViewModel.createConversationWithoutMemory() },
+                    onTemporaryChat = { mainViewModel.createTemporaryConversation() },
                     expanded = isToolbarExpanded
                 )
             }
@@ -523,25 +520,6 @@ fun MaterialChatApp(
             ExpressiveSnackbar(snackbarData = snackbarData)
         }
 
-        // Persona picker bottom sheet
-        if (showPersonaPicker) {
-            PersonaPickerSheet(
-                personas = personas,
-                isVisible = true,
-                onDismiss = {
-                    mainViewModel.hidePersonaPicker()
-                },
-                onPersonaSelected = { persona ->
-                    mainViewModel.createNewConversationWithPersona(persona.id)
-                },
-                onNoPersona = {
-                    mainViewModel.hidePersonaPicker()
-                    mainViewModel.createNewConversation()
-                },
-                onNewChatWithoutMemory = { mainViewModel.createConversationWithoutMemory() }
-            )
-        }
-
         // After an update: what changed, once, on the home page. The short wait lets the page
         // settle, and a launch that goes straight to a chat leaves first.
         val whatsNew by mainViewModel.whatsNew.collectAsStateWithLifecycle()
@@ -556,7 +534,7 @@ fun MaterialChatApp(
                 showWhatsNew = true
             }
         }
-        if (showWhatsNew && whatsNew.isNotEmpty() && !showPersonaPicker) {
+        if (showWhatsNew && whatsNew.isNotEmpty()) {
             WhatsNewSheet(releases = whatsNew, onDismiss = mainViewModel::dismissWhatsNew)
         }
 

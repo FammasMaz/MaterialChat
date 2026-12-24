@@ -2864,7 +2864,7 @@ private fun RestoreBackupConfirmationDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Restore merges providers, custom personas, chats, messages, and bookmarks. Matching chats are replaced. API keys and images are not restored.",
+                    text = "Restore merges providers, chats, messages, and bookmarks. Matching chats are replaced. API keys and images are not restored.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

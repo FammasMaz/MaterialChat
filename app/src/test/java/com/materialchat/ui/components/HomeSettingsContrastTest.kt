@@ -106,7 +106,7 @@ class HomeSettingsContrastTest {
         for (expected in listOf(
             "StatCardLabel", "StatCardValue", "SearchMatchTitle", "SearchMatchContent", "SearchMatchBoth", "SearchHighlight",
             // W7 #6: text and icons that sit on alpha washes.
-            "ExploreHeroTitle", "ExploreHeroBody", "PickerRowTitle", "PickerRowSupporting",
+            "ExploreHeroTitle", "ExploreHeroBody",
             "OnDeviceRowTitle", "OnDeviceRowMeta", "OnDeviceRowReady",
             "MemoryTileIconPreference", "MemoryTileIconInstruction", "MemoryTileIconFact", "MemoryTileIconOther"
         )) assertTrue("missing slot $expected", expected in names)

@@ -15,7 +15,6 @@ import com.materialchat.data.local.preferences.EncryptedPreferences
 import com.materialchat.data.repository.BookmarkRepositoryImpl
 import com.materialchat.data.repository.ConversationRepositoryImpl
 import com.materialchat.data.repository.MemoryRepositoryImpl
-import com.materialchat.data.repository.PersonaRepositoryImpl
 import com.materialchat.data.repository.ProviderRepositoryImpl
 import com.materialchat.domain.model.AiModel
 import com.materialchat.domain.model.Attachment
@@ -37,7 +36,6 @@ import com.materialchat.domain.usecase.ExtractMemoriesUseCase
 import com.materialchat.domain.usecase.GenerateConversationTitleUseCase
 import com.materialchat.domain.usecase.GetConversationsUseCase
 import com.materialchat.domain.usecase.ManageBookmarksUseCase
-import com.materialchat.domain.usecase.ManagePersonasUseCase
 import com.materialchat.domain.usecase.ManageProvidersUseCase
 import com.materialchat.domain.usecase.RecallMemoriesUseCase
 import com.materialchat.domain.usecase.RedoWithModelUseCase
@@ -386,7 +384,6 @@ class ChatViewModelAttachmentCleanupTest {
     private suspend fun buildViewModel(
         persistence: ConversationRepository = repository
     ): Pair<ChatViewModel, ViewModelStore> {
-        val personas = PersonaRepositoryImpl(database.personaDao())
         val memory = MemoryRepositoryImpl(database.memoryDao(), Dispatchers.IO)
         val branches = BranchConversationUseCase(persistence)
         val title = GenerateConversationTitleUseCase(chat, persistence, providers, localModels, preferences)
@@ -394,7 +391,6 @@ class ChatViewModelAttachmentCleanupTest {
             chatRepository = chat,
             conversationRepository = persistence,
             providerRepository = providers,
-            personaRepository = personas,
             webSearchRepository = search,
             localModelRepository = localModels,
             appPreferences = preferences,
@@ -414,7 +410,7 @@ class ChatViewModelAttachmentCleanupTest {
                 getConversationsUseCase = GetConversationsUseCase(persistence),
                 sendMessageUseCase = send,
                 regenerateResponseUseCase = RegenerateResponseUseCase(
-                    chat, persistence, providers, personas, search, preferences, title, applicationScope, context
+                    chat, persistence, providers, search, preferences, title, applicationScope, context
                 ),
                 exportConversationUseCase = ExportConversationUseCase(persistence),
                 conversationRepository = persistence,
@@ -423,7 +419,6 @@ class ChatViewModelAttachmentCleanupTest {
                 manageBookmarksUseCase = ManageBookmarksUseCase(BookmarkRepositoryImpl(database.bookmarkDao())),
                 runFusionUseCase = RunFusionUseCase(chat, providers, persistence, preferences),
                 manageProvidersUseCase = ManageProvidersUseCase(providers, chat),
-                managePersonasUseCase = ManagePersonasUseCase(personas),
                 appPreferences = preferences,
                 encryptedPreferences = encryptedPreferences,
                 appNotificationManager = AppNotificationManager(context, preferences),

@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Backup files made before v2.48 lack the newer fields and must still open. */
+/** Older backup files lack newer fields, and list personas, which are gone. They must still open. */
 class BackupFormatTest {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -25,5 +25,19 @@ class BackupFormatTest {
         )
         assertEquals("hi", message.content)
         assertNull(message.generatedTokenCount)
+    }
+
+    @Test
+    fun `a file with personas still opens and keeps its chats`() {
+        val payload = json.decodeFromString<BackupPayload>(
+            """{"formatVersion":1,"databaseVersion":19,"appVersionName":"2.52.1","appVersionCode":1,"createdAtMillis":1,
+               "providers":[],
+               "personas":[{"id":"pirate","name":"Pirate","emoji":"P","description":"","systemPrompt":"Arr","expertiseTags":null,
+                 "tone":"CASUAL","conversationStarters":null,"colorSeed":null,"isBuiltin":0,"createdAt":1,"updatedAt":1}],
+               "conversations":[{"id":"c","title":"Treasure","icon":null,"providerId":null,"modelName":"m","isArchived":false,
+                 "archiveTime":null,"parentId":null,"branchSourceMessageId":null,"createdAt":1,"personaId":"pirate","updatedAt":2}],
+               "messages":[],"bookmarks":[]}"""
+        )
+        assertEquals("Treasure", payload.conversations.single().title)
     }
 }

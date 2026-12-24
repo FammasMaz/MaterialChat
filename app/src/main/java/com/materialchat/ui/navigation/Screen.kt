@@ -61,7 +61,6 @@ sealed class Screen(val route: String) {
 
     data object Arena : Screen("arena")
     data object ArenaLeaderboard : Screen("arena/leaderboard")
-    data object PersonaStudio : Screen("personas")
     data object Bookmarks : Screen("bookmarks")
     data object Memories : Screen("memories")
     data object GeneratedImages : Screen("generated-images")
@@ -112,7 +111,7 @@ sealed class Screen(val route: String) {
     }
 
     /**
-     * Explore hub screen - central navigation for Arena, Insights, Bookmarks, Workflows, Personas.
+     * Explore hub screen - central navigation for Arena, Insights, Bookmarks and Workflows.
      */
     data object Explore : Screen("explore")
 
@@ -121,7 +120,7 @@ sealed class Screen(val route: String) {
         val allScreens: List<Screen>
             get() = listOf(
                 Onboarding, Conversations, Chat, Settings,
-                Arena, ArenaLeaderboard, Insights, PersonaStudio, Bookmarks, Memories,
+                Arena, ArenaLeaderboard, Insights, Bookmarks, Memories,
                 GeneratedImages, Canvas, MindMap, Workflows, WorkflowBuilder, WorkflowExecution,
                 Explore, InteractionSettings, OnDeviceModels, ModelAssignments
             )
