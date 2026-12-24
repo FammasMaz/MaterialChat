@@ -625,7 +625,11 @@ fun ChatScreen(
                         onLoadModels = { viewModel.loadModels() },
                         onSwitch = viewModel::changeModel,
                         onStartVs = viewModel::startVs,
-                        onDismiss = { isModelCardOpen = false }
+                        onDismiss = {
+                            isModelCardOpen = false
+                            // The header was only opened for its chip; the messages need the room.
+                            if (shortScreen) headerScrollState.reset(collapsed = true)
+                        }
                     )
                 }
 
@@ -868,10 +872,21 @@ internal fun ChatContent(
     // to the last line whenever a swipe brings up a longer answer.
     val openVsId = state.messages.lastOrNull()?.vs?.takeIf { it.phase == ChatVsPhase.READY }?.replyId
     val isChoosing by rememberUpdatedState(openVsId != null)
+    var wasChoosing by remember(state.conversationId) { mutableStateOf(false) }
+    var followRevealTail by remember { mutableStateOf(false) }
     LaunchedEffect(openVsId) {
-        if (openVsId == null) return@LaunchedEffect
-        autoScrollEnabled = false
-        listState.scrollIgnoringInterruption { animateScrollToItem(state.messages.lastIndex) }
+        if (openVsId != null) {
+            wasChoosing = true
+            autoScrollEnabled = false
+            listState.scrollIgnoringInterruption { animateScrollToItem(state.messages.lastIndex) }
+        } else if (wasChoosing) {
+            // The line that says who was who comes below the answer, where the buttons were.
+            wasChoosing = false
+            autoScrollEnabled = true
+            followRevealTail = true
+            delay(REVEAL_FOLLOW_TAIL_MS)
+            followRevealTail = false
+        }
     }
 
     // Only re-enable auto-scroll when user returns to bottom (after scroll stops)
@@ -953,7 +968,6 @@ internal fun ChatContent(
     // revealing (a big final chunk, or a regenerate that clears the flag right after the final
     // write). Stopping the follow at the flag left the last lines below the viewport, so keep
     // following the layout for a short tail after the stream ends.
-    var followRevealTail by remember { mutableStateOf(false) }
     LaunchedEffect(isLastMessageStreaming) {
         if (isLastMessageStreaming) {
             followRevealTail = true

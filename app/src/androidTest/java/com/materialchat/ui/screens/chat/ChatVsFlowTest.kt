@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -159,6 +160,25 @@ class ChatVsFlowTest {
     }
 
     @Test
+    fun aCardOpenedWhileTypingTakesTheWholeScreen() {
+        openChat()
+        compose.onNode(hasSetTextAction()).performTextInput(QUESTION)
+        until("the keyboard is up") { "mIsInputViewShown=true" in shell("dumpsys input_method") }
+        openVsPage()
+        val screen = context.resources.displayMetrics.heightPixels
+        try {
+            until("the card reaches the bottom") {
+                compose.onNodeWithText("Ask both").fetchSemanticsNode().boundsInWindow.bottom > screen * 0.85f
+            }
+        } catch (e: AssertionError) {
+            val keyboard = shell("dumpsys input_method").lines().filter { "mInputShown" in it || "mIsInputViewShown" in it }
+            val window = shell("dumpsys window InputMethod").lines()
+                .filter { line -> listOf("mViewVisibility", "mHasSurface", "mGivenContentInsets", "mFrame").any { it in line } }
+            throw AssertionError((keyboard + window).joinToString(" / ") { it.trim() }.take(1_500), e)
+        }
+    }
+
+    @Test
     fun wholeVsInLight() = wholeVs(dark = false, glass = false)
 
     @Test
@@ -215,7 +235,7 @@ class ChatVsFlowTest {
         val winner = if (order[1] == LISBON) GPT else CLAUDE
         val loser = if (winner == GPT) CLAUDE else GPT
         vote("B is better")
-        until("the vote is in") { exists("You picked B.", substring = true) && !exists("Which answer is better?") }
+        until("the vote is in") { shows("You picked B.", substring = true) && !exists("Which answer is better?") }
         until("the chat goes on with the winner") { runBlocking { conversations.getConversation(CHAT) }!!.modelName == winner }
         val reply = runBlocking { conversations.getMessages(CHAT) }.last()
         assertEquals(order[1], reply.content)
@@ -367,7 +387,7 @@ class ChatVsFlowTest {
         compose.onNodeWithContentDescription("Answer A").assertIsSelected()
 
         compose.onNodeWithText("A is better").performTouchInput { click() }
-        until("the vote is in") { exists("You picked A.", substring = true) }
+        until("the vote is in") { shows("You picked A.", substring = true) }
     }
 
     @Test
@@ -380,16 +400,18 @@ class ChatVsFlowTest {
         openChat()
         openCard()
         save("light-landscape-large-switch")
+        row("Claude Sonnet 4.5").assertIsDisplayed()
         compose.onNodeWithContentDescription("Vs: ask two models").performClick()
         until("the vs page is open") { shows("Ask both") }
         save("light-landscape-large-vs")
+        assertTrue("a model to pick", compose.onAllNodes(hasText("Claude Sonnet 4.5") and isSelectable()).fetchSemanticsNodes().size == 2)
         assertTrue(exists("Both answer your last question again.", substring = true))
         askBoth()
         until("both answers are there") { exists("Which answer is better?") }
         compose.waitForIdle()
         save("light-landscape-large-answers")
         vote("B is better")
-        until("the vote is in") { exists("You picked B.", substring = true) }
+        until("the vote is in") { shows("You picked B.", substring = true) }
     }
 
     /**
@@ -435,7 +457,7 @@ class ChatVsFlowTest {
         scrollToTheEnd()
         save("dark-glass-large-buttons")
         vote("A is better")
-        until("the vote is in") { exists("You picked A.", substring = true) }
+        until("the vote is in") { shows("You picked A.", substring = true) }
     }
 
     private fun startApp() {
@@ -566,7 +588,7 @@ class ChatVsFlowTest {
     /** The buttons stand below the answer, which may be taller than the screen. */
     private fun vote(button: String) {
         scrollToTheEnd()
-        compose.onNodeWithText(button).performTouchInput { click() }
+        compose.onNodeWithText(button).performScrollTo().performTouchInput { click() }
     }
 
     private fun scrollToTheEnd() {
@@ -616,9 +638,8 @@ class ChatVsFlowTest {
         Thread.sleep(2_000)
     }
 
-    private fun shell(command: String) {
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
-    }
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { String(it.readBytes()) }
 
     private fun save(name: String) {
         compose.waitForIdle()

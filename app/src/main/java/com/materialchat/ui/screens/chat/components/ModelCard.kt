@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,10 +24,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -53,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -60,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.materialchat.domain.model.AiModel
 import com.materialchat.domain.util.RecentModels
@@ -70,6 +75,7 @@ import com.materialchat.ui.components.ExpressiveFilterChip
 import com.materialchat.ui.components.FollowSwitch
 import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.SheetGutter
+import com.materialchat.ui.components.isShortScreen
 import com.materialchat.ui.components.rememberHapticFeedback
 import com.materialchat.ui.theme.CustomShapes
 import com.materialchat.ui.theme.ExpressiveMotion
@@ -204,30 +210,43 @@ private fun SwitchPage(
         fun List<AiModel>.shown() = filter { (provider == null || providerOf(it) == provider) && it.matches(query) }
         RecentModels(choices.recent.shown(), choices.others.shown())
     }
-    Column(modifier = Modifier.fillMaxSize()) {
+    val sideBySide = isCardWide()
+
+    @Composable
+    fun ProviderChip(name: String?) = ExpressiveFilterChip(
+        selected = provider == name,
+        onClick = { provider = if (provider == name) null else name },
+        label = { Text(name ?: "All") }
+    )
+
+    @Composable
+    fun Controls() {
         if (all.size >= SEARCH_FROM) {
             SearchField(query = query, onQueryChange = { query = it }, placeholder = "Search models")
         }
-        if (providers.size > 1) {
+        val chips = if (providers.size > 1) listOf(null) + providers else emptyList()
+        if (chips.isNotEmpty() && sideBySide) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = SheetGutter).padding(top = 8.dp)
+            ) {
+                chips.forEach { ProviderChip(it) }
+            }
+        } else if (chips.isNotEmpty()) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = SheetGutter),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
             ) {
-                item {
-                    ExpressiveFilterChip(selected = provider == null, onClick = { provider = null }, label = { Text("All") })
-                }
-                items(providers) { name ->
-                    ExpressiveFilterChip(
-                        selected = provider == name,
-                        onClick = { provider = if (provider == name) null else name },
-                        label = { Text(name) }
-                    )
-                }
+                items(chips) { ProviderChip(it) }
             }
         }
+    }
+
+    @Composable
+    fun Models(modifier: Modifier) {
         LazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = modifier,
             contentPadding = PaddingValues(start = SheetGutter, end = SheetGutter, bottom = 24.dp)
         ) {
             if (matches.recent.isEmpty() && matches.others.isEmpty()) item {
@@ -241,7 +260,23 @@ private fun SwitchPage(
             modelRows(matches, showsNiceNames, isSelected = { it.id == currentModel || it.name == currentModel }, onClick = onSwitch)
         }
     }
+
+    if (sideBySide) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) { Controls() }
+            Models(Modifier.weight(1f).fillMaxHeight())
+        }
+    } else {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Controls()
+            Models(Modifier.fillMaxWidth().weight(1f))
+        }
+    }
 }
+
+/** On a phone on its side, what stands above a list would leave no room for it. There it goes beside it. */
+@Composable
+private fun isCardWide(): Boolean = isShortScreen() && LocalConfiguration.current.screenWidthDp >= 560
 
 @Composable
 private fun VsPage(
@@ -263,39 +298,46 @@ private fun VsPage(
     val first = all.find { it.id == firstId }
     val second = all.find { it.id == secondId }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = SheetGutter, end = SheetGutter, top = 16.dp, bottom = 8.dp)
+    @Composable
+    fun Sides() {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            item(key = "sides") {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    VsSide(first, showsNiceNames, isPicking = picking == 0, onClick = { picking = 0 }, Modifier.weight(1f))
-                    Text(
-                        text = "vs",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-                    VsSide(second, showsNiceNames, isPicking = picking == 1, onClick = { picking = 1 }, Modifier.weight(1f))
-                }
-            }
-            item(key = "rules") {
-                Text(
-                    text = when (question) {
-                        VsQuestion.DRAFT -> "Both answer the message you just wrote."
-                        VsQuestion.LAST_QUESTION -> "Both answer your last question again."
-                        VsQuestion.NONE -> "Write a message first. Then both can answer it."
-                    } + " You see who is who after your vote.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp)
-                )
-            }
+            VsSide(first, showsNiceNames, isPicking = picking == 0, onClick = { picking = 0 }, Modifier.weight(1f))
+            Text(
+                text = "vs",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+            VsSide(second, showsNiceNames, isPicking = picking == 1, onClick = { picking = 1 }, Modifier.weight(1f))
+        }
+    }
+
+    @Composable
+    fun Rules() {
+        Text(
+            text = when (question) {
+                VsQuestion.DRAFT -> "Both answer the message you just wrote."
+                VsQuestion.LAST_QUESTION -> "Both answer your last question again."
+                VsQuestion.NONE -> "Write a message first. Then both can answer it."
+            } + " You see who is who after your vote.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 12.dp)
+        )
+    }
+
+    /** The models, with [above] scrolling along on top of them. */
+    @Composable
+    fun Models(modifier: Modifier, top: Dp, above: LazyListScope.() -> Unit = {}) {
+        LazyColumn(
+            modifier = modifier,
+            contentPadding = PaddingValues(start = SheetGutter, end = SheetGutter, top = top, bottom = 8.dp)
+        ) {
+            above()
             modelRows(
                 textModels,
                 showsNiceNames,
@@ -313,6 +355,10 @@ private fun VsPage(
                 }
             )
         }
+    }
+
+    @Composable
+    fun AskBoth() {
         ExpressiveButton(
             onClick = { if (first != null && second != null) onStart(first, second) },
             text = "Ask both",
@@ -322,6 +368,32 @@ private fun VsPage(
                 .padding(horizontal = SheetGutter)
                 .padding(top = 8.dp, bottom = 16.dp)
         )
+    }
+
+    if (isCardWide()) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = SheetGutter, end = SheetGutter, top = 16.dp)
+                ) {
+                    Sides()
+                    Rules()
+                }
+                AskBoth()
+            }
+            Models(Modifier.weight(1f).fillMaxHeight(), top = 0.dp)
+        }
+    } else {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Models(Modifier.fillMaxWidth().weight(1f), top = 16.dp) {
+                item(key = "sides") { Sides() }
+                item(key = "rules") { Rules() }
+            }
+            AskBoth()
+        }
     }
 }
 
