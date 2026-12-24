@@ -12,9 +12,8 @@ jobs:
     strategy:
       matrix:
         include:
-          - {name: new, ref: v2.53.0, shader: ''}
-          - {name: prev, ref: v2.52.0, shader: ''}
-          - {name: mix, ref: v2.53.0, shader: v2.52.0}
+          - {name: new, ref: feat/glass-look, shader: ''}
+          - {name: prev, ref: v2.53.0, shader: ''}
     steps:
       - uses: actions/checkout@v4
         with: {ref: '${{ matrix.ref }}', fetch-depth: 0}
@@ -40,7 +39,7 @@ jobs:
       - run: |
           keytool -genkeypair -keystore k.jks -storepass probe1 -keypass probe1 -alias k -keyalg RSA -validity 30 -dname CN=probe
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          for n in new prev mix; do "$tools/apksigner" sign --ks k.jks --ks-pass pass:probe1 apks/$n.apk; done
+          for n in new prev; do "$tools/apksigner" sign --ks k.jks --ks-pass pass:probe1 apks/$n.apk; done
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
