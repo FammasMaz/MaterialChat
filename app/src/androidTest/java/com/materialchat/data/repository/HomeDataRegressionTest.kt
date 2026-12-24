@@ -191,9 +191,9 @@ class HomeDataRegressionTest {
     }
 
     @Test
-    fun aBranchKeepsThePersonaAndEverythingKnownAboutItsMessages() = runBlocking {
+    fun aBranchKeepsEverythingKnownAboutItsMessages() = runBlocking {
         database.conversationDao().insert(
-            ConversationEntity(id = "source", title = "Source", providerId = null, modelName = "m", personaId = "pirate", createdAt = 1, updatedAt = 1)
+            ConversationEntity(id = "source", title = "Source", providerId = null, modelName = "m", createdAt = 1, updatedAt = 1)
         )
         val original = MessageEntity(
             id = "a", conversationId = "source", role = "ASSISTANT", content = "Found it", isStreaming = false,
@@ -204,7 +204,6 @@ class HomeDataRegressionTest {
 
         val branchId = BranchConversationUseCase(repository)("source", "a")
 
-        assertEquals("pirate", repository.getConversation(branchId)!!.personaId)
         val copy = database.messageDao().getMessagesForConversationOnce(branchId).single()
         assertEquals(original, copy.copy(id = "a", conversationId = "source"))
     }
@@ -225,7 +224,7 @@ class HomeDataRegressionTest {
         chat("older")
         message("older", "q", "What is\nKotlin?")
         val backups = BackupRepository(
-            database, database.providerDao(), database.personaDao(), database.conversationDao(), database.messageDao(),
+            database, database.providerDao(), database.conversationDao(), database.messageDao(),
             database.bookmarkDao(), database.memoryDao(), Json { ignoreUnknownKeys = true }, Dispatchers.IO
         )
 
@@ -281,6 +280,48 @@ class HomeDataRegressionTest {
                 listOf("c", "branch", "picture").map { upgraded.conversationDao().getConversationById(it)!!.summary }
             }
             assertEquals(listOf("Which car insurance?", null, null), summaries)
+        } finally {
+            upgraded.close()
+        }
+    }
+
+    @Test
+    fun theUpdateThatRemovesPersonasKeepsTheirChats() {
+        context.deleteDatabase(FILE)
+        openFile().run {
+            runBlocking {
+                conversationDao().insertAll(
+                    listOf(
+                        ConversationEntity(id = "c", title = "Treasure", providerId = null, modelName = "m", personaId = "pirate", createdAt = 1, updatedAt = 1),
+                        ConversationEntity(id = "plain", title = "Plain", providerId = null, modelName = "m", createdAt = 1, updatedAt = 1)
+                    )
+                )
+                messageDao().insertAll(
+                    listOf("c", "plain").map {
+                        MessageEntity(id = "in $it", conversationId = it, role = "USER", content = "Where is it?", isStreaming = false, createdAt = 1)
+                    }
+                )
+            }
+            close()
+        }
+        // Version 27 differs only in the table that is dropped.
+        SQLiteDatabase.openDatabase(context.getDatabasePath(FILE).path, null, SQLiteDatabase.OPEN_READWRITE).use {
+            it.execSQL("CREATE TABLE personas (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)")
+            it.execSQL("INSERT INTO personas VALUES ('pirate', 'Pirate')")
+            it.version = 27
+        }
+
+        val upgraded = openFile()
+        try {
+            runBlocking {
+                for ((id, title) in listOf("c" to "Treasure", "plain" to "Plain")) {
+                    assertEquals(title, upgraded.conversationDao().getConversationById(id)!!.title)
+                    assertEquals("Where is it?", upgraded.messageDao().getMessagesForConversationOnce(id).single().content)
+                }
+            }
+            upgraded.openHelper.readableDatabase.query("SELECT name FROM sqlite_master WHERE name = 'personas'").use {
+                assertEquals("the personas table is gone", 0, it.count)
+            }
         } finally {
             upgraded.close()
         }

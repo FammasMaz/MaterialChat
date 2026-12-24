@@ -3,9 +3,7 @@ package com.materialchat.di
 import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.domain.model.Provider
 import com.materialchat.domain.repository.ConversationRepository
-import com.materialchat.domain.repository.PersonaRepository
 import com.materialchat.domain.repository.ProviderRepository
-import com.materialchat.domain.usecase.GetBuiltinPersonasUseCase
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -22,8 +20,6 @@ import javax.inject.Singleton
 class AppInitializer @Inject constructor(
     private val providerRepository: ProviderRepository,
     private val conversationRepository: ConversationRepository,
-    private val personaRepository: PersonaRepository,
-    private val getBuiltinPersonasUseCase: GetBuiltinPersonasUseCase,
     private val appPreferences: AppPreferences
 ) {
     private var temporaryChatsCleared = false
@@ -56,8 +52,7 @@ class AppInitializer @Inject constructor(
             temporaryChatsCleared = true
         }
 
-        // Seed built-in personas/providers if missing (covers fresh installs AND upgrades)
-        seedBuiltinPersonasIfNeeded()
+        // Covers fresh installs AND upgrades
         seedOnDeviceProvidersIfNeeded()
     }
 
@@ -74,18 +69,6 @@ class AppInitializer @Inject constructor(
 
         // Mark first launch as complete
         appPreferences.setFirstLaunchComplete()
-    }
-
-    /**
-     * Seeds built-in personas if the database has none.
-     * Runs on every launch so upgrading users also receive them.
-     */
-    private suspend fun seedBuiltinPersonasIfNeeded() {
-        val builtinCount = personaRepository.getBuiltinPersonaCount()
-        if (builtinCount == 0) {
-            val builtins = getBuiltinPersonasUseCase()
-            personaRepository.seedBuiltinPersonas(builtins)
-        }
     }
 
     /** Adds the on-device providers once; one the user deletes afterwards stays deleted. */

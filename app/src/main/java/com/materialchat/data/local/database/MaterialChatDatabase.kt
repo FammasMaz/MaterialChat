@@ -12,7 +12,6 @@ import com.materialchat.data.local.database.dao.ConversationDao
 import com.materialchat.data.local.database.dao.FILL_MISSING_SUMMARIES
 import com.materialchat.data.local.database.dao.MessageDao
 import com.materialchat.data.local.database.dao.MemoryDao
-import com.materialchat.data.local.database.dao.PersonaDao
 import com.materialchat.data.local.database.dao.ProviderDao
 import com.materialchat.data.local.database.dao.WorkflowDao
 import com.materialchat.data.local.database.entity.ArenaBattleEntity
@@ -24,7 +23,6 @@ import com.materialchat.data.local.database.entity.MemoryEntity
 import com.materialchat.data.local.database.entity.MemorySnippetEntity
 import com.materialchat.data.local.database.entity.MessageFtsEntity
 import com.materialchat.data.local.database.entity.ModelRatingEntity
-import com.materialchat.data.local.database.entity.PersonaEntity
 import com.materialchat.data.local.database.entity.ProviderEntity
 import com.materialchat.data.local.database.entity.WorkflowEntity
 import com.materialchat.data.local.database.entity.WorkflowStepEntity
@@ -37,7 +35,6 @@ import com.materialchat.data.local.database.entity.WorkflowStepEntity
  * - Conversations (chat sessions)
  * - Messages (individual chat messages with optional image attachments)
  * - Arena battles and model ELO ratings
- * - Custom AI personas
  * - Message bookmarks for the knowledge base
  *
  * Note: API keys are NOT stored in this database. They are stored separately
@@ -51,7 +48,6 @@ import com.materialchat.data.local.database.entity.WorkflowStepEntity
         ArenaBattleEntity::class,
         ArenaContenderEntity::class,
         ModelRatingEntity::class,
-        PersonaEntity::class,
         BookmarkEntity::class,
         WorkflowEntity::class,
         WorkflowStepEntity::class,
@@ -59,7 +55,7 @@ import com.materialchat.data.local.database.entity.WorkflowStepEntity
         MemorySnippetEntity::class,
         MessageFtsEntity::class
     ],
-    version = 27,
+    version = 28,
     exportSchema = true
 )
 abstract class MaterialChatDatabase : RoomDatabase() {
@@ -88,11 +84,6 @@ abstract class MaterialChatDatabase : RoomDatabase() {
      * DAO for arena battle and model rating operations.
      */
     abstract fun arenaDao(): ArenaDao
-
-    /**
-     * DAO for persona operations.
-     */
-    abstract fun personaDao(): PersonaDao
 
     /**
      * DAO for bookmark operations.
@@ -156,6 +147,16 @@ abstract class MaterialChatDatabase : RoomDatabase() {
             db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_messages_fts_AFTER_UPDATE AFTER UPDATE ON `messages` BEGIN INSERT INTO `messages_fts`(`docid`, `content`) VALUES (NEW.`rowid`, NEW.`content`); END")
             db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_messages_fts_AFTER_INSERT AFTER INSERT ON `messages` BEGIN INSERT INTO `messages_fts`(`docid`, `content`) VALUES (NEW.`rowid`, NEW.`content`); END")
             db.execSQL("INSERT INTO `messages_fts`(`messages_fts`) VALUES ('rebuild')")
+        }
+    }
+
+    /**
+     * Personas are gone. `conversations.persona_id` stays as an unused column: dropping it means
+     * rebuilding the table, and on old Android that can delete the messages of every chat.
+     */
+    internal val MIGRATION_27_28 = object : Migration(27, 28) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP TABLE IF EXISTS personas")
         }
     }
 
@@ -610,7 +611,8 @@ abstract class MaterialChatDatabase : RoomDatabase() {
             MIGRATION_23_24,
             MIGRATION_24_25,
             MIGRATION_25_26,
-            MIGRATION_26_27
+            MIGRATION_26_27,
+            MIGRATION_27_28
         )
 
         /**

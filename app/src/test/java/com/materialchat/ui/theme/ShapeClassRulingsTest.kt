@@ -136,13 +136,6 @@ class ShapeClassRulingsTest {
     }
 
     @Test
-    fun `the persona card is scanned and rests on the card squircle`() {
-        val persona = allSites().filter { it.file.name == "PersonaCard.kt" && it.composable == "Card" }
-        assertEquals("PersonaCard draws one Card", 1, persona.size)
-        assertEquals("ExpressiveShapes.Card", persona.single().shape)
-    }
-
-    @Test
     fun `pressables are round and containers are squircles`() {
         // Pressable class: circular corners that a press morph animates as one Dp.
         assertTrue(CustomShapes.Button is RoundedCornerShape)

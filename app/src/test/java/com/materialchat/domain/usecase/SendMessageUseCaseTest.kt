@@ -17,7 +17,6 @@ import com.materialchat.domain.model.WebSearchResult
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.repository.LocalModelRepository
-import com.materialchat.domain.repository.PersonaRepository
 import com.materialchat.domain.repository.ProviderRepository
 import com.materialchat.domain.repository.WebSearchRepository
 import io.mockk.coEvery
@@ -50,7 +49,6 @@ class SendMessageUseCaseTest {
     private lateinit var chatRepository: ChatRepository
     private lateinit var conversationRepository: ConversationRepository
     private lateinit var providerRepository: ProviderRepository
-    private lateinit var personaRepository: PersonaRepository
     private lateinit var webSearchRepository: WebSearchRepository
     private lateinit var localModelRepository: LocalModelRepository
     private lateinit var appPreferences: AppPreferences
@@ -88,7 +86,6 @@ class SendMessageUseCaseTest {
         chatRepository = mockk(relaxUnitFun = true)
         conversationRepository = mockk(relaxUnitFun = true)
         providerRepository = mockk()
-        personaRepository = mockk()
         webSearchRepository = mockk()
         localModelRepository = mockk()
         appPreferences = mockk()
@@ -108,7 +105,6 @@ class SendMessageUseCaseTest {
             chatRepository = chatRepository,
             conversationRepository = conversationRepository,
             providerRepository = providerRepository,
-            personaRepository = personaRepository,
             webSearchRepository = webSearchRepository,
             localModelRepository = localModelRepository,
             appPreferences = appPreferences,

@@ -438,7 +438,6 @@ class ChatOpenAndFinishTest {
             onRemoveAttachment = {},
             reasoningEffort = ReasoningEffort.HIGH,
             onReasoningEffortChange = {},
-            onConversationStarterSelected = {},
             editingMessageId = null,
             editingText = "",
             onStartEditing = {},

@@ -11,7 +11,6 @@ import com.materialchat.domain.model.StreamingState
 import com.materialchat.domain.model.WebSearchConfig
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.repository.ConversationRepository
-import com.materialchat.domain.repository.PersonaRepository
 import com.materialchat.domain.repository.ProviderRepository
 import com.materialchat.domain.repository.WebSearchRepository
 import com.materialchat.notifications.ImageGenerationForegroundService
@@ -44,7 +43,6 @@ class RegenerateResponseUseCase @Inject constructor(
     private val chatRepository: ChatRepository,
     private val conversationRepository: ConversationRepository,
     private val providerRepository: ProviderRepository,
-    private val personaRepository: PersonaRepository,
     private val webSearchRepository: WebSearchRepository,
     private val appPreferences: AppPreferences,
     private val generateConversationTitleUseCase: GenerateConversationTitleUseCase,
@@ -73,14 +71,6 @@ class RegenerateResponseUseCase @Inject constructor(
         val provider = providerRepository.getProvider(conversation.providerId)
             ?: throw IllegalStateException("Provider not found: ${conversation.providerId}")
 
-        // Resolve the effective system prompt: persona overrides global
-        val effectiveSystemPrompt = if (conversation.personaId != null) {
-            val persona = personaRepository.getPersonaById(conversation.personaId)
-            persona?.systemPrompt ?: systemPrompt
-        } else {
-            systemPrompt
-        }
-
         // Get current messages
         val messages = conversationRepository.getMessages(conversationId)
         if (messages.isEmpty()) {
@@ -94,7 +84,7 @@ class RegenerateResponseUseCase @Inject constructor(
         val updatedMessages = if (previousAnswer != null) messages.dropLast(1) else messages
 
         val webSearchContext = resolveWebSearchPromptContext(
-            basePrompt = effectiveSystemPrompt,
+            basePrompt = systemPrompt,
             messages = updatedMessages,
             webSearchConfig = webSearchConfig,
             webSearchRepository = webSearchRepository

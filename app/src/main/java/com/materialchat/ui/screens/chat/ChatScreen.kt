@@ -132,7 +132,6 @@ import com.materialchat.ui.screens.chat.components.HoldListPositionAcrossTopInse
 import com.materialchat.ui.screens.chat.components.StreamingArrivalBar
 import com.materialchat.ui.screens.chat.components.StreamingArrivalPhase
 import com.materialchat.ui.screens.chat.components.shouldShowDateSeparator
-import com.materialchat.ui.screens.personas.components.ConversationStarterChips
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.theme.ExpressiveSizes
@@ -423,6 +422,9 @@ fun ChatScreen(
                         onModelSelected = { model -> viewModel.changeModel(model) },
                         onLoadModels = { viewModel.loadModels() },
                         onMindMapClick = { onNavigateToMindMap(state.conversationId) },
+                        // A temporary chat never uses memory anyway.
+                        canChangeMemory = state.messages.isEmpty() && !state.isEphemeral,
+                        onMemoryOffChange = viewModel::setMemoryOff,
                         scrollBehavior = scrollBehavior,
                         headerScrollState = headerScrollState
                     )
@@ -559,9 +561,6 @@ fun ChatScreen(
                     },
                     reasoningEffort = state.reasoningEffort,
                     onReasoningEffortChange = { viewModel.updateReasoningEffort(it) },
-                    onConversationStarterSelected = { starter ->
-                        viewModel.updateInputText(starter)
-                    },
                     editingMessageId = state.editingMessageId,
                     editingText = state.editingText,
                     onStartEditing = { viewModel.startEditingMessage(it) },
@@ -684,7 +683,6 @@ internal fun ChatContent(
     onRemoveAttachment: (Attachment) -> Unit,
     reasoningEffort: ReasoningEffort,
     onReasoningEffortChange: (ReasoningEffort) -> Unit,
-    onConversationStarterSelected: (String) -> Unit,
     editingMessageId: String?,
     editingText: String,
     onStartEditing: (String) -> Unit,
@@ -1084,11 +1082,7 @@ internal fun ChatContent(
                 // from the typed streaming state; after a reload it falls back to the generic line.
                 errorNotice = (state.streamingState as? StreamingState.Error)?.let { ChatErrorCopy.notice(it) },
                 emptyStateCopy = if (state.messages.isEmpty()) {
-                    chatEmptyStateCopy(
-                        modelName = state.modelName,
-                        personaName = state.persona?.name,
-                        hasStarters = state.persona?.conversationStarters?.isNotEmpty() == true
-                    )
+                    chatEmptyStateCopy(modelName = state.modelName)
                 } else {
                     null
                 },
@@ -1107,16 +1101,6 @@ internal fun ChatContent(
                         }
                     }
             ) {
-            // Conversation starter chips when empty + persona assigned
-            if (state.messages.isEmpty() && state.persona != null &&
-                state.persona.conversationStarters.isNotEmpty()
-            ) {
-                ConversationStarterChips(
-                    starters = state.persona.conversationStarters,
-                    onStarterSelected = onConversationStarterSelected
-                )
-            }
-
             // Fusion progress view - shows real-time per-model streaming during fusion
             FusionProgressView(
                 fusionResult = state.fusionResult,

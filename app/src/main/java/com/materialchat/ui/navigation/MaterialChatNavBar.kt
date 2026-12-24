@@ -43,7 +43,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -73,7 +75,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * @param currentRoute The current navigation route for highlighting the active tab
  * @param onTabSelected Callback when a tab is selected
  * @param onNewChat Callback to create a new conversation
- * @param onNewChatLongPress Callback when the New Chat FAB is long-pressed (e.g. show persona picker)
+ * @param onNewChatWithoutMemory Callback of the menu that opens when the New Chat FAB is held
+ * @param onTemporaryChat Callback of the same menu
  * @param expanded Whether the toolbar is expanded (showing icons) or collapsed (FAB only)
  * @param modifier Optional modifier
  */
@@ -83,7 +86,8 @@ fun MaterialChatNavBar(
     currentRoute: String?,
     onTabSelected: (TopLevelTab) -> Unit,
     onNewChat: () -> Unit,
-    onNewChatLongPress: () -> Unit = {},
+    onNewChatWithoutMemory: () -> Unit = {},
+    onTemporaryChat: () -> Unit = {},
     expanded: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -151,45 +155,56 @@ fun MaterialChatNavBar(
                 }
             }
 
-            FloatingToolbarDefaults.VibrantFloatingActionButton(
-                onClick = { haptics.perform(HapticPattern.CLICK, navigationHapticsEnabled); onNewChat() },
-                interactionSource = fabInteractionSource,
-                modifier = fabModifier.semantics {
-                    // The long press below is a raw gesture, which a screen reader cannot see.
-                    onLongClick(label = "Choose a persona") { onNewChatLongPress(); true }
-                }.pointerInput(onNewChatLongPress) {
-                    awaitEachGesture {
-                        // Observe down at Initial pass (parent first) without consuming
-                        val first = awaitPointerEvent(PointerEventPass.Initial)
-                        if (first.changes.none { it.pressed }) return@awaitEachGesture
+            var menuOpen by remember { mutableStateOf(false) }
+            // The menu opens at the button; the toolbar still sets the button's size.
+            Box(propagateMinConstraints = true) {
+                FloatingToolbarDefaults.VibrantFloatingActionButton(
+                    onClick = { haptics.perform(HapticPattern.CLICK, navigationHapticsEnabled); onNewChat() },
+                    interactionSource = fabInteractionSource,
+                    modifier = fabModifier.semantics {
+                        // The long press below is a raw gesture, which a screen reader cannot see.
+                        onLongClick(label = NEW_CHAT_MENU_LABEL) { menuOpen = true; true }
+                    }.pointerInput(navigationHapticsEnabled) {
+                        awaitEachGesture {
+                            // Observe down at Initial pass (parent first) without consuming
+                            val first = awaitPointerEvent(PointerEventPass.Initial)
+                            if (first.changes.none { it.pressed }) return@awaitEachGesture
 
-                        // Race: release before timeout = tap (let FAB handle), timeout = long press
-                        val timeout = viewConfiguration.longPressTimeoutMillis
-                        val releasedBeforeTimeout = withTimeoutOrNull(timeout) {
-                            while (true) {
-                                val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                if (ev.changes.all { !it.pressed }) break
+                            // Race: release before timeout = tap (let FAB handle), timeout = long press
+                            val timeout = viewConfiguration.longPressTimeoutMillis
+                            val releasedBeforeTimeout = withTimeoutOrNull(timeout) {
+                                while (true) {
+                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (ev.changes.all { !it.pressed }) break
+                                }
+                                true
                             }
-                            true
-                        }
 
-                        if (releasedBeforeTimeout == null) {
-                            // Long press detected — fire callback with LONG_PRESS haptic
-                            haptics.perform(HapticPattern.LONG_PRESS, navigationHapticsEnabled)
-                            onNewChatLongPress()
-                            // Consume remaining events at Initial pass to prevent FAB onClick
-                            while (true) {
-                                val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                ev.changes.forEach { it.consume() }
-                                if (ev.changes.all { !it.pressed }) break
+                            if (releasedBeforeTimeout == null) {
+                                // Long press detected — fire callback with LONG_PRESS haptic
+                                haptics.perform(HapticPattern.LONG_PRESS, navigationHapticsEnabled)
+                                menuOpen = true
+                                // Consume remaining events at Initial pass to prevent FAB onClick
+                                while (true) {
+                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                    ev.changes.forEach { it.consume() }
+                                    if (ev.changes.all { !it.pressed }) break
+                                }
                             }
                         }
                     }
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = "New chat"
+                    )
                 }
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = "New chat"
+                NewChatMenu(
+                    expanded = menuOpen,
+                    onDismiss = { menuOpen = false },
+                    onNewChat = onNewChat,
+                    onNewChatWithoutMemory = onNewChatWithoutMemory,
+                    onTemporaryChat = onTemporaryChat
                 )
             }
         },

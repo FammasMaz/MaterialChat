@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.HistoryToggleOff
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Timer
@@ -112,6 +113,7 @@ import kotlin.math.roundToInt
  *
  * @param headerScrollState Scroll-driven fold state from [rememberChatHeaderScrollState]; null
  *   keeps the header permanently expanded.
+ * @param canChangeMemory Offers to turn memory off, or on again, in the menu.
  * @param scrollBehavior Kept for call-site compatibility only. The container tone is fixed
  *   (see [resolveChatHeaderTone]): it never lifts when content scrolls under the bar, because
  *   the bar is cut with 24dp bottom corners over a scaffold of the same colour and any tonal
@@ -139,6 +141,8 @@ fun ChatTopBar(
     onModelSelected: (AiModel) -> Unit,
     onLoadModels: () -> Unit,
     onMindMapClick: () -> Unit = {},
+    canChangeMemory: Boolean = false,
+    onMemoryOffChange: (Boolean) -> Unit = {},
     scrollBehavior: TopAppBarScrollBehavior? = null,
     headerScrollState: ChatHeaderScrollState? = null
 ) {
@@ -337,6 +341,22 @@ fun ChatTopBar(
                                 },
                                 leadingIcon = {
                                     Icon(imageVector = Icons.Outlined.AccountTree, contentDescription = null)
+                                }
+                            )
+                        }
+                        if (canChangeMemory) {
+                            DropdownMenuItem(
+                                text = { Text(if (isMemoryOff) "Use memory in this chat" else "Don't use memory in this chat") },
+                                onClick = {
+                                    haptics.perform(HapticPattern.CLICK)
+                                    showMenu = false
+                                    onMemoryOffChange(!isMemoryOff)
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (isMemoryOff) Icons.Outlined.History else Icons.Outlined.HistoryToggleOff,
+                                        contentDescription = null
+                                    )
                                 }
                             )
                         }

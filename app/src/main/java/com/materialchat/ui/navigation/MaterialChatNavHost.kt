@@ -39,7 +39,6 @@ import com.materialchat.ui.screens.insights.InsightsScreen
 import com.materialchat.ui.screens.memories.MemoriesScreen
 import com.materialchat.ui.screens.mindmap.MindMapScreen
 import com.materialchat.ui.screens.onboarding.OnboardingScreen
-import com.materialchat.ui.screens.personas.PersonaStudioScreen
 import com.materialchat.ui.screens.settings.InteractionSettingsScreen
 import com.materialchat.ui.screens.settings.ModelAssignmentsScreen
 import com.materialchat.ui.screens.settings.OnDeviceModelsScreen
@@ -275,13 +274,6 @@ fun MaterialChatNavHost(
             )
         }
 
-        // Persona studio screen
-        page(route = Screen.PersonaStudio.route) { entry ->
-            PersonaStudioScreen(
-                onNavigateBack = { navController.popFrom(entry) }
-            )
-        }
-
         // Bookmarks knowledge base screen
         page(route = Screen.Bookmarks.route) { entry ->
             BookmarksScreen(
@@ -397,9 +389,6 @@ fun MaterialChatNavHost(
                 },
                 onNavigateToWorkflows = {
                     navController.navigateFrom(entry, Screen.Workflows.route)
-                },
-                onNavigateToPersonas = {
-                    navController.navigateFrom(entry, Screen.PersonaStudio.route)
                 }
             )
         }

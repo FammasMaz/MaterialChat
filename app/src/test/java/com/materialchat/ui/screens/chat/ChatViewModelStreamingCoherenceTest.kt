@@ -484,7 +484,6 @@ class ChatViewModelStreamingCoherenceTest {
             manageBookmarksUseCase = mockk(relaxed = true),
             runFusionUseCase = mockk(relaxed = true),
             manageProvidersUseCase = providers,
-            managePersonasUseCase = mockk(relaxed = true),
             appPreferences = preferences,
             encryptedPreferences = mockk(relaxed = true),
             appNotificationManager = mockk(relaxed = true),

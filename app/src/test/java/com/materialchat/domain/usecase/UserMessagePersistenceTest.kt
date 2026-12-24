@@ -14,7 +14,6 @@ import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.repository.LocalModelRepository
-import com.materialchat.domain.repository.PersonaRepository
 import com.materialchat.domain.repository.ProviderRepository
 import com.materialchat.domain.repository.WebSearchRepository
 import io.mockk.coEvery
@@ -42,7 +41,6 @@ class UserMessagePersistenceTest(private val fusion: Boolean) {
     private val repository = mockk<ConversationRepository>(relaxUnitFun = true)
     private val chat = mockk<ChatRepository>(relaxUnitFun = true)
     private val providers = mockk<ProviderRepository>()
-    private val personas = mockk<PersonaRepository>()
     private val search = mockk<WebSearchRepository>()
     private val localModels = mockk<LocalModelRepository>()
     private val preferences = mockk<AppPreferences>()
@@ -173,7 +171,6 @@ class UserMessagePersistenceTest(private val fusion: Boolean) {
             chatRepository = chat,
             conversationRepository = repository,
             providerRepository = providers,
-            personaRepository = personas,
             webSearchRepository = search,
             localModelRepository = localModels,
             appPreferences = preferences,

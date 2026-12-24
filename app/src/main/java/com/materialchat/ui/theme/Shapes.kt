@@ -186,7 +186,7 @@ class TopSquircleShape(
  * - **Containers are squircles and do not morph.** Cards, grouped list containers, sheets,
  *   dialogs, notices, content blocks and leading tiles rest on a [SquircleShape] token of
  *   this object ([Card], [Sheet], [BottomSheet], [Dialog], [Notice], [ContentBlock], [Tile])
- *   and keep it at rest and on press. `PersonaCard` rests on [Card] (W7); no card-class
+ *   and keep it at rest and on press; no card-class
  *   surface rests on a round shape (`ShapeClassRulingsTest` scans every `Card` /
  *   `ElevatedCard` / `AlertDialog` / `ModalBottomSheet` call site outside the theme).
  * - **`CircleShape` is a glyph shape.** It is allowed for dots, avatars, status glyphs and the
@@ -280,7 +280,7 @@ object ExpressiveShapes {
 
     /**
      * Small inline badges and labels: a step number, a judge/model name chip on a fusion card,
-     * a favicon tile in the sources row, a persona tag, the inner header of a markdown block.
+     * a favicon tile in the sources row, the inner header of a markdown block.
      * M3 small (8dp) as a plain circular corner, the same geometry as
      * [MaterialChatShapes.extraSmall]; a badge is too small for G2 smoothing to read, so it
      * stays a [RoundedCornerShape]. Replaces the nine raw `RoundedCornerShape(8.dp)` sites

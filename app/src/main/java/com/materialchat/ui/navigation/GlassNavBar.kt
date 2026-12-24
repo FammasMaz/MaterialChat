@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,7 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,7 +70,8 @@ internal fun GlassScope.GlassNavBar(
     currentRoute: String?,
     onTabSelected: (TopLevelTab) -> Unit,
     onNewChat: () -> Unit,
-    onNewChatLongPress: () -> Unit,
+    onNewChatWithoutMemory: () -> Unit,
+    onTemporaryChat: () -> Unit,
     expanded: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -101,6 +105,7 @@ internal fun GlassScope.GlassNavBar(
         snapshotFlow { expansion.value.coerceIn(0f, 1f) }
             .collect { e -> group.mergeRadius = TravelMerge * (4f * e * (1f - e)) }
     }
+    var menuOpen by remember { mutableStateOf(false) }
     // The bar's full width, for the button's place next to it while the bar is narrower.
     val fullBarWidth = remember { IntArray(1) }
 
@@ -142,26 +147,36 @@ internal fun GlassScope.GlassNavBar(
                     )
                 }
             }
-            GlassButton(
-                onClick = {
-                    haptics.perform(HapticPattern.CLICK, hapticsEnabled)
-                    onNewChat()
-                },
-                onLongClickLabel = "Choose a persona",
-                onLongClick = {
-                    haptics.perform(HapticPattern.LONG_PRESS, hapticsEnabled)
-                    onNewChatLongPress()
-                },
-                containerColor = scheme.primary,
-                contentColor = scheme.onPrimary,
-                enabled = visible,
-                size = FabSize,
-                cornerRadius = FabCorner,
-                group = group,
-                appearance = appearance,
-                modifier = Modifier.semantics { contentDescription = "New chat" }
-            ) {
-                Icon(imageVector = Icons.Filled.Add, contentDescription = null)
+            // The menu opens at the button; the layout below still sets the button's size.
+            Box(propagateMinConstraints = true) {
+                GlassButton(
+                    onClick = {
+                        haptics.perform(HapticPattern.CLICK, hapticsEnabled)
+                        onNewChat()
+                    },
+                    onLongClickLabel = NEW_CHAT_MENU_LABEL,
+                    onLongClick = {
+                        haptics.perform(HapticPattern.LONG_PRESS, hapticsEnabled)
+                        menuOpen = true
+                    },
+                    containerColor = scheme.primary,
+                    contentColor = scheme.onPrimary,
+                    enabled = visible,
+                    size = FabSize,
+                    cornerRadius = FabCorner,
+                    group = group,
+                    appearance = appearance,
+                    modifier = Modifier.semantics { contentDescription = "New chat" }
+                ) {
+                    Icon(imageVector = Icons.Filled.Add, contentDescription = null)
+                }
+                NewChatMenu(
+                    expanded = menuOpen,
+                    onDismiss = { menuOpen = false },
+                    onNewChat = onNewChat,
+                    onNewChatWithoutMemory = onNewChatWithoutMemory,
+                    onTemporaryChat = onTemporaryChat
+                )
             }
         }
     ) { measurables, constraints ->

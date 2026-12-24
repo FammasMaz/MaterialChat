@@ -19,28 +19,17 @@ data class ChatEmptyStateCopy(
     val supporting: String
 )
 
-/**
- * Pure copy rule for the empty state. A persona chat leads with the persona; otherwise the
- * current model is named when known. The supporting line points at the starters only when
- * there are starters to point at.
- */
-fun chatEmptyStateCopy(
-    modelName: String,
-    personaName: String?,
-    hasStarters: Boolean
-): ChatEmptyStateCopy {
+/** Pure copy rule for the empty state: the current model is named when known. */
+fun chatEmptyStateCopy(modelName: String): ChatEmptyStateCopy {
     val trimmedModel = modelName.trim()
-    val trimmedPersona = personaName?.trim()?.takeIf { it.isNotEmpty() }
-    val title = when {
-        trimmedPersona != null -> "Chat with $trimmedPersona"
-        else -> "Ask anything"
-    }
-    val supporting = when {
-        hasStarters -> "Pick a starter below, or type your own first message."
-        trimmedModel.isNotEmpty() -> "$trimmedModel is ready. Replies stream in word by word."
-        else -> "Replies stream in word by word."
-    }
-    return ChatEmptyStateCopy(title = title, supporting = supporting)
+    return ChatEmptyStateCopy(
+        title = "Ask anything",
+        supporting = if (trimmedModel.isNotEmpty()) {
+            "$trimmedModel is ready. Replies stream in word by word."
+        } else {
+            "Replies stream in word by word."
+        }
+    )
 }
 
 /**

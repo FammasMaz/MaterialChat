@@ -307,7 +307,6 @@ class ChatViewModelDraftStateTest(private val fusion: Boolean) {
             manageBookmarksUseCase = mockk(relaxed = true),
             runFusionUseCase = runFusion,
             manageProvidersUseCase = providers,
-            managePersonasUseCase = mockk(relaxed = true),
             appPreferences = preferences,
             encryptedPreferences = mockk(relaxed = true),
             appNotificationManager = mockk(relaxed = true),

@@ -136,6 +136,10 @@ interface ConversationDao {
     @Query("UPDATE conversations SET is_pinned = :pinned WHERE id = :conversationId")
     suspend fun updatePinned(conversationId: String, pinned: Boolean)
 
+    /** Turns memory off or on for a chat. Not activity: `updated_at` is untouched. */
+    @Query("UPDATE conversations SET memory_disabled = :disabled WHERE id = :conversationId")
+    suspend fun updateMemoryDisabled(conversationId: String, disabled: Boolean)
+
     /** The line under the title in the chat list. Not activity: `updated_at` is untouched. */
     @Query("UPDATE conversations SET summary = :summary WHERE id = :conversationId")
     suspend fun updateSummary(conversationId: String, summary: String)
