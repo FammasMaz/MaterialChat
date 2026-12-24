@@ -2,6 +2,8 @@
 // assets/licenses/material-glass.txt
 package com.materialchat.ui.glass
 
+import androidx.compose.ui.graphics.nativeCanvas
+import android.graphics.Paint
 import androidx.compose.ui.graphics.luminance
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
@@ -285,6 +287,39 @@ private object PageGlass {
     val shader = RuntimeShader(GlassShaderSource)
 }
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private object GlassShadow {
+    val shader = RuntimeShader(GlassShadowShaderSource)
+    val paint = Paint().also { it.shader = shader }
+}
+
+/** The soft shadow of [shapes], under where their glass is drawn next. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun DrawScope.drawGlassShadow(shapes: List<GlassBounds>, appearance: GlassAppearance, merge: Float, strength: Float) {
+    val drop = appearance.shadowDrop.toPx()
+    val reach = appearance.shadowReach.toPx()
+    GlassShadow.shader.setFloatUniform("shadow", drop, reach, strength)
+    GlassShadow.shader.setGlassOutlineUniforms(shapes.map { it.withoutLobes() }, Offset.Zero)
+    val area = shapes.around(merge / 4f + reach).translate(0f, drop)
+    drawContext.canvas.nativeCanvas.drawRect(area.left, area.top, area.right, area.bottom, GlassShadow.paint)
+}
+
+/** A cookie or a flower as a circle through the middle of its lobes: in a soft shadow they do not show. */
+internal fun GlassBounds.withoutLobes(): GlassBounds {
+    val wave = wave ?: return this
+    val amount = wave.amount.coerceIn(0f, 1f)
+    val radius = minOf(halfSize.width, halfSize.height) * wave.fill * (1f - wave.depth)
+    fun toCircle(value: Float) = value + (radius - value) * amount
+    return copy(
+        halfSize = Size(toCircle(halfSize.width), toCircle(halfSize.height)),
+        cornerRadii = GlassCornerRadii(
+            toCircle(cornerRadii.topLeft), toCircle(cornerRadii.topRight),
+            toCircle(cornerRadii.bottomRight), toCircle(cornerRadii.bottomLeft)
+        ),
+        wave = null
+    )
+}
+
 /**
  * Draws one batch's glass onto a surface that only covers the batch's shapes, grown by
  * how far the shader can reach, instead of the whole scope.
@@ -310,21 +345,24 @@ private class GlassBatchRenderer(private val surface: GlassSurface) {
         val shadow = if (scopeBounds == null) 0f else {
             glassShadow(appearance, darkPage) * (shapes.maxOf { 2f * minOf(it.halfSize.width, it.halfSize.height) } / 32.dp.toPx()).coerceIn(0f, 1f)
         }
-        val shadowReach = if (shadow > 0f) (appearance.shadowDrop + appearance.shadowReach).toPx() else 0f
-        val reach = glassSampleReach(bend, shapes.maxOf { it.mergeRadius }, blurRadiusPx, thinnest, shadowReach)
-        val bounds = shapes.around(reach).roundOut().let { if (scopeBounds != null) it.intersect(scopeBounds) else it }
-        if (bounds.isEmpty) return
+        val merge = shapes.maxOf { it.mergeRadius }
+        fun within(reach: Float) = shapes.around(reach).roundOut().let { if (scopeBounds != null) it.intersect(scopeBounds) else it }
+        val bounds = within(glassSampleReach(bend, merge, blurRadiusPx, thinnest))
+        // The blur looks further out than the glass is ever drawn. Each pixel less is a whole run of the shader less.
+        val drawn = within(glassSampleReach(bend, merge, blurRadiusPx = 0f, thinnest))
+        if (drawn.isEmpty) return
+        if (shadow > 0f) drawGlassShadow(shapes, appearance, merge, shadow)
 
         val origin = Offset(bounds.left.toFloat(), bounds.top.toFloat())
         val key = listOf(shapes, appearance, origin, density, darkPage)
         val glass = effect?.takeIf { key == madeFor } ?: run {
             val shader = PageGlass.shader
-            shader.setGlassAppearanceUniforms(this, appearance, darkPage, shadow)
+            shader.setGlassAppearanceUniforms(this, appearance, darkPage)
             shader.setGlassGeometryUniforms(shapes, origin)
             shader.setGlassGlowUniform(shapes.glow(), origin)
             glassRenderEffect(shader, blurRadiusPx).also { effect = it; madeFor = key }
         }
-        with(surface) { draw(bounds, page, glass, backdrop) }
+        with(surface) { draw(bounds, drawn, page, glass, backdrop) }
     }
 
     fun release() = surface.release()

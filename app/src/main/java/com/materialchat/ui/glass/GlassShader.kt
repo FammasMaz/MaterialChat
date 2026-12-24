@@ -62,8 +62,6 @@ internal val GlassShaderSource = """
     uniform float edgeWidth;
     // The light that gathers inside the lower edge.
     uniform float innerGlow;
-    // The soft shadow under the glass: how far down, how far out, how dark.
-    uniform float3 shadow;
     // Light under a finger: x, y, strength.
     uniform float3 glow;
     uniform float glowRadius;
@@ -168,12 +166,6 @@ internal val GlassShaderSource = """
         return normalize(float3(-inward * slope, 1.0));
     }
 
-    float shadowAt(float2 point, float d) {
-        if (shadow.z <= 0.0 || d < -shadow.x - shadow.y) return 0.0;
-        float beyond = max(-sceneSDF(point - float2(0.0, shadow.x)), 0.0);
-        float near = clamp(1.0 - beyond / shadow.y, 0.0, 1.0);
-        return shadow.z * near * near;
-    }
 
     // The page as the glass shows it: its brightness is pulled toward the tint's own, so whatever
     // scrolls behind, text on the glass stays readable, and its colours come through stronger. That
@@ -199,9 +191,8 @@ internal val GlassShaderSource = """
         float d = sceneSDFTint(point, tint, lobed);
         float aa = 1.0;
         float mask = smoothstep(-aa, aa, d);
-        float under = mask < 1.0 ? shadowAt(point, d) : 0.0;
         if (mask <= 0.0) {
-            return half4(half3(0.0), half(under));
+            return half4(0.0);
         }
 
         // Past the bevel (and the normal's sampling step) the surface is
@@ -257,8 +248,42 @@ internal val GlassShaderSource = """
         alpha = clamp(max(mix(alpha, 1.0, shade), light), 0.0, 1.0);
         half3 lit = clamp(tinted_color * half(1.0 - shade) + half3(light), half3(0.0), half3(alpha));
 
-        return mix(half4(lit, half(alpha)), half4(1.0), half(glowAt(point))) * half(mask)
-            + half4(half3(0.0), half(under * (1.0 - mask)));
+        return mix(half4(lit, half(alpha)), half4(1.0), half(glowAt(point))) * half(mask);
+    }
+""".trimIndent()
+
+/**
+ * The soft shadow under a glass surface. Drawn on its own, before the glass: with it in the big
+ * shader, that one had to run (and the blur with it) as far out as the shadow reaches, which made
+ * scrolling a chat a sixth slower.
+ */
+internal val GlassShadowShaderSource = """
+    uniform int count;
+    uniform float2 centers[$MAX_GLASS_SHAPES];
+    uniform float2 halfSizes[$MAX_GLASS_SHAPES];
+    uniform float4 cornerRadii[$MAX_GLASS_SHAPES];
+    uniform float mergeRadii[$MAX_GLASS_SHAPES];
+    // How far down it lies, how far out it goes, how dark it is.
+    uniform float3 shadow;
+
+    half4 main(float2 point) {
+        float d = -1.0e5;
+        float nearestMerge = 0.0;
+        for (int i = 0; i < $MAX_GLASS_SHAPES; i++) {
+            if (i >= count) break;
+            float2 p = point - float2(0.0, shadow.x) - centers[i];
+            float2 side = p.x > 0.0 ? cornerRadii[i].yz : cornerRadii[i].xw;
+            float radius = clamp(p.y > 0.0 ? side.y : side.x, 0.0, min(halfSizes[i].x, halfSizes[i].y));
+            float2 q = abs(p) - halfSizes[i] + radius;
+            float di = radius - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
+            // Joined like the shapes of the glass above it: sceneSDF in GlassShaderSource.
+            float k = max(mergeRadii[i], nearestMerge);
+            float h = k > 0.0 ? clamp(0.5 + 0.5 * (d - di) / k, 0.0, 1.0) : (d > di ? 1.0 : 0.0);
+            d = mix(di, d, h) + k * h * (1.0 - h);
+            nearestMerge = mix(mergeRadii[i], nearestMerge, h);
+        }
+        float near = clamp(1.0 + d / shadow.y, 0.0, 1.0);
+        return half4(half3(0.0), half(shadow.z * near * near));
     }
 """.trimIndent()
 
@@ -269,7 +294,6 @@ internal fun RuntimeShader.setGlassAppearanceUniforms(
     density: Density,
     appearance: GlassAppearance,
     darkPage: Boolean,
-    shadow: Float,
 ) = with(density) {
     setFloatUniform("extrusion", appearance.extrusion.toPx())
     setFloatUniform("bevelWidth", appearance.bevelWidth.toPx())
@@ -284,7 +308,6 @@ internal fun RuntimeShader.setGlassAppearanceUniforms(
     setFloatUniform("saturation", GLASS_SATURATION)
     setGlassEdgeLight(darkPage)
     setFloatUniform("innerGlow", if (darkPage) 0.12f else 0.16f)
-    setFloatUniform("shadow", appearance.shadowDrop.toPx(), appearance.shadowReach.toPx(), shadow)
     setFloatUniform("edgeWidth", GlassEdgeWidth.toPx())
     setFloatUniform("glowRadius", GlowRadius.toPx())
 }
@@ -322,16 +345,11 @@ internal fun RuntimeShader.setGlassGlowUniform(glow: GlassGlow?, origin: Offset)
 // the local space of the surface the shader is evaluated over.
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal fun RuntimeShader.setGlassGeometryUniforms(shapes: List<GlassBounds>, origin: Offset) {
-    val active = shapes.take(MAX_GLASS_SHAPES)
-    val centers = FloatArray(MAX_GLASS_SHAPES * 2)
-    val halfSizes = FloatArray(MAX_GLASS_SHAPES * 2)
-    val radii = FloatArray(MAX_GLASS_SHAPES * 4)
+    setGlassOutlineUniforms(shapes, origin)
     val tints = FloatArray(MAX_GLASS_SHAPES * 4)
-    val merges = FloatArray(MAX_GLASS_SHAPES)
     val waves = FloatArray(MAX_GLASS_SHAPES * 4)
     val fills = FloatArray(MAX_GLASS_SHAPES) { 1f }
-    active.forEachIndexed { i, b ->
-        merges[i] = b.mergeRadius
+    shapes.take(MAX_GLASS_SHAPES).forEachIndexed { i, b ->
         b.wave?.let { wave ->
             waves[i * 4] = wave.lobes.toFloat()
             waves[i * 4 + 1] = wave.depth
@@ -339,6 +357,26 @@ internal fun RuntimeShader.setGlassGeometryUniforms(shapes: List<GlassBounds>, o
             waves[i * 4 + 3] = wave.amount.coerceIn(0f, 1f)
             fills[i] = wave.fill
         }
+        tints[i * 4] = b.tint.red
+        tints[i * 4 + 1] = b.tint.green
+        tints[i * 4 + 2] = b.tint.blue
+        tints[i * 4 + 3] = b.tint.alpha
+    }
+    setFloatUniform("tints", tints)
+    setFloatUniform("waves", waves)
+    setFloatUniform("fills", fills)
+}
+
+/** The part of [setGlassGeometryUniforms] the glass has in common with its shadow: rounded rects that merge. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+internal fun RuntimeShader.setGlassOutlineUniforms(shapes: List<GlassBounds>, origin: Offset) {
+    val active = shapes.take(MAX_GLASS_SHAPES)
+    val centers = FloatArray(MAX_GLASS_SHAPES * 2)
+    val halfSizes = FloatArray(MAX_GLASS_SHAPES * 2)
+    val radii = FloatArray(MAX_GLASS_SHAPES * 4)
+    val merges = FloatArray(MAX_GLASS_SHAPES)
+    active.forEachIndexed { i, b ->
+        merges[i] = b.mergeRadius
         centers[i * 2] = b.center.x - origin.x
         centers[i * 2 + 1] = b.center.y - origin.y
         halfSizes[i * 2] = b.halfSize.width
@@ -347,22 +385,15 @@ internal fun RuntimeShader.setGlassGeometryUniforms(shapes: List<GlassBounds>, o
         radii[i * 4 + 1] = b.cornerRadii.topRight
         radii[i * 4 + 2] = b.cornerRadii.bottomRight
         radii[i * 4 + 3] = b.cornerRadii.bottomLeft
-        tints[i * 4] = b.tint.red
-        tints[i * 4 + 1] = b.tint.green
-        tints[i * 4 + 2] = b.tint.blue
-        tints[i * 4 + 3] = b.tint.alpha
     }
     setIntUniform("count", active.size)
     setFloatUniform("centers", centers)
     setFloatUniform("halfSizes", halfSizes)
     setFloatUniform("cornerRadii", radii)
-    setFloatUniform("tints", tints)
     setFloatUniform("mergeRadii", merges)
-    setFloatUniform("waves", waves)
-    setFloatUniform("fills", fills)
 }
 
-// How far past its shapes a glass surface can draw (the merge fillet, the shadow) or
+// How far past its shapes a glass surface can draw (the merge fillet) or
 // sample (refraction, aberration, blur), in px. Two shapes that melt together bulge out by a
 // quarter of the merge radius; half of it is room for a chain of them. A surface's backdrop must
 // cover its shapes grown by this much to never sample past its own edge.
@@ -374,10 +405,9 @@ internal fun glassSampleReach(
     mergeRadiusPx: Float,
     blurRadiusPx: Float,
     thinnestPx: Float,
-    shadowPx: Float = 0f,
 ): Float {
     val past = if (mergeRadiusPx > 0f) bendPx else (bendPx - thinnestPx).coerceAtLeast(0f)
-    return maxOf(mergeRadiusPx / 2f + past + 2f * blurRadiusPx, mergeRadiusPx / 4f + shadowPx) + 2f
+    return mergeRadiusPx / 2f + past + 2f * blurRadiusPx + 2f
 }
 
 // Blurs the backdrop (unless blurRadiusPx is 0), then refracts it through the

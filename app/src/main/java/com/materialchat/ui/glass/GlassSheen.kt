@@ -160,8 +160,7 @@ internal fun DrawScope.drawFlatGlass(shapes: List<GlassBounds>, appearance: Glas
         return
     }
     val shader = FlatGlass.shader
-    // No shadow: these lie in the page, they do not float over it.
-    shader.setGlassAppearanceUniforms(this, appearance, darkPage, shadow = 0f)
+    shader.setGlassAppearanceUniforms(this, appearance, darkPage)
     shader.setGlassGeometryUniforms(shapes, Offset.Zero)
     shader.setGlassGlowUniform(shapes.glow(), Offset.Zero)
     val all = shapes.around(shapes.maxOf { it.mergeRadius } + 2.dp.toPx())

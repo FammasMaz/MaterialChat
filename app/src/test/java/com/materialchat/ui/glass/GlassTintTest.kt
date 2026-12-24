@@ -72,6 +72,22 @@ class GlassTintTest {
         assertNull(edgeParts(Size(200f, 60f), corners, bevel = 30f))
     }
 
+    /** Every pixel around a button runs the whole shader again on each frame. */
+    @Test fun theShaderRunsNoFurtherOutThanTheButton() {
+        assertEquals(2f, glassSampleReach(bendPx = 118f, mergeRadiusPx = 0f, blurRadiusPx = 0f, thinnestPx = 126f), 0f)
+    }
+
+    @Test fun theShadowOfACookieIsACircleOfItsSize() {
+        val corners = GlassCornerRadii(10f, 10f, 10f, 10f)
+        val button = GlassBounds(Offset(50f, 50f), Size(48f, 48f), corners)
+        assertEquals(button, button.withoutLobes())
+        val cookie = button.copy(wave = GlassWave(lobes = 9, depth = 0.05f)).withoutLobes()
+        assertEquals(48f, cookie.halfSize.width, 3f)
+        assertEquals(cookie.halfSize.width, cookie.cornerRadii.topLeft, 0f)
+        val square = button.copy(wave = GlassWave(lobes = 9, depth = 0.05f, amount = 0f)).withoutLobes()
+        assertEquals(corners, square.cornerRadii)
+    }
+
     @Test fun aColourThatCannotBeReadThroughGlassStaysSolid() {
         val grey = Color(0xFF767676)
         assertEquals(grey, glassTint(grey, Color.White, listOf(Color.White), minContrast = 4.5))
