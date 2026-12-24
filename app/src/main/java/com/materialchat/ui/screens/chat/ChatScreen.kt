@@ -737,6 +737,7 @@ internal fun ChatContent(
     onCancelEdit: () -> Unit,
     onOpenCanvas: (com.materialchat.domain.model.CanvasArtifact) -> Unit = {},
     onQuoteMessage: (String) -> Unit = {},
+    vsActions: VsActions = VsActions(),
     onClearQuote: () -> Unit = {},
     quotedMessage: com.materialchat.domain.model.Message? = null,
     onComposerHeightChange: (Int) -> Unit = {},
