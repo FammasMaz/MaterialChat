@@ -1,3 +1,7 @@
+## 2.53.1 | 2026-12-24
+Fixed
+- MaterialChat keeps working as your phone's assistant after an app update. No more switching to Google and back.
+
 ## 2.53.0 | 2026-12-24
 New
 - Insights shows graphs: your activity, how fast each model is, which models you use and when you chat.
