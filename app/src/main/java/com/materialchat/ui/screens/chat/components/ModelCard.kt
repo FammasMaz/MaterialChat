@@ -228,6 +228,7 @@ private fun SwitchPage(
         if (chips.isNotEmpty() && sideBySide) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = SheetGutter).padding(top = 8.dp)
             ) {
                 chips.forEach { ProviderChip(it) }
@@ -406,6 +407,8 @@ private fun VsSide(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Low as well then, and the list beside it names the provider.
+    val isLow = isCardWide()
     val haptics = rememberHapticFeedback()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -431,7 +434,7 @@ private fun VsSide(
                 haptics.perform(HapticPattern.SEGMENT_TICK)
                 onClick()
             }
-            .padding(12.dp),
+            .padding(horizontal = 12.dp, vertical = if (isLow) 8.dp else 12.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Text(
@@ -441,7 +444,7 @@ private fun VsSide(
             maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
-        model?.takeIf { showsNiceNames }?.let { providerOf(it) }?.let { provider ->
+        model?.takeIf { showsNiceNames && !isLow }?.let { providerOf(it) }?.let { provider ->
             Text(
                 text = provider,
                 style = MaterialTheme.typography.bodySmall,

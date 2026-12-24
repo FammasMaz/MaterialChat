@@ -32,7 +32,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipe
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -596,7 +596,8 @@ class ChatVsFlowTest {
         repeat(80) {
             val range = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
             if (range.value() >= range.maxValue()) return
-            list.performTouchInput { swipeUp(startY = height * 0.6f, endY = height * 0.1f, durationMillis = 80) }
+            // Not in the middle: there the button that leads to the end lies on top of the list.
+            list.performTouchInput { swipe(Offset(width * 0.2f, height * 0.6f), Offset(width * 0.2f, height * 0.1f), durationMillis = 80) }
             compose.waitForIdle()
         }
         throw AssertionError("The chat has no end")
