@@ -1,111 +1,103 @@
 #!/usr/bin/env bash
-# Does the assistant still open after the app was updated? Released APKs, no settings touched.
+# 1) What a dead main binding looks like to the user, and which repair revives it.
+# 2) How often real updates leave the binding dead, idle and under load.
 set -uo pipefail
 out="$1"; mkdir -p "$out"
 pkg=com.materialchat
+svc=$pkg/.assistant.service.MaterialChatVoiceInteractionService
 results="$out/results.txt"; : > "$results"
 say() { echo "$(date +%T) $*" | tee -a "$results"; }
 sh_() { adb shell "$@" 2>&1 | tr -d '\r'; }
 
-state() { # name
-  { echo "vis=$(sh_ settings get secure voice_interaction_service)"
-    echo "assistant=$(sh_ settings get secure assistant)"
-    echo "recognizer=$(sh_ settings get secure voice_recognition_service)"
-    echo "role=$(sh_ cmd role get-role-holders android.app.role.ASSISTANT)"
-    echo "pid=$(sh_ pidof $pkg)"; } > "$out/$1.state.txt"
-  sh_ dumpsys voiceinteraction > "$out/$1.vi.txt"
-  sh_ dumpsys role > "$out/$1.role.txt"
-  sh_ dumpsys activity services $pkg > "$out/$1.services.txt"
-  local bound; bound=$(grep -m1 'mBound=' "$out/$1.vi.txt" | sed 's/^ *//')
-  say "[$1] $(tr '\n' ' ' < "$out/$1.state.txt")| $bound"
-}
-
-shown() { sh_ dumpsys window windows | grep -Eq 'ty=VOICE_INTERACTION( |$)|type=2031 '; }
-
-open_check() { # name [assist|cmd]
-  local how="${2:-assist}" t0 seen=no i
-  sh_ input keyevent KEYCODE_WAKEUP >/dev/null; sh_ wm dismiss-keyguard >/dev/null; sleep 1
-  sh_ input keyevent KEYCODE_HOME >/dev/null; sleep 1
-  sh_ log -t PROBE "open $1" >/dev/null
-  t0=$(date +%s)
-  if [ "$how" = assist ]; then sh_ input keyevent KEYCODE_ASSIST >/dev/null; else sh_ cmd voiceinteraction show >/dev/null; fi
-  for i in $(seq 1 25); do
-    sh_ dumpsys window windows > "$out/$1.windows.txt"
-    if python3 - "$out/$1.windows.txt" <<'PY'
+binding() { # prints alive|starting|DEAD plus the raw facts
+  sh_ dumpsys voiceinteraction > "$out/vi.tmp"; sh_ dumpsys activity services $pkg > "$out/sv.tmp"
+  python3 - "$out/vi.tmp" "$out/sv.tmp" <<'P'
 import re,sys
-t=open(sys.argv[1],errors='replace').read()
-for b in re.split(r'\n(?=  Window #)',t):
-    if ('ty=VOICE_INTERACTION ' in b or 'ty=VOICE_INTERACTION\n' in b) and 'com.materialchat' in b and re.search(r'isVisible=true|Surface: shown=true|mHasSurface=true',b):
-        sys.exit(0)
-sys.exit(1)
-PY
-    then seen=yes; break; fi
-    sleep 1
-  done
-  sleep 3
-  adb exec-out screencap -p > "$out/$1.png"
-  say "[$1] OPENED=$seen after $(( $(date +%s) - t0 ))s via $how"
-  sh_ dumpsys voiceinteraction > "$out/$1.vi-open.txt"
-  sh_ cmd voiceinteraction hide >/dev/null; sh_ input keyevent KEYCODE_BACK >/dev/null; sleep 1
-  sh_ input keyevent KEYCODE_HOME >/dev/null; sleep 1
+v=open(sys.argv[1],errors='replace').read(); s=open(sys.argv[2],errors='replace').read()
+comp=re.search(r'mComponent=(\S+)',v); ms=re.search(r'mService=(\S+)',v); mb=re.search(r'mBound=(\S+)',v)
+rec=[b for b in re.split(r'\n(?=  \* )',s) if b.lstrip().startswith('* ServiceRecord') and 'VoiceInteractionService}' in b.split('\n')[0].replace(' c:android','')]
+app=re.search(r'\n\s+app=(\S+)',rec[0]).group(1) if rec else 'no-record'
+conns=len(set(re.findall(r'ConnectionRecord\{(\w+)',rec[0]))) if rec else 0
+ours=bool(comp and 'materialchat' in comp.group(1))
+st='NOT-OURS' if not ours else 'DEAD' if conns==0 else 'alive' if ms and ms.group(1)!='null' else 'starting'
+print(st,'mBound=%s'%(mb.group(1) if mb else '?'),'record=%s conns=%d'%(app[:14],conns))
+P
 }
+caps() { sh_ dumpsys activity processes $pkg | grep -oE 'curProcState=[0-9]+|curCapability=\S+|setCapability=\S+' | sort -u | tr '\n' ' '; }
 
-install_update() { say "--- install -r $1: $(adb install -r "apks/$1.apk" 2>&1 | tail -1)"; }
+look() { # name trigger
+  sh_ input keyevent KEYCODE_HOME >/dev/null; sleep 2
+  sh_ log -t PROBE "open-$1" >/dev/null
+  case "$2" in
+    key) sh_ input keyevent KEYCODE_ASSIST >/dev/null;;
+    power) sh_ input keyevent --longpress KEYCODE_POWER >/dev/null;;
+    corner) sh_ input swipe 5 2395 420 1900 220 >/dev/null;;
+  esac
+  local n; for n in 1 2 3; do sleep 6; adb exec-out screencap -p > "$out/$1-$n.png"; done
+  local win=no; sh_ dumpsys window windows | grep -q 'VoiceInteractionSession' && win=yes
+  say "[$1/$2] session-window=$win binding=$(binding) | $(caps)"
+  sh_ input keyevent KEYCODE_BACK >/dev/null; sleep 1; sh_ input keyevent KEYCODE_HOME >/dev/null; sleep 2
+}
 
 adb root; sleep 3; adb wait-for-device
-adb logcat -G 16M; adb logcat -c
+adb logcat -G 32M; adb logcat -c
 ( adb logcat -v threadtime > "$out/logcat.txt" ) & logpid=$!
-sh_ settings put global window_animation_scale 1 >/dev/null
-sh_ svc power stayon true >/dev/null
-{ sh_ getprop ro.build.fingerprint; sh_ getprop ro.product.cpu.abilist; sh_ getprop ro.build.version.release; } | tee "$out/device.txt"
-sh_ pm list packages | grep -Ei 'quicksearchbox|tts|assistant|\.as$|permissioncontroller' | tee "$out/packages.txt"
-state 00-fresh
+sh_ svc power stayon true >/dev/null; sh_ settings put global package_verifier_enable 0
+sh_ getprop ro.build.fingerprint | tee "$out/device.txt"
+say "first install: $(adb install apks/2.52.0.apk 2>&1 | tail -1)"
+sh_ pm grant $pkg android.permission.RECORD_AUDIO; sh_ pm grant $pkg android.permission.POST_NOTIFICATIONS
+sh_ am start -W -n $pkg/.MainActivity >/dev/null; sleep 10; sh_ input keyevent KEYCODE_HOME
+sh_ cmd role add-role-holder android.app.role.ASSISTANT $pkg; sleep 6
+sh_ settings put global power_button_long_press 5
+say "selected: $(binding)"
+look 00-warm key
+look 01-healthy key
+look 02-healthy power
+look 03-healthy corner
 
-say "first install: $(adb install apks/2.51.0.apk 2>&1 | tail -1)"
-sh_ pm grant $pkg android.permission.RECORD_AUDIO
-sh_ pm grant $pkg android.permission.POST_NOTIFICATIONS
-sh_ am start -W -n $pkg/.MainActivity; sleep 8
-adb exec-out screencap -p > "$out/01-app.png"
-sh_ input keyevent KEYCODE_HOME
-sh_ cmd role add-role-holder android.app.role.ASSISTANT $pkg
-sleep 5
-state 02-selected
-open_check 02-healthy
-state 02-after
+# The same event the update sends, without the "added" that normally follows it.
+uid=$(sh_ pm list packages -U $pkg | grep -oE 'uid:[0-9]+' | cut -d: -f2)
+kill_binding() { sh_ am broadcast -a android.intent.action.PACKAGE_REMOVED -d package:$pkg --ei android.intent.extra.UID $uid --ez android.intent.extra.REPLACING true >/dev/null; sleep 5; }
+kill_binding; say "forced: $(binding)"
+if binding | grep -q DEAD; then
+  look 10-dead key; look 11-dead key; look 12-dead power; look 13-dead corner
+  say "after opening overlay: $(binding)"
+  sh_ am start -W -n $pkg/.MainActivity >/dev/null; sleep 6; sh_ input keyevent KEYCODE_HOME; sleep 2
+  say "after opening app: $(binding)"
+  # Candidate repair A: today's disable+enable of the service. B: enable only.
+  sh_ pm disable $svc >/dev/null; sh_ pm enable $svc >/dev/null; sleep 6
+  say "repair A disable+enable: $(binding) role=$(sh_ cmd role get-role-holders android.app.role.ASSISTANT) vis=$(sh_ settings get secure voice_interaction_service)"
+  look 20-repaired key
+  kill_binding; say "forced again: $(binding)"
+  sh_ pm default-state $svc >/dev/null; sleep 4; say "repair B1 default-state: $(binding)"
+  kill_binding; sh_ pm enable $svc >/dev/null; sleep 4; say "repair B2 enable: $(binding)"
+  kill_binding; sh_ pm enable $svc >/dev/null; sleep 4; say "repair B3 enable when already enabled: $(binding)"
+  # The user's own workaround.
+  sh_ cmd role add-role-holder android.app.role.ASSISTANT com.google.android.googlequicksearchbox; sleep 4
+  sh_ cmd role add-role-holder android.app.role.ASSISTANT $pkg; sleep 6
+  say "workaround google and back: $(binding)"
+fi
 
-# A: a plain update, and every later moment the user could try.
-install_update 2.51.1
-state 10-a-now
-open_check 10-a-now
-sleep 30
-state 11-a-30s
-open_check 11-a-30s
-open_check 12-a-cmd cmd
-sh_ am start -W -n $pkg/.MainActivity >/dev/null; sleep 5; sh_ input keyevent KEYCODE_HOME; sleep 2
-open_check 13-a-after-app
-sh_ input keyevent KEYCODE_SLEEP; sleep 5; sh_ input keyevent KEYCODE_WAKEUP; sleep 1; sh_ wm dismiss-keyguard; sleep 2
-open_check 14-a-after-lock
-sh_ "kill -9 \$(pidof $pkg)"; sleep 5
-state 15-a-killed
-open_check 15-a-killed
-
-# B: the update installed by a named installer while the app is on screen, like the in-app updater.
-sh_ am start -W -n $pkg/.MainActivity >/dev/null; sleep 5
-adb push apks/2.51.2.apk /data/local/tmp/u.apk >/dev/null
-say "--- pm install -r -i packageinstaller 2.51.2: $(sh_ pm install -r -i com.google.android.packageinstaller /data/local/tmp/u.apk | tail -1)"
-sleep 20
-state 20-b-20s
-open_check 20-b-20s
-
-# C: the overlay itself is open while the update lands.
-sh_ input keyevent KEYCODE_HOME; sleep 1; sh_ input keyevent KEYCODE_ASSIST; sleep 6
-install_update 2.52.0
-sleep 20
-state 30-c-20s
-open_check 30-c-20s
-sh_ "dumpsys activity exit-info $pkg" > "$out/exit-info.txt"
+adb push apks/2.52.0.apk /data/local/tmp/u.apk >/dev/null
+loop() { # name count
+  local dead=0 i b
+  for i in $(seq 1 "$2"); do
+    sh_ log -t PROBE "update-$1-$i" >/dev/null
+    [ $((i % 3)) = 0 ] && { sh_ am start -n $pkg/.MainActivity >/dev/null; sleep 2; }
+    r=$(sh_ pm install -r -i com.google.android.packageinstaller /data/local/tmp/u.apk | tail -1)
+    sleep 12; b=$(binding)
+    case "$b" in starting*) sleep 15; b=$(binding);; esac
+    case "$b" in alive*) ;; *) dead=$((dead+1)); say "  $1 #$i $r -> $b"; adb exec-out screencap -p > "$out/$1-$i.png"
+      sh_ cmd role remove-role-holder android.app.role.ASSISTANT $pkg; sleep 3; sh_ cmd role add-role-holder android.app.role.ASSISTANT $pkg; sleep 5;; esac
+  done
+  say "loop $1: $dead of $2 updates left the binding dead"
+}
+loop idle 15
+sh_ "for i in 1 2 3 4 5 6 7 8; do (while :; do :; done) & done; sleep 420; kill 0" >/dev/null 2>&1 & loadpid=$!
+sleep 3; loop busy 15
+kill $loadpid 2>/dev/null
 sh_ dumpsys package $pkg > "$out/package.txt"
 sleep 2; kill $logpid
-grep -E 'PROBE|VoiceInteraction|RoleController|RoleService|Force stopping|Start proc .*materialchat|Killing .*materialchat|materialchat.*(died|crash|ANR)|Scheduling restart|AssistManager|Failure starting|frozen|FATAL' "$out/logcat.txt" > "$out/logcat-short.txt" || true
-gzip -f "$out/logcat.txt"
+grep -E 'PROBE   |VoiceInteraction|Force stopping .*materialchat|Start proc .*materialchat|Killing .*materialchat|onBindingDied|onServiceStartListening|RecognitionService#|SpeechRecognitionManager|MaterialChatAssistant|AppOps.*materialchat|Speech recognition error' "$out/logcat.txt" > "$out/logcat-short.txt" || true
+gzip -f "$out/logcat.txt"; rm -f "$out"/*.tmp
 exit 0

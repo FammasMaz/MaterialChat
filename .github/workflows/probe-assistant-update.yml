@@ -8,12 +8,11 @@ jobs:
   probe:
     name: API ${{ matrix.api }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {api: '33', gpu: swiftshader_indirect}
           - {api: '34', gpu: swiftshader_indirect}
           - {api: '35', gpu: lavapipe}
           - {api: '36', gpu: lavapipe}
@@ -32,7 +31,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p apks
-          for v in 2.51.0 2.51.1 2.51.2 2.52.0; do
+          for v in 2.52.0; do
             gh release download "v$v" -p '*.apk' -O "apks/$v.apk"
           done
           ls -l apks
