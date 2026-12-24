@@ -1,5 +1,9 @@
 package com.materialchat.ui.glass
 
+import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.materialchat.ui.components.ExpressiveButton
@@ -354,6 +358,12 @@ class GlassControlsTest {
         compose.waitForIdle()
         compose.runOnIdle { assertFalse(header.isCollapsed) }
         picture().let { save(it, "glass-header-open"); assertCard(it, headerBottom().toInt(), behind) }
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { header.reset(collapsed = true) }
+        film("header")
+        compose.runOnUiThread { header.reset(collapsed = false) }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Export").assertExists()
     }
@@ -532,6 +542,129 @@ class GlassControlsTest {
         fun blue(pixel: Int) = android.graphics.Color.blue(pixel) - android.graphics.Color.red(pixel)
         assertTrue("the page shows between two leaves, got ${Integer.toHexString(between)}", blue(between) < 15)
         assertTrue("a leaf is tinted glass, got ${Integer.toHexString(leaf)}", blue(leaf) > 30)
+    }
+
+    /** The items leave the button one by one; a tap beside them closes the menu and does nothing else. */
+    @Test
+    fun thePlusMenuPoursOutOfItsButtonAndGoesBackIn() {
+        var photos = 0
+        compose.setContent {
+            Themed { GlassHost(Modifier.fillMaxSize()) { Chat(LazyListState(), onTakePhoto = { photos++ }) } }
+        }
+        compose.waitForIdle()
+        val items = listOf("Take photo", "Attach photo", "Create image")
+        fun bounds(item: String) = compose.onNodeWithText(item).fetchSemanticsNode().boundsInRoot
+        val plus = compose.onNodeWithContentDescription("Image actions")
+
+        compose.mainClock.autoAdvance = false
+        plus.performClick()
+        film("plus-menu", frames = 20)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        val button = plus.fetchSemanticsNode().boundsInRoot
+        val places = items.map { bounds(it) }
+        places.zipWithNext { above, below -> assertTrue("$above is above $below", above.bottom <= below.top) }
+        assertTrue("$places are above the button at $button", places.last().bottom <= button.top)
+        save(picture(), "glass-plus-menu-poured")
+
+        compose.onNodeWithContentDescription("Reasoning: ${ReasoningEffort.HIGH.displayName}").performClick()
+        compose.waitForIdle()
+        items.forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        compose.onNodeWithText(ReasoningEffort.LOW.displayName).assertDoesNotExist()
+
+        // A finger that slides to another item picks that one.
+        plus.performClick()
+        compose.waitForIdle()
+        val first = bounds(items.first())
+        val last = bounds(items.last())
+        compose.onNodeWithText(items.last()).performTouchInput {
+            down(center)
+            moveBy(Offset(0f, (first.center.y - last.center.y) / 2f))
+            moveBy(Offset(0f, (first.center.y - last.center.y) / 2f))
+            up()
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(1, photos) }
+        compose.onNodeWithText(items.first()).assertDoesNotExist()
+    }
+
+    /** What a pressed button takes, its neighbour gives; the row stays as long as it was. */
+    @Test
+    fun aPressedButtonGrowsIntoItsNeighbour() {
+        val row = GlassNeighbours(2)
+        val drawn = Array(2) { Rect.Zero }
+        lateinit var root: LayoutCoordinates
+        compose.setContent {
+            Box(Modifier.fillMaxSize().onGloballyPositioned { root = it }) {
+                Row(Modifier.padding(48.dp)) {
+                    repeat(2) { index ->
+                        val glass = Modifier.onGloballyPositioned { drawn[index] = root.localBoundingBoxOf(it) }
+                        Box(Modifier.glassPiece(row, index, glass).size(100.dp))
+                    }
+                }
+            }
+        }
+        val rest = compose.runOnIdle { drawn.toList() }
+        compose.runOnIdle {
+            runBlocking {
+                row.pieces[0].press.snapTo(1f)
+                row.pieces[0].shove.snapTo(1f)
+            }
+        }
+        val pressed = compose.runOnIdle { drawn.toList() }
+        assertTrue("it grows: $rest to $pressed", pressed[0].width > rest[0].width + 4f)
+        assertTrue("the neighbour gives way", pressed[1].width < rest[1].width - 2f)
+        assertEquals("they still touch", pressed[0].right, pressed[1].left, 1f)
+        assertEquals("the far end stays", rest[1].right, pressed[1].right, 1f)
+    }
+
+    /** For looking at: how the pieces move. */
+    @Test
+    fun filmsOfTheMovements() {
+        var scene by mutableStateOf("tabs")
+        var tab by mutableStateOf(TopLevelTab.CHAT)
+        var shown by mutableStateOf(false)
+        compose.setContent {
+            Themed {
+                GlassHost(Modifier.fillMaxSize()) {
+                    if (scene == "tabs") {
+                        Surface(Modifier.fillMaxSize()) {}
+                        glassScope()!!.GlassNavBar(
+                            visible = true,
+                            currentRoute = tab.route,
+                            onTabSelected = { tab = it },
+                            onNewChat = {},
+                            onNewChatLongPress = {},
+                            expanded = true,
+                            modifier = Modifier.align(Alignment.BottomCenter).testTag("bar")
+                        )
+                    } else if (shown) {
+                        Chat(remember { LazyListState() }, count = if (scene == "new-chat") 0 else 40)
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription(TopLevelTab.SETTINGS.label).performClick()
+        film("tabs", node = compose.onNodeWithTag("bar"))
+
+        scene = "new-chat"
+        compose.mainClock.advanceTimeBy(64)
+        shown = true
+        compose.mainClock.advanceTimeBy(64)
+        film("new-chat")
+
+        shown = false
+        compose.mainClock.advanceTimeBy(64)
+        scene = "reply"
+        shown = true
+        compose.mainClock.advanceTimeBy(1_000)
+        val copy = compose.onAllNodesWithContentDescription("Copy message").onLast()
+        copy.performTouchInput { down(center) }
+        film("reply-press", frames = 7)
+        copy.performTouchInput { up() }
+        film("reply-release", frames = 7)
     }
 
     @Test
@@ -736,9 +869,11 @@ class GlassControlsTest {
         headerHeight: Dp = 0.dp,
         headerCollapsed: Boolean = false,
         onEffort: (ReasoningEffort) -> Unit = {},
-        onCopy: () -> Unit = {}
+        onCopy: () -> Unit = {},
+        onTakePhoto: () -> Unit = {},
+        count: Int = 40
     ) {
-        val messages = List(40) { index ->
+        val messages = List(count) { index ->
             Message(
                 id = "m$index",
                 conversationId = "c",
@@ -773,7 +908,7 @@ class GlassControlsTest {
             onNavigatePrevious = {},
             onNavigateNext = {},
             onAttachImage = {},
-            onTakePhoto = {},
+            onTakePhoto = onTakePhoto,
             onRemoveAttachment = {},
             reasoningEffort = ReasoningEffort.HIGH,
             onReasoningEffortChange = onEffort,
@@ -800,6 +935,14 @@ class GlassControlsTest {
             }
         }
         return node.captureToImage().asAndroidBitmap()
+    }
+
+    /** The next moments of a movement as pictures, for looking at. Stops the test's clock. */
+    private fun film(name: String, frames: Int = 14, step: Long = 32, node: SemanticsNodeInteraction = compose.onRoot()) {
+        repeat(frames) { index ->
+            save(picture(node), "film-$name-%02d".format(index))
+            compose.mainClock.advanceTimeBy(step)
+        }
     }
 
     /** The whole screen: a menu is a window of its own, which a picture of the page leaves out. */

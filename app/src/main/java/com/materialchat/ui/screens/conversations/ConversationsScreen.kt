@@ -1,9 +1,9 @@
 package com.materialchat.ui.screens.conversations
 
+import com.materialchat.ui.glass.GlassNeighbours
 import com.materialchat.ui.components.AppAlertDialog
 import androidx.compose.ui.semantics.selected
 import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
-import com.materialchat.ui.glass.GlassGroup
 import androidx.compose.animation.EnterExitState
 import com.materialchat.ui.glass.GlassButton
 import com.materialchat.ui.glass.glassShrink
@@ -1095,12 +1095,12 @@ internal fun ConversationFilterBar(
     val glass = glassScope()
     if (glass != null) {
         // One pass for both; they do not merge, because merging glass costs more on every scroll frame.
-        val group = remember { GlassGroup(mergeRadius = 0.dp) }
+        val neighbours = remember { GlassNeighbours(2) }
         Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(
                 Triple(ConversationListFilter.ACTIVE, "Chats", Icons.Outlined.ChatBubbleOutline),
                 Triple(ConversationListFilter.ARCHIVED, archiveLabel, Icons.Outlined.Archive)
-            ).forEach { (filter, label, icon) ->
+            ).forEachIndexed { place, (filter, label, icon) ->
                 val chosen = selectedFilter == filter
                 glass.GlassButton(
                     onClick = {
@@ -1112,7 +1112,8 @@ internal fun ConversationFilterBar(
                     containerColor = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
                     contentColor = if (chosen) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     cornerRadius = if (chosen) 24.dp else 14.dp,
-                    group = group,
+                    neighbours = neighbours,
+                    place = place,
                     minContrast = GLASS_TEXT_CONTRAST,
                     modifier = Modifier
                         .weight(1f)

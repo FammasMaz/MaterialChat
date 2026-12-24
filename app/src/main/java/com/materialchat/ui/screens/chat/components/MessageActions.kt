@@ -1,8 +1,22 @@
 package com.materialchat.ui.screens.chat.components
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import com.materialchat.ui.glass.glassGrown
+import com.materialchat.ui.glass.glassContentAlpha
+import com.materialchat.ui.glass.glassReachOut
+import com.materialchat.ui.glass.glassPourSpec
+import com.materialchat.ui.glass.glassLeaving
+import com.materialchat.ui.glass.glassPiece
+import com.materialchat.ui.glass.MAX_GLASS_SHAPES
+import com.materialchat.ui.glass.GlassShove
+import com.materialchat.ui.glass.GlassNeighbours
 import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Animatable
 import com.materialchat.ui.glass.sizedFor
 import com.materialchat.ui.glass.rememberGlassGlow
 import com.materialchat.ui.glass.glassScope
@@ -10,7 +24,6 @@ import com.materialchat.ui.glass.PressSpring
 import com.materialchat.ui.glass.PressShape
 import com.materialchat.ui.glass.InlineGlass
 import com.materialchat.ui.glass.GlassScope
-import com.materialchat.ui.glass.GlassGroup
 import com.materialchat.ui.glass.GlassCorners
 import com.materialchat.ui.glass.GlassAppearance
 import androidx.compose.animation.AnimatedVisibility
@@ -218,7 +231,8 @@ fun MessageActionRow(
     bookmark: BookmarkActionState?,
     elapsedLabel: String?,
     modifier: Modifier = Modifier,
-    hapticsEnabled: Boolean = true
+    hapticsEnabled: Boolean = true,
+    arriving: Boolean = false
 ) {
     if (specs.isEmpty() && stats == null && bookmark == null && elapsedLabel == null) return
 
@@ -235,6 +249,20 @@ fun MessageActionRow(
         label = "messageActionStatsPadding"
     )
 
+    // Under a reply that was just written each button comes out of the one before it, once.
+    var arrived by rememberSaveable { mutableStateOf(!arriving) }
+    val row = remember { GlassNeighbours(MAX_GLASS_SHAPES, gathered = !arrived) }
+    LaunchedEffect(row) {
+        if (arrived) return@LaunchedEffect
+        arrived = true
+        row.pieces.forEachIndexed { place, piece ->
+            launch {
+                delay(place * 30L)
+                piece.out.animateTo(1f, glassPourSpec(out = true))
+            }
+        }
+    }
+
     // With glass controls on, the segments are pieces of one glass: they melt together where one is pressed.
     InlineGlass(modifier = modifier) { Row(
         modifier = Modifier
@@ -242,7 +270,6 @@ fun MessageActionRow(
             .height(MessageActionRowTouchHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val group = remember { GlassGroup(mergeRadius = 0.dp) }
         Row(
             modifier = Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(
@@ -254,8 +281,9 @@ fun MessageActionRow(
             specs.forEach { spec ->
                 val primary = spec.emphasis == MessageActionEmphasis.Primary
                 ActionSegment(
-                    position = connectedSegmentPosition(index++, segmentCount),
-                    group = group,
+                    position = connectedSegmentPosition(index, segmentCount),
+                    row = row,
+                    place = index++,
                     tone = if (primary) ActionTone.Primary else ActionTone.Standard,
                     hapticPattern = if (primary) HapticPattern.MORPH_TRANSITION else HapticPattern.CLICK,
                     hapticsEnabled = hapticsEnabled,
@@ -268,8 +296,9 @@ fun MessageActionRow(
 
             if (stats != null) {
                 ActionSegment(
-                    position = connectedSegmentPosition(index++, segmentCount),
-                    group = group,
+                    position = connectedSegmentPosition(index, segmentCount),
+                    row = row,
+                    place = index++,
                     tone = if (statsExpanded) ActionTone.Selected else ActionTone.Standard,
                     hapticPattern = HapticPattern.CLICK,
                     hapticsEnabled = hapticsEnabled,
@@ -308,8 +337,9 @@ fun MessageActionRow(
 
             if (bookmark != null) {
                 ActionSegment(
-                    position = connectedSegmentPosition(index++, segmentCount),
-                    group = group,
+                    position = connectedSegmentPosition(index, segmentCount),
+                    row = row,
+                    place = index++,
                     tone = if (bookmark.isBookmarked) ActionTone.Selected else ActionTone.Standard,
                     hapticPattern = HapticPattern.MORPH_TRANSITION,
                     hapticsEnabled = hapticsEnabled,
@@ -374,31 +404,35 @@ private fun ActionGlyph(icon: ImageVector, contentDescription: String) {
     )
 }
 
-/** Pressed, a glass segment grows, lights up under the finger and reaches out to its neighbours. */
+/** Pressed, a glass segment grows into its neighbours, lights up under the finger and reaches out to them. */
 @Composable
 private fun GlassScope.actionGlass(
     corners: GlassCorners,
     tint: Color,
-    group: GlassGroup,
+    row: GlassNeighbours,
+    place: Int,
     interactionSource: MutableInteractionSource
 ): Modifier {
-    val press = remember { Animatable(0f) }
-    PressSpring(interactionSource, press, spring(dampingRatio = 0.6f, stiffness = 500f))
-    val scale = PressShape.scale(press.value)
-    fun rest(corner: Dp) = corner.coerceAtLeast(0.dp) / scale
+    val piece = row.pieces[place]
+    PressSpring(interactionSource, piece.press, spring(dampingRatio = 0.6f, stiffness = 800f), piece.shove, GlassShove)
+    fun rest(corner: Dp) = corner.coerceAtLeast(0.dp)
     return Modifier
-        .glass(
-            corners = GlassCorners(rest(corners.topStart), rest(corners.topEnd), rest(corners.bottomEnd), rest(corners.bottomStart)),
-            tint = tint,
-            group = group,
-            scale = scale,
-            appearance = GlassAppearance().sizedFor(MessageActionRowItemSize),
-            mergeRadius = 10.dp * press.value.coerceIn(0f, 1f),
-            glow = rememberGlassGlow(interactionSource) { press.value }
+        .glassPiece(
+            neighbours = row,
+            index = place,
+            glass = Modifier.glass(
+                corners = GlassCorners(rest(corners.topStart), rest(corners.topEnd), rest(corners.bottomEnd), rest(corners.bottomStart)),
+                tint = tint,
+                group = row.group,
+                appearance = GlassAppearance().sizedFor(MessageActionRowItemSize),
+                mergeRadius = maxOf(10.dp * piece.press.value.coerceIn(0f, 1f), glassReachOut(piece.out.value, 20.dp)),
+                glow = rememberGlassGlow(interactionSource) { piece.press.value }
+            )
         )
         .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
+            scaleX = PressShape.scale(piece.press.value)
+            scaleY = scaleX
+            alpha = glassContentAlpha(piece.out.value)
         }
 }
 
@@ -412,7 +446,8 @@ private fun GlassScope.actionGlass(
 @Composable
 private fun ActionSegment(
     position: ConnectedSegmentPosition,
-    group: GlassGroup,
+    row: GlassNeighbours,
+    place: Int,
     tone: ActionTone,
     hapticPattern: HapticPattern,
     hapticsEnabled: Boolean,
@@ -487,17 +522,21 @@ private fun ActionSegment(
         contentAlignment = Alignment.Center
     ) {
         val glass = glassScope()
+        val piece = row.pieces[place]
         val visual = Modifier
+            .glassLeaving(piece, from = if (place == 0) 0.dp else -MessageActionRowItemSize)
             .then(if (fitContent) Modifier.widthIn(min = MessageActionRowItemSize) else Modifier.fillMaxWidth())
             .height(MessageActionRowItemSize)
         Surface(
             modifier = if (glass != null) {
-                visual.then(glass.actionGlass(GlassCorners(startCorner, endCorner, endCorner, startCorner), containerColor, group, interactionSource))
+                visual.then(glass.actionGlass(GlassCorners(startCorner, endCorner, endCorner, startCorner), containerColor, row, place, interactionSource))
             } else {
                 visual
                     .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
+                        val size = glassGrown(piece.out.value)
+                        scaleX = scale * size
+                        scaleY = scale * size
+                        alpha = size
                     }
                     .indication(interactionSource, ripple())
             },

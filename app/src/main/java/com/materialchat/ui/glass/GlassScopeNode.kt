@@ -214,6 +214,7 @@ internal class GlassScopeNode(
                 add(GlassBatch(key, mergeRadius, members.take(MAX_GLASS_SHAPES)))
                 members.drop(MAX_GLASS_SHAPES).forEach { add(GlassBatch(it.node, 0.dp, listOf(it))) }
             }
+            sortBy { (it.key as? GlassGroup)?.inFront == true }
         }
     }
 }

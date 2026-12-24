@@ -1,5 +1,15 @@
 package com.materialchat.ui.screens.chat.components
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import com.materialchat.ui.glass.glassContentAlpha
+import com.materialchat.ui.glass.glassUnrolled
+import com.materialchat.ui.glass.glassGrown
+import com.materialchat.ui.glass.glassPourSpec
+import com.materialchat.ui.glass.glassPiece
+import com.materialchat.ui.glass.GlassNeighbours
 import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
 import com.materialchat.ui.glass.rememberGlassTint
 import com.materialchat.ui.glass.sizedFor
@@ -221,27 +231,40 @@ fun ChatTopBar(
                 ) {
                     androidx.compose.animation.AnimatedVisibility(
                         visible = isCollapsed,
-                        enter = fadeIn(ExpressiveMotion.Effects.reveal()) +
+                        enter = fadeIn(ExpressiveMotion.Effects.reveal()) + if (glass != null) EnterTransition.None else
                             slideInVertically(ExpressiveMotion.Spatial.expand<IntOffset>()) { it / 2 },
-                        exit = fadeOut(ExpressiveMotion.Effects.reveal()) +
+                        exit = fadeOut(ExpressiveMotion.Effects.reveal()) + if (glass != null) ExitTransition.None else
                             slideOutVertically(ExpressiveMotion.Spatial.collapse<IntOffset>()) { it / 2 }
                     ) {
-                        val shown = transition.animateFloat(label = "chatTitlePillShown") {
-                            if (it == EnterExitState.Visible) 1f else 0f
-                        }
+                        // A glass title rolls out of the back button and back into it.
+                        val rolled = remember { GlassNeighbours(1) }
+                        val shown = transition.animateFloat(
+                            transitionSpec = { glassPourSpec(out = targetState == EnterExitState.Visible) },
+                            label = "chatTitlePillShown"
+                        ) { if (it == EnterExitState.Visible) 1f else 0f }
                         val pill = if (glass == null) Modifier.fillMaxWidth() else with(glass) {
                             Modifier
                                 .padding(horizontal = 8.dp)
-                                .glassShrink { shown.value }
-                                .glass(
-                                    cornerRadius = 24.dp,
-                                    tint = rememberGlassTint(
-                                        if (isEphemeral) scheme.tertiaryContainer else scheme.surfaceContainerLow,
-                                        contentColor,
-                                        GLASS_TEXT_CONTRAST
+                                .offset { IntOffset(((shown.value - 1f) * 56.dp.toPx()).roundToInt(), 0) }
+                                .glassShrink(aboutEachCenter = true) { glassGrown(shown.value) }
+                                .glassPiece(
+                                    neighbours = rolled,
+                                    index = 0,
+                                    glass = Modifier.glass(
+                                        cornerRadius = 24.dp,
+                                        tint = rememberGlassTint(
+                                            if (isEphemeral) scheme.tertiaryContainer else scheme.surfaceContainerLow,
+                                            contentColor,
+                                            GLASS_TEXT_CONTRAST
+                                        ),
+                                        appearance = GlassAppearance().sizedFor(48.dp)
                                     ),
-                                    appearance = GlassAppearance().sizedFor(48.dp)
-                                )
+                                    contentStays = true
+                                ) { end ->
+                                    val rest = (rolled.pieces[0].size.width - 48.dp.toPx()).coerceAtLeast(0f)
+                                    if (end) -rest * (1f - glassUnrolled(shown.value)) else 0f
+                                }
+                                .graphicsLayer { alpha = glassContentAlpha(shown.value) }
                         }
                         Row(
                             modifier = pill

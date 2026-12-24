@@ -697,6 +697,8 @@ fun MessageBubble(
                 // key the one-shot auto-expand never sees them.
                 LaunchedEffect(message.id, message.isStreaming, hasStats) {
                     if (!message.isStreaming && hasStats && !statsSeen && !statsExpanded) {
+                        // First the buttons come out.
+                        delay(MaterialChatMotion.Durations.Standard.toLong())
                         statsSeen = true
                         statsExpanded = true
                     }
@@ -751,6 +753,7 @@ fun MessageBubble(
                     },
                     elapsedLabel = message.totalDurationMs?.let(::formatDuration),
                     hapticsEnabled = hapticsEnabled,
+                    arriving = finishedHere,
                     modifier = Modifier.fillMaxWidth()
                 )
             } else if (isAssistant && !message.isStreaming && displayContent.isEmpty() && messageItem.isErrored && onRetry != null) {

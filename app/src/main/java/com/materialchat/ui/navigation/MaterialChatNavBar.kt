@@ -1,5 +1,6 @@
 package com.materialchat.ui.navigation
 
+import androidx.compose.ui.graphics.lerp
 import com.materialchat.ui.glass.glassSheen
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -206,12 +207,15 @@ fun MaterialChatNavBar(
     )
 }
 
+/** @param covered how much of it the bar's own sliding pill covers; null: the tab is its own pill. */
 @Composable
 internal fun ToolbarDestinationPill(
     tab: TopLevelTab,
     selected: Boolean,
     expanded: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    covered: Float? = null
 ) {
     val haptics = rememberHapticFeedback()
     val navigationHapticsEnabled = LocalNavigationHapticsEnabled.current
@@ -220,13 +224,13 @@ internal fun ToolbarDestinationPill(
     val icon = tabIcon(tab)
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.92f else 1f,
+        targetValue = if (!isPressed) 1f else if (covered != null) 1.06f else 0.92f,
         animationSpec = ExpressiveMotion.Spatial.scale(),
         label = "toolbarDestinationScale_${tab.name}"
     )
     // M3's selected colours for a vibrant toolbar; primaryContainer is the toolbar itself.
     val container by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
+        targetValue = if (selected && covered == null) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
         animationSpec = ExpressiveMotion.Effects.color(),
         label = "toolbarDestinationContainer_${tab.name}"
     )
@@ -251,7 +255,7 @@ internal fun ToolbarDestinationPill(
             )
             onClick()
         },
-        modifier = Modifier
+        modifier = modifier
             .semantics { role = Role.Tab }
             // A minimum, so the label still fits at large font sizes.
             .widthIn(min = pillWidth)
@@ -260,10 +264,12 @@ internal fun ToolbarDestinationPill(
                 scaleX = scale
                 scaleY = scale
             }
-            .then(if (selected) Modifier.glassSheen(ExpressiveShapes.Chip, interactionSource) else Modifier),
+            .then(if (selected && covered == null) Modifier.glassSheen(ExpressiveShapes.Chip, interactionSource) else Modifier),
         shape = ExpressiveShapes.Chip,
         color = container,
-        contentColor = contentColor,
+        contentColor = if (covered == null) contentColor else with(MaterialTheme.colorScheme) {
+            lerp(onPrimaryContainer, onSurface, covered)
+        },
         interactionSource = interactionSource
     ) {
         Row(

@@ -1,5 +1,9 @@
 package com.materialchat.ui.screens.chat.components
 
+import androidx.compose.runtime.LaunchedEffect
+import com.materialchat.ui.glass.glassLeaving
+import com.materialchat.ui.glass.GlassShove
+import com.materialchat.ui.glass.GlassNeighbours
 import com.materialchat.ui.theme.ExpressiveShapeToken
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -44,7 +48,6 @@ import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.toPath
 import com.materialchat.R
 import com.materialchat.ui.glass.GlassButton
-import com.materialchat.ui.glass.GlassGroup
 import com.materialchat.ui.glass.glassScope
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveSizes
@@ -143,7 +146,7 @@ internal fun ComposerSendButton(
     onSend: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
-    glassGroup: GlassGroup? = null
+    glassRow: GlassNeighbours? = null
 ) {
     val scheme = MaterialTheme.colorScheme
     val state = composerSendState(isStreaming, canSend)
@@ -163,6 +166,15 @@ internal fun ComposerSendButton(
     }
     val glass = glassScope()
     if (glass != null) {
+        val piece = glassRow?.pieces?.get(COMPOSER_SEND)
+        // The first letter makes the button swell once: now there is something to send.
+        val before = remember { arrayOf(state) }
+        LaunchedEffect(state) {
+            val ready = before[0] == ComposerSendState.Idle && state == ComposerSendState.Ready
+            before[0] = state
+            if (ready) piece?.swell?.animateTo(1f, ExpressiveMotion.Spatial.fast())
+            piece?.swell?.animateTo(0f, GlassShove)
+        }
         glass.GlassButton(
             onClick = onClick,
             enabled = state != ComposerSendState.Idle,
@@ -183,8 +195,11 @@ internal fun ComposerSendButton(
                 ComposerSendState.Streaming -> null
             },
             cornerRadius = if (state == ComposerSendState.Streaming) 14.dp else 24.dp,
-            group = glassGroup,
-            modifier = modifier.semantics { contentDescription = description }
+            neighbours = glassRow,
+            place = COMPOSER_SEND,
+            modifier = modifier
+                .then(if (piece == null) Modifier else Modifier.glassLeaving(piece, from = (-56).dp))
+                .semantics { contentDescription = description }
         ) {
             ComposerSendIcon(streaming = state == ComposerSendState.Streaming)
         }
