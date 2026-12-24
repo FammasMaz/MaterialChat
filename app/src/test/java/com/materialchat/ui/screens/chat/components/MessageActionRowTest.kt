@@ -62,8 +62,8 @@ class MessageActionRowTest {
     @Test
     fun `speed stats list only the present figures in display order`() {
         assertEquals(
-            listOf("42 tok/s", "1.2s", "avg 40"),
-            MessageSpeedStats(tps = "42 tok/s", ttft = "1.2s", total = null, avg = "avg 40").segments()
+            listOf("42 tok/s", "1.2s", "usually 40"),
+            MessageSpeedStats(tps = "42 tok/s", ttft = "1.2s", total = null, usual = "usually 40").segments()
         )
         assertEquals(emptyList<String>(), MessageSpeedStats().segments())
     }

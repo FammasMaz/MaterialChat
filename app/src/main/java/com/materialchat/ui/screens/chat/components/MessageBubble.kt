@@ -767,7 +767,7 @@ fun MessageBubble(
                             tps = st.lastTps?.let { "%.0f tok/s".format(it) },
                             ttft = st.lastTtftMs?.let(::formatSpeedMs),
                             total = message.totalDurationMs?.let(::formatSpeedMs),
-                            avg = st.avgTps?.let { "avg %.0f".format(it) }
+                            usual = st.usualTps?.let { "usually %.0f".format(it) }
                         )
                     } else {
                         null

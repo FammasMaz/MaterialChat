@@ -15,6 +15,8 @@ import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.Persona
 import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.domain.model.StreamingState
+import com.materialchat.domain.util.median
+import com.materialchat.domain.util.replySpeed
 import com.materialchat.domain.model.BookmarkCategory
 import com.materialchat.domain.model.FusionConfig
 import com.materialchat.domain.model.FusionModelSelection
@@ -275,28 +277,14 @@ class ChatViewModel @Inject constructor(
                             it.role == MessageRole.ASSISTANT
                         }
 
-                        // Generation speed stats: last response + conversation average
-                        val statsHolder = if (lastAssistantIndex >= 0) {
-                            val completed = filteredMessages.filter {
-                                it.role == MessageRole.ASSISTANT &&
-                                    it.generatedTokenCount != null && it.firstTokenLatencyMs != null &&
-                                    it.totalDurationMs != null
-                            }
-                            fun tpsOf(m: com.materialchat.domain.model.Message): Double? {
-                                val gen = m.totalDurationMs!! - (m.firstTokenLatencyMs ?: 0L)
-                                return if (gen > 0) m.generatedTokenCount!! * 1000.0 / gen else null
-                            }
-                            val last = completed.lastOrNull()
+                        // The speed of the last answer, beside what is usual in this chat.
+                        val statsHolder = filteredMessages.getOrNull(lastAssistantIndex)?.replySpeed()?.let { last ->
                             GenerationStatLine(
-                                lastTps = last?.let(::tpsOf),
-                                lastTtftMs = last?.firstTokenLatencyMs,
-                                avgTps = completed.mapNotNull(::tpsOf).takeIf { it.size >= 2 }
-                                    ?.average(),
-                                avgTtftMs = completed.mapNotNull { it.firstTokenLatencyMs }
-                                    .takeIf { it.size >= 2 }?.average()?.toLong()
+                                lastTps = last.tokensPerSecond,
+                                lastTtftMs = last.firstTokenMs,
+                                usualTps = filteredMessages.mapNotNull { it.replySpeed()?.tokensPerSecond }
+                                    .takeIf { it.size >= 2 }?.median()
                             )
-                        } else {
-                            null
                         }
 
                         val messageItems = filteredMessages.mapIndexed { index, message ->

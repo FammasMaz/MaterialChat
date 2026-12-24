@@ -134,15 +134,13 @@ sealed interface ChatUiState {
  *
  * @param lastTps Tokens/second of the most recent completed response
  * @param lastTtftMs Time-to-first-token of that response, in ms
- * @param avgTps Session/conversation average tokens-per-second (null if <2 samples)
- * @param avgTtftMs Average TTFT in ms (null if <2 samples)
+ * @param usualTps Median tokens-per-second in this chat (null if <2 samples)
  */
 @Immutable
 data class GenerationStatLine(
     val lastTps: Double?,
     val lastTtftMs: Long?,
-    val avgTps: Double?,
-    val avgTtftMs: Long?
+    val usualTps: Double?
 )
 
 @Immutable

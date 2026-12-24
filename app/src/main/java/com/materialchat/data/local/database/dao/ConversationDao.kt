@@ -393,18 +393,6 @@ interface ConversationDao {
     // ========== Insights Aggregate Queries ==========
 
     /**
-     * Get count of root conversations (no parent).
-     * Only counts conversations that have at least one message.
-     */
-    @Query("""
-        SELECT COUNT(*) FROM conversations c
-        WHERE c.parent_id IS NULL
-        AND c.is_ephemeral = 0
-        AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id)
-    """)
-    suspend fun getRootConversationCount(): Int
-
-    /**
      * Get count of root conversations created since a timestamp.
      * Only counts conversations that have at least one message.
      */
