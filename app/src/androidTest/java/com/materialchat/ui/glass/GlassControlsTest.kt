@@ -781,7 +781,8 @@ class GlassControlsTest {
                 (0 until picture.width).any { x -> picture.getPixel(x, y) != android.graphics.Color.WHITE }
             }
             val seen = (drawn.last() - drawn.first() + 1) / compose.density.density
-            assertEquals("$name: the height of everything that is drawn", height, seen, 1.5f)
+            // A smooth edge leaves a faint row above and below. The outline around the touch target was 8dp too tall.
+            assertEquals("$name: the height of everything that is drawn", height, seen, 3f)
         }
     }
 

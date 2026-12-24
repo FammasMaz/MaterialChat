@@ -121,7 +121,8 @@ fun ArenaModelPicker(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             pickerModels.forEach { model ->
                 val contender = selectedContenders.firstOrNull { it.modelName == model.id }

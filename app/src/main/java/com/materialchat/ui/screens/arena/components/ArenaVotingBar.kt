@@ -61,7 +61,8 @@ fun ArenaVotingBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ExpressiveButton(
                 onClick = { onVote(ArenaVerdict.Tie) },

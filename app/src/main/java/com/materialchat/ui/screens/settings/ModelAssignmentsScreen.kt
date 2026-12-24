@@ -710,7 +710,8 @@ private fun ImageGenerationAssignmentCard(
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             maxItemsInEachRow = 2,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             IMAGE_MODEL_TIERS.forEach { (model, tier) ->
                 ExpressiveFilterChip(
