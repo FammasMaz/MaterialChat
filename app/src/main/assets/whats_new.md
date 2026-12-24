@@ -1,3 +1,21 @@
+## 2.53.0 | 2026-12-24
+New
+- Insights shows graphs: your activity, how fast each model is, which models you use and when you chat.
+- Tap a model in Insights to see how its speed changed over time.
+- With glass controls, menus pour out of their button and flow back into it.
+- With glass controls, buttons next to each other push aside when you press one, and the tab highlight slides.
+- Hold the + button to start a chat without memory or a temporary chat.
+Improved
+- When you scroll in a chat, the bar at the top goes away. Only the buttons and the title stay.
+- A message you send lifts out of the text box, and the reply opens below it.
+- Chats and Archive slide past each other, and pages settle in place when you switch tabs.
+- Model speed now means time to first token and tokens per second, not total time.
+- Image models no longer count in model speed or usage.
+- Personas are gone. All your old chats are still there.
+Fixed
+- Short replies no longer look slower than they were in Insights.
+- Model names with a size, like Qwen3 32B, are written correctly.
+
 ## 2.52.0 | 2026-12-23
 New
 - Glass is everywhere now: the buttons under replies, menus, notices, pop-ups and panels that slide up. Turn it on in Settings, Appearance, Glass controls.

@@ -126,20 +126,13 @@ class ShapeClassRulingsTest {
         // Every sheet goes through AppBottomSheet, which sets the shape once and rounds the handle's highlight.
         assertEquals("only AppBottomSheet calls ModalBottomSheet", listOf("AppBottomSheet.kt"), sheets.map { it.file.name })
         val sharedSheets = scannedFiles().filter { it.name != "AppBottomSheet.kt" && sharedSheetCall.containsMatchIn(it.readText()) }
-        assertTrue("expected the sheets to be found, got ${sharedSheets.size}", sharedSheets.size >= 8)
+        assertTrue("expected the sheets to be found, got ${sharedSheets.size}", sharedSheets.size >= 6)
         val wrongDialogs = dialogs.filter { it.shape != "ExpressiveShapes.Dialog" }
             .map { "${it.file.name}:${it.line} shape = ${it.shape ?: "<default>"}" }
         assertEquals("every AlertDialog is ExpressiveShapes.Dialog:\n${wrongDialogs.joinToString("\n")}", emptyList<String>(), wrongDialogs)
         val wrongSheets = sheets.filter { it.shape != "ExpressiveShapes.BottomSheet" }
             .map { "${it.file.name}:${it.line} shape = ${it.shape ?: "<default>"}" }
         assertEquals("every ModalBottomSheet is ExpressiveShapes.BottomSheet:\n${wrongSheets.joinToString("\n")}", emptyList<String>(), wrongSheets)
-    }
-
-    @Test
-    fun `the persona card is scanned and rests on the card squircle`() {
-        val persona = allSites().filter { it.file.name == "PersonaCard.kt" && it.composable == "Card" }
-        assertEquals("PersonaCard draws one Card", 1, persona.size)
-        assertEquals("ExpressiveShapes.Card", persona.single().shape)
     }
 
     @Test

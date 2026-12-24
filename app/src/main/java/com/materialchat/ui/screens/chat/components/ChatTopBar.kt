@@ -1,19 +1,30 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.glass.GlassButton
+import com.materialchat.ui.glass.glassReachOut
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import com.materialchat.ui.glass.glassContentAlpha
+import com.materialchat.ui.glass.glassUnrolled
+import com.materialchat.ui.glass.glassGrown
+import com.materialchat.ui.glass.glassPourSpec
+import com.materialchat.ui.glass.glassPiece
+import com.materialchat.ui.glass.GlassNeighbours
 import com.materialchat.ui.glass.GLASS_TEXT_CONTRAST
 import com.materialchat.ui.glass.rememberGlassTint
 import com.materialchat.ui.glass.sizedFor
 import com.materialchat.ui.glass.GlassAppearance
 import com.materialchat.ui.glass.glassShrink
 import com.materialchat.ui.glass.glassScope
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.EnterExitState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateIntAsState
@@ -48,6 +59,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.HistoryToggleOff
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Timer
@@ -58,7 +70,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -111,10 +122,9 @@ import kotlin.math.roundToInt
  *
  * @param headerScrollState Scroll-driven fold state from [rememberChatHeaderScrollState]; null
  *   keeps the header permanently expanded.
- * @param scrollBehavior Kept for call-site compatibility only. The container tone is fixed
- *   (see [resolveChatHeaderTone]): it never lifts when content scrolls under the bar, because
- *   the bar is cut with 24dp bottom corners over a scaffold of the same colour and any tonal
- *   difference reveals those corners as an artifact while the list scrolls.
+ * @param canChangeMemory Offers to turn memory off, or on again, in the menu.
+ * The header has no container of its own: the screen draws the colour behind it, and the page alone
+ * once it is folded.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -136,7 +146,8 @@ fun ChatTopBar(
     onExportClick: () -> Unit,
     onModelClick: (provider: String?) -> Unit,
     onMindMapClick: () -> Unit = {},
-    scrollBehavior: TopAppBarScrollBehavior? = null,
+    canChangeMemory: Boolean = false,
+    onMemoryOffChange: (Boolean) -> Unit = {},
     headerScrollState: ChatHeaderScrollState? = null
 ) {
     val haptics = rememberHapticFeedback()
@@ -171,23 +182,13 @@ fun ChatTopBar(
     )
     val titleFontWeight = FontWeight(titleWeight)
 
-    // One tone in every scroll and fold state: the same colour as the scaffold behind the bar,
-    // so neither a colour shift nor the bar's bottom corners show while the list scrolls.
-    // Glass: no bar at all, only the buttons. The messages' card is behind them (see ChatContent).
     val glass = glassScope()
-    val containerColor by animateColorAsState(
-        targetValue = when (
-            resolveChatHeaderTone(
-                isEphemeral = isEphemeral,
-                contentScrolledUnder = (scrollBehavior?.state?.contentOffset ?: 0f) < -1f,
-                isCollapsed = isCollapsed
-            )
-        ) {
-            ChatHeaderTone.Ephemeral -> scheme.tertiaryContainer
-            ChatHeaderTone.Standard -> scheme.surfaceContainer
-        },
+    // The page's own colour would hide the buttons once the header is folded into the page.
+    val buttonColor by animateColorAsState(
+        targetValue = if (!isCollapsed) scheme.surfaceContainerLow
+        else if (glass == null) scheme.surfaceContainerHigh else scheme.surfaceContainerHighest,
         animationSpec = ExpressiveMotion.Effects.color(),
-        label = "chatHeaderContainer"
+        label = "chatHeaderButton"
     )
     val contentColor = if (isEphemeral) scheme.onTertiaryContainer else scheme.onSurface
     // Muted text on the ephemeral tertiary bar is resolved against that fill, never an on* role at alpha.
@@ -207,8 +208,7 @@ fun ChatTopBar(
         label = "chatHeaderCover"
     )
     Surface(
-        shape = if (glass != null) RectangleShape else CustomShapes.TopAppBar,
-        color = if (glass != null) Color.Transparent else containerColor,
+        color = Color.Transparent,
         contentColor = contentColor,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -225,13 +225,28 @@ fun ChatTopBar(
                     .padding(horizontal = if (glass != null) 12.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ExpressiveFilledIconButton(
-                    onClick = { haptics.perform(HapticPattern.CLICK); onNavigateBack() },
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    containerColor = scheme.surfaceContainerLow,
-                    contentColor = contentColor
-                )
+                // The back button and the title. A glass title comes out of the button and goes back into it.
+                val backAndTitle = remember { GlassNeighbours(2) }
+                val onBack = { haptics.perform(HapticPattern.CLICK); onNavigateBack() }
+                if (glass != null) {
+                    glass.GlassButton(
+                        onClick = onBack,
+                        containerColor = buttonColor,
+                        contentColor = contentColor,
+                        neighbours = backAndTitle,
+                        place = 0
+                    ) {
+                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                } else {
+                    ExpressiveFilledIconButton(
+                        onClick = onBack,
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        containerColor = buttonColor,
+                        contentColor = contentColor
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -240,27 +255,40 @@ fun ChatTopBar(
                 ) {
                     androidx.compose.animation.AnimatedVisibility(
                         visible = isCollapsed,
-                        enter = fadeIn(ExpressiveMotion.Effects.reveal()) +
+                        enter = fadeIn(ExpressiveMotion.Effects.reveal()) + if (glass != null) EnterTransition.None else
                             slideInVertically(ExpressiveMotion.Spatial.expand<IntOffset>()) { it / 2 },
-                        exit = fadeOut(ExpressiveMotion.Effects.reveal()) +
+                        exit = fadeOut(ExpressiveMotion.Effects.reveal()) + if (glass != null) ExitTransition.None else
                             slideOutVertically(ExpressiveMotion.Spatial.collapse<IntOffset>()) { it / 2 }
                     ) {
-                        val shown = transition.animateFloat(label = "chatTitlePillShown") {
-                            if (it == EnterExitState.Visible) 1f else 0f
-                        }
+                        val shown = transition.animateFloat(
+                            transitionSpec = { glassPourSpec(out = targetState == EnterExitState.Visible) },
+                            label = "chatTitlePillShown"
+                        ) { if (it == EnterExitState.Visible) 1f else 0f }
                         val pill = if (glass == null) Modifier.fillMaxWidth() else with(glass) {
                             Modifier
                                 .padding(horizontal = 8.dp)
-                                .glassShrink { shown.value }
-                                .glass(
-                                    cornerRadius = 24.dp,
-                                    tint = rememberGlassTint(
-                                        if (isEphemeral) scheme.tertiaryContainer else scheme.surfaceContainerLow,
-                                        contentColor,
-                                        GLASS_TEXT_CONTRAST
+                                .offset { IntOffset(((shown.value - 1f) * 56.dp.toPx()).roundToInt(), 0) }
+                                .glassShrink(aboutEachCenter = true) { glassGrown(shown.value) }
+                                .glassPiece(
+                                    neighbours = backAndTitle,
+                                    index = 1,
+                                    glass = Modifier.glass(
+                                        cornerRadius = 24.dp,
+                                        tint = rememberGlassTint(
+                                            if (isEphemeral) scheme.tertiaryContainer else scheme.surfaceContainerHighest,
+                                            contentColor,
+                                            GLASS_TEXT_CONTRAST
+                                        ),
+                                        group = backAndTitle.group,
+                                        appearance = GlassAppearance().sizedFor(48.dp),
+                                        mergeRadius = glassReachOut(shown.value)
                                     ),
-                                    appearance = GlassAppearance().sizedFor(48.dp)
-                                )
+                                    contentStays = true
+                                ) { end ->
+                                    val rest = (backAndTitle.pieces[1].size.width - 48.dp.toPx()).coerceAtLeast(0f)
+                                    if (end) -rest * (1f - glassUnrolled(shown.value)) else 0f
+                                }
+                                .graphicsLayer { alpha = glassContentAlpha(shown.value) }
                         }
                         Row(
                             modifier = pill
@@ -306,7 +334,7 @@ fun ChatTopBar(
                         onClick = { haptics.perform(HapticPattern.CLICK); showMenu = true },
                         icon = Icons.Filled.MoreVert,
                         contentDescription = "More options",
-                        containerColor = scheme.surfaceContainerLow,
+                        containerColor = buttonColor,
                         contentColor = if (isEphemeral) scheme.onTertiaryContainer else scheme.onSurfaceVariant
                     )
                     AppDropdownMenu(
@@ -334,6 +362,22 @@ fun ChatTopBar(
                                 },
                                 leadingIcon = {
                                     Icon(imageVector = Icons.Outlined.AccountTree, contentDescription = null)
+                                }
+                            )
+                        }
+                        if (canChangeMemory) {
+                            DropdownMenuItem(
+                                text = { Text(if (isMemoryOff) "Use memory in this chat" else "Don't use memory in this chat") },
+                                onClick = {
+                                    haptics.perform(HapticPattern.CLICK)
+                                    showMenu = false
+                                    onMemoryOffChange(!isMemoryOff)
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (isMemoryOff) Icons.Outlined.History else Icons.Outlined.HistoryToggleOff,
+                                        contentDescription = null
+                                    )
                                 }
                             )
                         }
@@ -389,7 +433,7 @@ fun ChatTopBar(
                             // The chips' height, also before they are there.
                             .heightIn(min = 48.dp)
                             // Glass does not fade with the header; it shrinks away with it.
-                            .glassShrink(aboutEachCenter = true) { cover }
+                            .glassShrink(aboutEachCenter = true) { ((cover - 0.2f) / 0.8f).coerceIn(0f, 1f) }
                             .horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)

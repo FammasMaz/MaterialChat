@@ -115,7 +115,7 @@ fun ModelCard(
 ) {
     LaunchedEffect(Unit) { if (models.isEmpty() && !isLoading) onLoadModels() }
     // Set when the card opens: a reply ending behind it must not move the rows.
-    val choices = remember(models) {
+    val choices = remember(models, usedModels.isEmpty()) {
         models.distinctBy { it.id }.splitByRecentUse(usedModels) { it.id }
     }
     val pagerState = rememberPagerState { 2 }

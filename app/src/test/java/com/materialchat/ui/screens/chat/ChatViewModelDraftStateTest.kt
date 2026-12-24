@@ -309,7 +309,6 @@ class ChatViewModelDraftStateTest(private val fusion: Boolean) {
             chatVs = mockk(relaxed = true) { every { observe(any()) } returns flowOf(null) },
             getRecentModels = mockk { coEvery { this@mockk.invoke() } returns emptyList() },
             manageProvidersUseCase = providers,
-            managePersonasUseCase = mockk(relaxed = true),
             appPreferences = preferences,
             encryptedPreferences = mockk(relaxed = true),
             appNotificationManager = mockk(relaxed = true),

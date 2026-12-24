@@ -100,7 +100,7 @@ fun FusionModelSelector(
         val haptics = rememberHapticFeedback()
         val sheetState = rememberModalBottomSheetState()
         // Set when the sheet opens: a reply ending behind it must not move the rows.
-        val choices = androidx.compose.runtime.remember(models) {
+        val choices = androidx.compose.runtime.remember(models, usedModels.isEmpty()) {
             models.distinctBy { it.id }.recentlyUsedFirst(usedModels) { it.id }
         }
         val selectedCount = selectedModelIds.size

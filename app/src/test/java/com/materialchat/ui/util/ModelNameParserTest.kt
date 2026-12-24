@@ -36,4 +36,10 @@ class ModelNameParserTest {
     }
 
     private fun assertTrue(b: Boolean) { assert(b) }
+
+    @Test
+    fun `a size after a version stays a size`() {
+        assertEquals("QWEN3 32B", ModelNameParser.parse("qwen3-32b").model.uppercase())
+        assertEquals("4.6", ModelNameParser.parse("claude-opus-4-6").model.substringAfterLast(' '))
+    }
 }

@@ -7,11 +7,10 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
-import com.materialchat.data.local.database.entity.DailyMessageCount
 import com.materialchat.data.local.database.entity.GeneratedImageMessageEntity
+import com.materialchat.data.local.database.entity.HourlyMessageCount
 import com.materialchat.data.local.database.entity.MessageEntity
-import com.materialchat.data.local.database.entity.ModelAvgDuration
-import com.materialchat.data.local.database.entity.ModelUsageCount
+import com.materialchat.data.local.database.entity.ReplyTiming
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -385,107 +384,51 @@ interface MessageDao {
     """)
     suspend fun getRecentModelNames(): List<String>
 
-    // ========== Insights Aggregate Queries ==========
+    // ========== Insights ==========
+    // A branch copies the messages before it, with their dates: the same role at the same
+    // millisecond is counted once.
 
-    /**
-     * Get model usage counts for assistant messages, grouped by model name.
-     * Only counts messages with a non-null model_name.
-     */
+    /** Messages per hour since [since], in the phone's time zone, oldest first. */
     @Query("""
-        SELECT model_name, COUNT(*) as count FROM messages
-        WHERE role = 'ASSISTANT' AND model_name IS NOT NULL
-        GROUP BY model_name ORDER BY count DESC
-    """)
-    suspend fun getModelUsageCounts(): List<ModelUsageCount>
-
-    /**
-     * Get model usage counts since a timestamp.
-     */
-    @Query("""
-        SELECT model_name, COUNT(*) as count FROM messages
-        WHERE role = 'ASSISTANT' AND model_name IS NOT NULL AND created_at >= :timestamp
-        GROUP BY model_name ORDER BY count DESC
-    """)
-    suspend fun getModelUsageCountsSince(timestamp: Long): List<ModelUsageCount>
-
-    /**
-     * Get average total duration by model for assistant messages.
-     */
-    @Query("""
-        SELECT model_name, AVG(total_duration_ms) as avg_duration, COUNT(*) as message_count FROM messages
-        WHERE role = 'ASSISTANT' AND model_name IS NOT NULL AND total_duration_ms IS NOT NULL
-        GROUP BY model_name ORDER BY avg_duration ASC
-    """)
-    suspend fun getAvgDurationByModel(): List<ModelAvgDuration>
-
-    /**
-     * Get daily message counts for the last N days.
-     */
-    @Query("""
-        SELECT DATE(created_at / 1000, 'unixepoch', 'localtime') as day, COUNT(*) as count
+        SELECT strftime('%Y-%m-%d', created_at / 1000, 'unixepoch', 'localtime') AS day,
+            CAST(strftime('%H', created_at / 1000, 'unixepoch', 'localtime') AS INTEGER) AS hour,
+            COUNT(DISTINCT role || created_at) AS count
         FROM messages
-        WHERE created_at >= :sinceTimestamp
-        GROUP BY day ORDER BY day ASC
+        WHERE role != 'SYSTEM' AND created_at >= :since
+        GROUP BY day, hour ORDER BY day, hour
     """)
-    suspend fun getMessageCountByDay(sinceTimestamp: Long): List<DailyMessageCount>
+    suspend fun getMessageCountsByHour(since: Long): List<HourlyMessageCount>
 
     /**
-     * Get total message count across all conversations.
-     */
-    @Query("SELECT COUNT(*) FROM messages WHERE role != 'SYSTEM'")
-    suspend fun getTotalMessageCount(): Int
-
-    /**
-     * Get total assistant message count.
-     */
-    @Query("SELECT COUNT(*) FROM messages WHERE role = 'ASSISTANT'")
-    suspend fun getAssistantMessageCount(): Int
-
-    /**
-     * Get average thinking duration across all assistant messages.
-     */
-    @Query("SELECT AVG(thinking_duration_ms) FROM messages WHERE role = 'ASSISTANT' AND thinking_duration_ms IS NOT NULL")
-    suspend fun getAverageThinkingDuration(): Double?
-
-    /**
-     * Get average total duration across all assistant messages.
-     */
-    @Query("SELECT AVG(total_duration_ms) FROM messages WHERE role = 'ASSISTANT' AND total_duration_ms IS NOT NULL")
-    suspend fun getAverageTotalDuration(): Double?
-
-    /**
-     * Get message count since a timestamp.
-     */
-    @Query("SELECT COUNT(*) FROM messages WHERE role != 'SYSTEM' AND created_at >= :timestamp")
-    suspend fun getMessageCountSince(timestamp: Long): Int
-
-    /**
-     * Get assistant message count since a timestamp.
-     */
-    @Query("SELECT COUNT(*) FROM messages WHERE role = 'ASSISTANT' AND created_at >= :timestamp")
-    suspend fun getAssistantMessageCountSince(timestamp: Long): Int
-
-    /**
-     * Get average thinking duration since a timestamp.
-     */
-    @Query("SELECT AVG(thinking_duration_ms) FROM messages WHERE role = 'ASSISTANT' AND thinking_duration_ms IS NOT NULL AND created_at >= :timestamp")
-    suspend fun getAverageThinkingDurationSince(timestamp: Long): Double?
-
-    /**
-     * Get average total duration since a timestamp.
-     */
-    @Query("SELECT AVG(total_duration_ms) FROM messages WHERE role = 'ASSISTANT' AND total_duration_ms IS NOT NULL AND created_at >= :timestamp")
-    suspend fun getAverageTotalDurationSince(timestamp: Long): Double?
-
-    /**
-     * Get average duration by model since a timestamp.
+     * The stored numbers of every reply a model wrote since [since], oldest first.
+     *
+     * Leaves out picture replies: a picture is the only thing ever attached to a reply. One whose
+     * picture was lost or never made has no picture to tell it by, so also an image model by its
+     * name, the lines the app itself wrote in place of a picture, and replies without any text
+     * (which is also what a failed request leaves).
      */
     @Query("""
-        SELECT model_name, AVG(total_duration_ms) as avg_duration, COUNT(*) as message_count FROM messages
-        WHERE role = 'ASSISTANT' AND model_name IS NOT NULL AND total_duration_ms IS NOT NULL AND created_at >= :timestamp
-        GROUP BY model_name ORDER BY avg_duration ASC
+        SELECT model_name, created_at, first_token_latency_ms, total_duration_ms, thinking_duration_ms,
+            generated_token_count, fusion_metadata IS NOT NULL AS is_fusion
+        FROM messages
+        WHERE role = 'ASSISTANT' AND is_streaming = 0 AND created_at >= :since
+            AND model_name IS NOT NULL AND lower(model_name) NOT LIKE '%image%'
+            AND (image_attachments IS NULL OR image_attachments IN ('', '[]'))
+            AND TRIM(content) != ''
+            AND content NOT LIKE 'Image generation failed:%'
+            AND content NOT LIKE 'Generated image could not be restored.%'
+            AND content NOT LIKE 'Image attachment could not be restored.%'
+        GROUP BY created_at, model_name ORDER BY created_at
     """)
-    suspend fun getAvgDurationByModelSince(timestamp: Long): List<ModelAvgDuration>
+    suspend fun getReplyTimings(since: Long): List<ReplyTiming>
+
+    /** Pictures made since [since]. */
+    @Query("""
+        SELECT COUNT(DISTINCT created_at) FROM messages
+        WHERE role = 'ASSISTANT' AND created_at >= :since
+            AND image_attachments IS NOT NULL AND image_attachments NOT IN ('', '[]')
+    """)
+    suspend fun getGeneratedImageCount(since: Long): Int
 }
 
 /** Projection for [MessageDao.getUserMessageTexts]. */

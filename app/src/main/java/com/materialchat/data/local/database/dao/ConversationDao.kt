@@ -136,6 +136,10 @@ interface ConversationDao {
     @Query("UPDATE conversations SET is_pinned = :pinned WHERE id = :conversationId")
     suspend fun updatePinned(conversationId: String, pinned: Boolean)
 
+    /** Turns memory off or on for a chat. Not activity: `updated_at` is untouched. */
+    @Query("UPDATE conversations SET memory_disabled = :disabled WHERE id = :conversationId")
+    suspend fun updateMemoryDisabled(conversationId: String, disabled: Boolean)
+
     /** The line under the title in the chat list. Not activity: `updated_at` is untouched. */
     @Query("UPDATE conversations SET summary = :summary WHERE id = :conversationId")
     suspend fun updateSummary(conversationId: String, summary: String)
@@ -391,18 +395,6 @@ interface ConversationDao {
     fun getRootConversationsWithBranches(): Flow<List<ConversationEntity>>
 
     // ========== Insights Aggregate Queries ==========
-
-    /**
-     * Get count of root conversations (no parent).
-     * Only counts conversations that have at least one message.
-     */
-    @Query("""
-        SELECT COUNT(*) FROM conversations c
-        WHERE c.parent_id IS NULL
-        AND c.is_ephemeral = 0
-        AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id)
-    """)
-    suspend fun getRootConversationCount(): Int
 
     /**
      * Get count of root conversations created since a timestamp.

@@ -63,7 +63,7 @@ object ModelNameParser {
     // Pre-compiled regexes. Previously these were compiled per call (and per
     // word for the version/size checks), which is wasteful when parsing runs on
     // every conversation-list render and every model-picker item.
-    private val digitDashDigitRegex = Regex("""(\d)-(\d)""")
+    private val digitDashDigitRegex = Regex("""(\d)-(\d)(?!\d*[bBmMkKxX])""")
     private val versionLikeRegex = Regex("""^[vV]?\d+(\.\d+)*[a-zA-Z]?$""")
     private val sizeIndicatorRegex = Regex("""^\d+[xX]?\d*[bBmMkK]$""")
 

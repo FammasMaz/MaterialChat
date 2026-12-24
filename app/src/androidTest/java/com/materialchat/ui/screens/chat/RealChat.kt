@@ -8,7 +8,6 @@ import com.materialchat.data.local.preferences.EncryptedPreferences
 import com.materialchat.data.repository.ArenaRepositoryImpl
 import com.materialchat.data.repository.BookmarkRepositoryImpl
 import com.materialchat.data.repository.MemoryRepositoryImpl
-import com.materialchat.data.repository.PersonaRepositoryImpl
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.repository.LocalModelRepository
@@ -24,7 +23,6 @@ import com.materialchat.domain.usecase.GenerateConversationTitleUseCase
 import com.materialchat.domain.usecase.GetConversationsUseCase
 import com.materialchat.domain.usecase.GetRecentModelsUseCase
 import com.materialchat.domain.usecase.ManageBookmarksUseCase
-import com.materialchat.domain.usecase.ManagePersonasUseCase
 import com.materialchat.domain.usecase.ManageProvidersUseCase
 import com.materialchat.domain.usecase.RecallMemoriesUseCase
 import com.materialchat.domain.usecase.RedoWithModelUseCase
@@ -55,7 +53,6 @@ internal class RealChat(
     private val encryptedPreferences: EncryptedPreferences,
     private val applicationScope: CoroutineScope
 ) {
-    private val personas = PersonaRepositoryImpl(database.personaDao())
     private val memory = MemoryRepositoryImpl(database.memoryDao(), Dispatchers.IO)
     private val branches = BranchConversationUseCase(conversations)
     private val redo = RedoWithModelUseCase(conversations, branches)
@@ -68,7 +65,6 @@ internal class RealChat(
     private val vs = ChatVsManager(
         conversationRepository = conversations,
         providerRepository = providers,
-        personaRepository = personas,
         webSearchRepository = search,
         chatRepository = chat,
         localModelRepository = localModels,
@@ -93,7 +89,6 @@ internal class RealChat(
             chatRepository = chat,
             conversationRepository = conversations,
             providerRepository = providers,
-            personaRepository = personas,
             webSearchRepository = search,
             localModelRepository = localModels,
             appPreferences = preferences,
@@ -106,7 +101,7 @@ internal class RealChat(
             context = context
         ),
         regenerateResponseUseCase = RegenerateResponseUseCase(
-            chat, conversations, providers, personas, search, preferences, title, applicationScope, context
+            chat, conversations, providers, search, preferences, title, applicationScope, context
         ),
         exportConversationUseCase = ExportConversationUseCase(conversations),
         conversationRepository = conversations,
@@ -117,7 +112,6 @@ internal class RealChat(
         chatVs = vs,
         getRecentModels = GetRecentModelsUseCase(conversations),
         manageProvidersUseCase = ManageProvidersUseCase(providers, chat),
-        managePersonasUseCase = ManagePersonasUseCase(personas),
         appPreferences = preferences,
         encryptedPreferences = encryptedPreferences,
         appNotificationManager = AppNotificationManager(context, preferences),

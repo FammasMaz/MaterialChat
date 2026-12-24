@@ -17,7 +17,6 @@ import com.materialchat.domain.model.WebSearchResult
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.repository.LocalModelRepository
-import com.materialchat.domain.repository.PersonaRepository
 import com.materialchat.domain.repository.ProviderRepository
 import com.materialchat.domain.repository.WebSearchRepository
 import io.mockk.coEvery
@@ -50,7 +49,6 @@ class SendMessageUseCaseTest {
     private lateinit var chatRepository: ChatRepository
     private lateinit var conversationRepository: ConversationRepository
     private lateinit var providerRepository: ProviderRepository
-    private lateinit var personaRepository: PersonaRepository
     private lateinit var webSearchRepository: WebSearchRepository
     private lateinit var localModelRepository: LocalModelRepository
     private lateinit var appPreferences: AppPreferences
@@ -88,7 +86,6 @@ class SendMessageUseCaseTest {
         chatRepository = mockk(relaxUnitFun = true)
         conversationRepository = mockk(relaxUnitFun = true)
         providerRepository = mockk()
-        personaRepository = mockk()
         webSearchRepository = mockk()
         localModelRepository = mockk()
         appPreferences = mockk()
@@ -108,7 +105,6 @@ class SendMessageUseCaseTest {
             chatRepository = chatRepository,
             conversationRepository = conversationRepository,
             providerRepository = providerRepository,
-            personaRepository = personaRepository,
             webSearchRepository = webSearchRepository,
             localModelRepository = localModelRepository,
             appPreferences = appPreferences,
@@ -270,6 +266,29 @@ class SendMessageUseCaseTest {
         coVerify { conversationRepository.updateMessageContent("msg-assistant", "Hello!") }
         coVerify { conversationRepository.setMessageStreaming("msg-assistant", false) }
         coVerify { conversationRepository.updateMessageDurations("msg-assistant", null, any()) }
+    }
+
+    @Test
+    fun `invoke - an image reply stores no text speed and a text reply does`() = runTest {
+        coEvery { chatRepository.generateImage(any(), any(), any(), any()) } returns Result.success(
+            Attachment(uri = "file:///images/cat.png", mimeType = "image/png")
+        )
+        setupSuccessfulFlow(
+            stream = flowOf(
+                StreamingState.Streaming(content = "Hello", messageId = "provider-id"),
+                StreamingState.Completed(finalContent = "Hello there, friend", messageId = "provider-id")
+            )
+        )
+        invokeUseCase().toList()
+        coVerify(exactly = 1) { conversationRepository.updateGenerationMetrics("msg-assistant", any(), match { it > 0 }) }
+
+        setupSuccessfulFlow(
+            stream = flowOf(
+                StreamingState.Completed(finalContent = "[[materialchat.generate_image: a cat]]", messageId = "provider-id")
+            )
+        )
+        invokeUseCase(userContent = "draw me a cat").toList()
+        coVerify(exactly = 1) { conversationRepository.updateGenerationMetrics(any(), any(), any()) }
     }
 
     @Test

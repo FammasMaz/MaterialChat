@@ -27,8 +27,7 @@ data class Conversation(
     val archiveTime: Long? = null,
     val parentId: String? = null,
     val branchSourceMessageId: String? = null,
-    val personaId: String? = null,
-    /** Started with "New chat without memory": saved memories and past chats are never used. */
+    /** "New chat without memory", or turned off in the chat's menu: saved memories and past chats are never used. */
     val memoryDisabled: Boolean = false,
     /** Kept at the top of the home list. */
     val isPinned: Boolean = false,

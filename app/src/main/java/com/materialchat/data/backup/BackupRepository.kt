@@ -8,14 +8,12 @@ import com.materialchat.data.local.database.dao.BookmarkDao
 import com.materialchat.data.local.database.dao.ConversationDao
 import com.materialchat.data.local.database.dao.MessageDao
 import com.materialchat.data.local.database.dao.MemoryDao
-import com.materialchat.data.local.database.dao.PersonaDao
 import com.materialchat.data.local.database.dao.ProviderDao
 import com.materialchat.data.local.database.entity.BookmarkEntity
 import com.materialchat.data.local.database.entity.ConversationEntity
 import com.materialchat.data.local.database.entity.MessageEntity
 import com.materialchat.data.local.database.entity.MemoryEntity
 import com.materialchat.data.local.database.entity.MemorySnippetEntity
-import com.materialchat.data.local.database.entity.PersonaEntity
 import com.materialchat.data.local.database.entity.ProviderEntity
 import com.materialchat.di.IoDispatcher
 import kotlinx.coroutines.CoroutineDispatcher
@@ -42,7 +40,6 @@ import javax.inject.Singleton
 class BackupRepository @Inject constructor(
     private val database: MaterialChatDatabase,
     private val providerDao: ProviderDao,
-    private val personaDao: PersonaDao,
     private val conversationDao: ConversationDao,
     private val messageDao: MessageDao,
     private val bookmarkDao: BookmarkDao,
@@ -111,9 +108,6 @@ class BackupRepository @Inject constructor(
             appVersionCode = BuildConfig.VERSION_CODE,
             createdAtMillis = System.currentTimeMillis(),
             providers = providerDao.getAllProvidersOnce().map { it.toBackup() },
-            personas = personaDao.getAllPersonasOnce()
-                .filter { it.isBuiltin == 0 }
-                .map { it.toBackup() },
             conversations = conversations.map { it.toBackup() },
             messages = messages.map { it.toBackup() },
             bookmarks = bookmarks.map { it.toBackup() },
@@ -128,7 +122,6 @@ class BackupRepository @Inject constructor(
         }
 
         val providers = payload.providers.mapNotNull { it.toEntityOrNull() }
-        val personas = payload.personas.mapNotNull { it.toEntityOrNull() }
         val conversations = restoreReadyConversations(payload.conversations, providers)
         val messages = restoreReadyMessages(payload.messages, conversations)
         val bookmarks = restoreReadyBookmarks(payload.bookmarks, conversations, messages)
@@ -138,7 +131,6 @@ class BackupRepository @Inject constructor(
         database.withTransaction {
             if (providers.any { it.isActive }) providerDao.deactivateAllProviders()
             providers.forEach { upsertProvider(it) }
-            personaDao.insertAll(personas)
             sortedForForeignKeys(conversations).forEach { upsertConversation(it) }
             conversations.forEach { messageDao.deleteAllMessagesInConversation(it.id) }
             messageDao.insertAll(messages)
@@ -331,7 +323,6 @@ class BackupRepository @Inject constructor(
             conversations = conversations.size,
             messages = messages.size,
             bookmarks = bookmarks.size,
-            customPersonas = personas.size,
             providers = providers.size,
             memories = memories.size,
             memorySnippets = memorySnippets.size
@@ -358,22 +349,9 @@ class BackupRepository @Inject constructor(
         return ProviderEntity(id, name, type, baseUrl, defaultModel, requiresApiKey, isActive)
     }
 
-    private fun PersonaEntity.toBackup() = BackupPersona(
-        id, name, emoji, description, systemPrompt, expertiseTags, tone,
-        conversationStarters, colorSeed, isBuiltin, createdAt, updatedAt
-    )
-
-    private fun BackupPersona.toEntityOrNull(): PersonaEntity? {
-        if (id.isBlank() || name.isBlank()) return null
-        return PersonaEntity(
-            id, name, emoji, description, systemPrompt, expertiseTags, tone,
-            conversationStarters, colorSeed, isBuiltin, createdAt, updatedAt
-        )
-    }
-
     private fun ConversationEntity.toBackup() = BackupConversation(
         id, title, icon, providerId, modelName, isArchived, archiveTime,
-        parentId, branchSourceMessageId, createdAt, personaId, updatedAt, memoryDisabled, isPinned,
+        parentId, branchSourceMessageId, createdAt, updatedAt, memoryDisabled, isPinned,
         titleGeneratedByProviderId, titleGeneratedByModel, titleGeneratedAt, summary
     )
 
@@ -390,7 +368,6 @@ class BackupRepository @Inject constructor(
             parentId = parentId,
             branchSourceMessageId = branchSourceMessageId,
             createdAt = createdAt,
-            personaId = personaId,
             memoryDisabled = memoryDisabled,
             isPinned = isPinned,
             summary = summary,

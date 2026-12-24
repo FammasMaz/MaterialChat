@@ -1,5 +1,9 @@
 package com.materialchat.ui.screens.chat.components
 
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.animation.animateContentSize
+import kotlin.math.roundToInt
+import com.materialchat.ui.glass.GlassScopeImpl
 import com.materialchat.ui.theme.ExpressiveShapeToken
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -228,7 +232,7 @@ fun ScrollToBottomFab(
     }
 }
 
-/** The button as glass: it grows out of its own centre and shrinks away again. */
+/** The button as glass: it rises out of the message box and goes back in, also while a menu is open there. */
 @Composable
 private fun GlassScope.GlassScrollButton(
     visible: Boolean,
@@ -237,17 +241,18 @@ private fun GlassScope.GlassScrollButton(
     onClick: () -> Unit,
     modifier: Modifier
 ) {
+    val showing = visible && (this as GlassScopeImpl).menu == null
     val shown = animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = spring(dampingRatio = if (visible) 0.6f else 1f, stiffness = 380f),
+        targetValue = if (showing) 1f else 0f,
+        animationSpec = spring(dampingRatio = if (showing) 0.6f else 1f, stiffness = 380f),
         label = "glassScrollButtonShown"
     )
     val gone by remember { derivedStateOf { shown.value < 0.01f } }
-    if (!visible && gone) return
-    Box(modifier) {
+    if (!showing && gone) return
+    Box(modifier.offset { IntOffset(0, ((1f - shown.value) * 56.dp.toPx()).roundToInt()) }) {
         GlassButton(
             onClick = onClick,
-            enabled = visible,
+            enabled = showing,
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             // With its label it is a pill, and a pill has no round shape.
@@ -255,8 +260,12 @@ private fun GlassScope.GlassScrollButton(
             modifier = Modifier.glassShrink { shown.value }
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = if (hasNewContent) 16.dp else 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .animateContentSize(ExpressiveMotion.Spatial.contentSize())
+                    // The badge stays inside, where the size change does not cut it off.
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .padding(horizontal = if (hasNewContent) 16.dp else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BadgedBox(

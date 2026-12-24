@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.chat.components
 
+import androidx.compose.ui.platform.LocalLayoutDirection
 import com.materialchat.ui.glass.glassSheen
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -262,16 +263,26 @@ fun MessageBubble(
     val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
 
     // Expressive arrival for a message that was just created (never for an item scrolled into
-    // view — see MessageArrivalTracker): scale from 0.96 + fade on the spatial spring. When a
-    // stream completes the container settles once on the same spring.
-    val arrivalScale = remember { Animatable(if (animateArrival) MESSAGE_ARRIVAL_SCALE else 1f) }
-    val arrivalAlpha = remember { Animatable(if (animateArrival) 0f else 1f) }
+    // view — see MessageArrivalTracker). What was typed lifts out of the message box, a reply
+    // starts as a drop around its moving shape and opens into the bubble, and anything else
+    // scales from 0.96 and fades in. When a stream completes the container settles once.
+    val origin = LocalMessageOrigin.current
+    val sentFrom = remember { if (animateArrival && isUser) origin?.take() else null }
+    val asDrop = remember { animateArrival && isAssistant && message.isStreaming }
+    val arrival = remember { Animatable(if (animateArrival) 0f else 1f) }
+    val dropScale = remember { Animatable(if (asDrop) 0f else 1f) }
     LaunchedEffect(Unit) {
+        if (asDrop) {
+            // After the message it answers.
+            delay(REPLY_DROP_DELAY_MS)
+            launch { dropScale.animateTo(1f, ExpressiveMotion.Spatial.fast()) }
+            delay(REPLY_OPEN_DELAY_MS)
+        }
         if (animateArrival) {
-            launch { arrivalAlpha.animateTo(1f, ExpressiveMotion.Effects.reveal()) }
-            arrivalScale.animateTo(1f, ExpressiveMotion.Spatial.default())
+            arrival.animateTo(1f, if (asDrop) ExpressiveMotion.Spatial.container() else ExpressiveMotion.Spatial.default())
         }
     }
+    val layoutDirection = LocalLayoutDirection.current
     val settleScale = remember { Animatable(1f) }
     var wasStreaming by remember { mutableStateOf(message.isStreaming) }
     LaunchedEffect(message.isStreaming) {
@@ -415,15 +426,24 @@ fun MessageBubble(
                     shape = bubbleStyle.shape,
                     color = bubbleStyle.backgroundColor,
                     modifier = Modifier
+                        .liftedFrom(sentFrom) { arrival.value }
                         // Arrival / stream-end settle layer. Kept on the Surface (not the outer
                         // Box) so the bookmark burst still overflows on API 26, where a
                         // graphicsLayer clips outside-bounds drawing.
                         .graphicsLayer {
-                            val scale = arrivalScale.value * settleScale.value
+                            val inPlace = animateArrival && sentFrom == null && !asDrop
+                            val scale = settleScale.value * dropScale.value *
+                                if (inPlace) 1f - (1f - MESSAGE_ARRIVAL_SCALE) * (1f - arrival.value) else 1f
                             scaleX = scale
                             scaleY = scale
-                            alpha = arrivalAlpha.value
+                            alpha = if (inPlace) arrival.value.coerceIn(0f, 1f) else 1f
                             transformOrigin = if (isUser) TransformOrigin(1f, 1f) else TransformOrigin(0f, 1f)
+                            if (asDrop && arrival.value < 1f) {
+                                val drop = ReplyDropShape(arrival.value)
+                                shape = drop
+                                clip = true
+                                transformOrigin = TransformOrigin(drop.middle(size, layoutDirection, this) / size.width, 0.5f)
+                            }
                         }
                         .widthIn(min = 40.dp, max = bubbleStyle.maxWidth)
                         // Keep a little air around the bubble so tonal edges never kiss the list clip.
@@ -697,6 +717,8 @@ fun MessageBubble(
                 // key the one-shot auto-expand never sees them.
                 LaunchedEffect(message.id, message.isStreaming, hasStats) {
                     if (!message.isStreaming && hasStats && !statsSeen && !statsExpanded) {
+                        // First the buttons come out.
+                        delay(MaterialChatMotion.Durations.Standard.toLong())
                         statsSeen = true
                         statsExpanded = true
                     }
@@ -735,7 +757,7 @@ fun MessageBubble(
                             tps = st.lastTps?.let { "%.0f tok/s".format(it) },
                             ttft = st.lastTtftMs?.let(::formatSpeedMs),
                             total = message.totalDurationMs?.let(::formatSpeedMs),
-                            avg = st.avgTps?.let { "avg %.0f".format(it) }
+                            usual = st.usualTps?.let { "usually %.0f".format(it) }
                         )
                     } else {
                         null
@@ -751,6 +773,7 @@ fun MessageBubble(
                     },
                     elapsedLabel = message.totalDurationMs?.let(::formatDuration),
                     hapticsEnabled = hapticsEnabled,
+                    arriving = finishedHere,
                     modifier = Modifier.fillMaxWidth()
                 )
             } else if (isAssistant && !message.isStreaming && displayContent.isEmpty() && messageItem.isErrored && onRetry != null) {

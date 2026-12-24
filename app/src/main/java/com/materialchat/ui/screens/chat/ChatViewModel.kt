@@ -15,9 +15,10 @@ import com.materialchat.domain.model.ChatVsState
 import com.materialchat.domain.model.Conversation
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
-import com.materialchat.domain.model.Persona
 import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.domain.model.StreamingState
+import com.materialchat.domain.util.median
+import com.materialchat.domain.util.replySpeed
 import com.materialchat.domain.model.BookmarkCategory
 import com.materialchat.domain.model.FusionConfig
 import com.materialchat.domain.model.FusionModelSelection
@@ -30,7 +31,6 @@ import com.materialchat.domain.usecase.ChatVsManager
 import com.materialchat.domain.usecase.ChatVsRequest
 import com.materialchat.domain.usecase.GetConversationsUseCase
 import com.materialchat.domain.usecase.GetRecentModelsUseCase
-import com.materialchat.domain.usecase.ManagePersonasUseCase
 import com.materialchat.domain.usecase.ManageBookmarksUseCase
 import com.materialchat.domain.usecase.ManageProvidersUseCase
 import com.materialchat.domain.usecase.RedoWithModelUseCase
@@ -133,7 +133,6 @@ class ChatViewModel @Inject constructor(
     private val chatVs: ChatVsManager,
     private val getRecentModels: GetRecentModelsUseCase,
     private val manageProvidersUseCase: ManageProvidersUseCase,
-    private val managePersonasUseCase: ManagePersonasUseCase,
     private val appPreferences: AppPreferences,
     private val encryptedPreferences: EncryptedPreferences,
     private val appNotificationManager: AppNotificationManager,
@@ -174,7 +173,6 @@ class ChatViewModel @Inject constructor(
     private var answerVersions: Map<String, SiblingInfo> = emptyMap()
     /** After switching to another version: when the question it answers was asked. */
     private var questionToShowAt: Long? = null
-    private var currentPersona: Persona? = null
     private val activeConversationId = MutableStateFlow(conversationId)
     private var isScreenShown = false
     private val overrideModel: String? = savedStateHandle[Screen.Chat.ARG_OVERRIDE_MODEL]
@@ -217,7 +215,6 @@ class ChatViewModel @Inject constructor(
         loadShowTokenCounterPreference()
         loadWebSearchPreferences()
         loadSiblings()
-        loadPersona()
         loadBookmarkStates()
         keepUnsentText()
         keepUsedModelsFresh()
@@ -296,28 +293,14 @@ class ChatViewModel @Inject constructor(
                             it.role == MessageRole.ASSISTANT
                         }
 
-                        // Generation speed stats: last response + conversation average
-                        val statsHolder = if (lastAssistantIndex >= 0) {
-                            val completed = filteredMessages.filter {
-                                it.role == MessageRole.ASSISTANT &&
-                                    it.generatedTokenCount != null && it.firstTokenLatencyMs != null &&
-                                    it.totalDurationMs != null
-                            }
-                            fun tpsOf(m: com.materialchat.domain.model.Message): Double? {
-                                val gen = m.totalDurationMs!! - (m.firstTokenLatencyMs ?: 0L)
-                                return if (gen > 0) m.generatedTokenCount!! * 1000.0 / gen else null
-                            }
-                            val last = completed.lastOrNull()
+                        // The speed of the last answer, beside what is usual in this chat.
+                        val statsHolder = filteredMessages.getOrNull(lastAssistantIndex)?.replySpeed()?.let { last ->
                             GenerationStatLine(
-                                lastTps = last?.let(::tpsOf),
-                                lastTtftMs = last?.firstTokenLatencyMs,
-                                avgTps = completed.mapNotNull(::tpsOf).takeIf { it.size >= 2 }
-                                    ?.average(),
-                                avgTtftMs = completed.mapNotNull { it.firstTokenLatencyMs }
-                                    .takeIf { it.size >= 2 }?.average()?.toLong()
+                                lastTps = last.tokensPerSecond,
+                                lastTtftMs = last.firstTokenMs,
+                                usualTps = filteredMessages.mapNotNull { it.replySpeed()?.tokensPerSecond }
+                                    .takeIf { it.size >= 2 }?.median()
                             )
-                        } else {
-                            null
                         }
 
                         val messageItems = filteredMessages.mapIndexed { index, message ->
@@ -418,7 +401,6 @@ class ChatViewModel @Inject constructor(
                                 quotedMessage = previous?.quotedMessage,
                                 fusionConfig = previous?.fusionConfig ?: FusionConfig(),
                                 bookmarkedMessageIds = loadedBookmarkIds,
-                                persona = currentPersona,
                                 showTokenCounter = currentShowTokenCounter
                             )
                             val modelsMatchProvider = base.availableModels.all {
@@ -474,26 +456,6 @@ class ChatViewModel @Inject constructor(
                 _uiState.value = ChatUiState.Error(
                     message = ChatErrorCopy.COULD_NOT_LOAD_CONVERSATION
                 )
-            }
-        }
-    }
-
-    /**
-     * Loads the persona associated with the conversation (if any).
-     */
-    private fun loadPersona() {
-        viewModelScope.launch {
-            try {
-                val conversation = getConversationsUseCase.getConversation(conversationId)
-                val personaId = conversation?.personaId
-                if (personaId != null) {
-                    currentPersona = managePersonasUseCase.getPersonaById(personaId)
-                    updateSuccess { currentState ->
-                        currentState.copy(persona = currentPersona)
-                    }
-                }
-            } catch (_: Exception) {
-                // Persona loading is non-critical
             }
         }
     }
@@ -1266,6 +1228,11 @@ class ChatViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    /** Whether this chat uses memories and past chats; offered while it is still empty. */
+    fun setMemoryOff(off: Boolean) {
+        viewModelScope.launch { conversationRepository.setConversationMemoryOff(activeConversationId.value, off) }
     }
 
     /**

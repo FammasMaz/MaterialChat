@@ -150,7 +150,7 @@ fun ExpressiveContentSurface(
  *   `state.collapsedFraction` here so the title shrinks as the bar collapses.
  * - **Every pushed screen** (model assignments, interaction settings, on-device models,
  *   workflows, builder, execution, insights, canvas, explore, chat, arena, bookmarks, memories,
- *   personas, mind map, search) draws a small `TopAppBar` with this title start-aligned and
+ *   mind map, search) draws a small `TopAppBar` with this title start-aligned and
  *   `collapsedFraction` left at 0. No `MediumTopAppBar`, no `CenterAlignedTopAppBar`.
  *
  * @param title The screen title; one line, ellipsised ([maxLines]).

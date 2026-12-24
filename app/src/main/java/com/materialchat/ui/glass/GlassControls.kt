@@ -1,5 +1,7 @@
 package com.materialchat.ui.glass
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.ui.geometry.Offset
@@ -26,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -138,7 +139,9 @@ internal fun GlassHost(
     val scope = remember { GlassScopeImpl() }
     val on = LocalGlassControls.current && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val host = if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        modifier.then(GlassScopeElement(scope, GlassAppearance(), page, behind))
+        modifier
+            .then(GlassScopeElement(scope, GlassAppearance(), page, behind))
+            .pointerInput(scope) { closeMenuBesideFinger(scope) }
     } else {
         modifier
     }
@@ -223,6 +226,8 @@ internal fun rememberGlassTint(container: Color, content: Color, minContrast: Do
  * A round glass button. It has no ripple: pressed, it squishes into a rounded square, grows a
  * little, like every glass piece ([PressShape]), and lights up under the finger. [cornerRadius] is the resting corner, so a state can
  * be a shape. With a [shape] it rests as that expressive shape instead, when the user picked those.
+ * As piece [place] of [neighbours] it grows into their room, gives way when one of them is pressed, and
+ * can come out of one of them ([glassLeaving]).
  */
 @Composable
 internal fun GlassScope.GlassButton(
@@ -241,18 +246,30 @@ internal fun GlassScope.GlassButton(
     shape: ExpressiveShapeToken? = null,
     startAngle: Int = 0,
     minTint: Float = 0f,
+    neighbours: GlassNeighbours? = null,
+    place: Int = 0,
+    startCorner: Dp = cornerRadius,
+    endCorner: Dp = cornerRadius,
     content: @Composable BoxScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val focused by interactionSource.collectIsFocusedAsState()
-    val press = remember { Animatable(0f) }
-    PressSpring(interactionSource, press, spring(dampingRatio = 0.8f, stiffness = 200f))
-    val corner by animateDpAsState(
-        // A keyboard's focus shows as the pressed shape: there is no other focus mark on glass.
-        targetValue = if (pressed || focused) PressShape.corner(size) else cornerRadius,
+    val piece = neighbours?.pieces?.get(place)
+    val ownPress = remember { Animatable(0f) }
+    val press = piece?.press ?: ownPress
+    PressSpring(interactionSource, press, spring(dampingRatio = 0.6f, stiffness = 800f), piece?.shove, GlassShove)
+    // A keyboard's focus shows as the pressed shape: there is no other focus mark on glass.
+    val squished = pressed || focused
+    val start by animateDpAsState(
+        targetValue = if (squished) PressShape.corner(size) else startCorner,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 800f),
-        label = "glassButtonCorner"
+        label = "glassButtonStartCorner"
+    )
+    val end by animateDpAsState(
+        targetValue = if (squished) PressShape.corner(size) else endCorner,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 800f),
+        label = "glassButtonEndCorner"
     )
     val tint by animateColorAsState(
         targetValue = rememberGlassTint(containerColor, contentColor, minContrast)
@@ -261,27 +278,33 @@ internal fun GlassScope.GlassButton(
         label = "glassButtonTint"
     )
     val glyph by animateColorAsState(contentColor, ExpressiveMotion.Effects.color(), label = "glassButtonContent")
-    val scale = PressShape.scale(press.value)
+    val scale = PressShape.scale(press.value + (piece?.swell?.value ?: 0f))
+    // A piece changes its size in the layout instead, where its neighbours can follow it.
+    val glassScale = if (piece == null) scale else 1f
     val glow = rememberGlassGlow(interactionSource) { press.value }
     val wave = rememberGlassWave(
         shape = shape.takeIf { LocalControlShapeStyle.current == AppPreferences.ControlShapeStyle.EXPRESSIVE },
         startAngle = startAngle,
-        flat = pressed || focused
+        flat = squished
+    )
+    // The glass scales its corners with its size; this lands on exactly the wanted corner.
+    val startRadius = start.coerceAtLeast(0.dp) / glassScale
+    val endRadius = end.coerceAtLeast(0.dp) / glassScale
+    val surface = Modifier.glass(
+        corners = GlassCorners(startRadius, endRadius, endRadius, startRadius),
+        tint = tint,
+        group = group ?: neighbours?.group,
+        scale = glassScale,
+        appearance = appearance,
+        mergeRadius = if (piece == null) 0.dp else glassReachOut(piece.out.value),
+        wave = wave,
+        glow = glow
     )
 
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = size, minHeight = size)
-            .glass(
-                // The glass scales its corners with its size; this lands on exactly the wanted corner.
-                cornerRadius = corner.coerceAtLeast(0.dp) / scale,
-                tint = tint,
-                group = group,
-                scale = scale,
-                appearance = appearance,
-                wave = wave,
-                glow = glow
-            )
+            .then(if (neighbours == null) surface else Modifier.glassPiece(neighbours, place, surface))
             .combinedClickable(
                 enabled = enabled,
                 role = Role.Button,
@@ -296,6 +319,7 @@ internal fun GlassScope.GlassButton(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
+                if (piece != null) alpha = glassContentAlpha(piece.out.value)
             },
         contentAlignment = Alignment.Center
     ) {
@@ -371,10 +395,17 @@ internal fun GlassScope.GlassMenuChip(
         verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(4.dp))
+        val turn = animateFloatAsState(
+            targetValue = if (expanded) 180f else 0f,
+            animationSpec = ExpressiveMotion.Spatial.shapeMorph(),
+            label = "glassChipArrow"
+        )
         Icon(
-            imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+            imageVector = Icons.Filled.KeyboardArrowDown,
             contentDescription = if (expanded) "Collapse" else "Expand",
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier
+                .size(18.dp)
+                .graphicsLayer { rotationZ = turn.value }
         )
     }
 }

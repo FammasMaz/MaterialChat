@@ -10,7 +10,6 @@ import com.materialchat.domain.model.FusionConfig
 import com.materialchat.domain.model.FusionResult
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
-import com.materialchat.domain.model.Persona
 import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.domain.model.StreamingState
 
@@ -76,7 +75,6 @@ sealed interface ChatUiState {
          * message after that answer. The chat opens just above it instead of at its end.
          */
         val openAboveMessageId: String? = null,
-        val persona: Persona? = null,
         val showAddBookmarkSheet: Boolean = false,
         val bookmarkTargetMessageId: String? = null,
         val savedBookmark: Bookmark? = null,
@@ -138,15 +136,13 @@ sealed interface ChatUiState {
  *
  * @param lastTps Tokens/second of the most recent completed response
  * @param lastTtftMs Time-to-first-token of that response, in ms
- * @param avgTps Session/conversation average tokens-per-second (null if <2 samples)
- * @param avgTtftMs Average TTFT in ms (null if <2 samples)
+ * @param usualTps Median tokens-per-second in this chat (null if <2 samples)
  */
 @Immutable
 data class GenerationStatLine(
     val lastTps: Double?,
     val lastTtftMs: Long?,
-    val avgTps: Double?,
-    val avgTtftMs: Long?
+    val usualTps: Double?
 )
 
 @Immutable

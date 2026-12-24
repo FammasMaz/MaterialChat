@@ -27,7 +27,6 @@ class HomeSettingsCopyRulingsTest {
         "ui/screens/bookmarks",
         "ui/screens/memories",
         "ui/screens/workflows",
-        "ui/screens/personas",
         "ui/screens/insights",
         "ui/screens/arena",
         "ui/screens/canvas",
@@ -47,7 +46,7 @@ class HomeSettingsCopyRulingsTest {
     )
 
     /**
-     * Copy that reaches the user from below the UI layer: persona starters, conversation previews
+     * Copy that reaches the user from below the UI layer: conversation previews
      * and generated titles, failure lines built in the data layer (W8 part 3). Raw strings
      * (`"""…"""`) are model prompts and JSON templates, never shown as copy; log lines are
      * diagnostics. Both are skipped by [userFacingLiterals].
@@ -206,10 +205,12 @@ class HomeSettingsCopyRulingsTest {
 
     @Test
     fun `the raw string and log exemptions do not hide ordinary literals`() {
-        val personas = File(mainSourceRoot(), "domain/usecase/GetBuiltinPersonasUseCase.kt")
-        assertTrue(personas.isFile)
-        val starters = userFacingLiterals(personas).map { it.second }
-        assertTrue("the persona starters must be scanned", starters.any { it.startsWith("Challenge my argument that") })
+        val regenerate = File(mainSourceRoot(), "domain/usecase/RegenerateResponseUseCase.kt")
+        assertTrue(regenerate.isFile)
+        assertTrue(
+            "failure lines must be scanned",
+            userFacingLiterals(regenerate).any { it.second == "The provider returned an empty response" }
+        )
         val memories = File(mainSourceRoot(), "domain/usecase/ExtractMemoriesUseCase.kt")
         assertTrue(memories.isFile)
         assertTrue(

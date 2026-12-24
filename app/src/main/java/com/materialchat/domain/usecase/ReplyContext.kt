@@ -12,7 +12,6 @@ import com.materialchat.domain.model.RecalledMemorySource
 import com.materialchat.domain.model.StreamingState
 import com.materialchat.domain.model.WebSearchConfig
 import com.materialchat.domain.model.toReference
-import com.materialchat.domain.repository.PersonaRepository
 import com.materialchat.domain.repository.WebSearchRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.encodeToString
@@ -22,7 +21,7 @@ private const val MAX_RECALLED_MEMORIES_IN_PROMPT = 5
 private const val MAX_RECALLED_SNIPPETS_IN_PROMPT = 2
 private const val MAX_SNIPPET_PROMPT_CHARS = 520
 
-/** Everything a chat reply is asked with besides the messages: persona, memory and web search. */
+/** Everything a chat reply is asked with besides the messages: the system prompt, memory and web search. */
 internal data class ReplyContext(
     val systemPrompt: String,
     val webSearch: WebSearchPromptContext,
@@ -65,7 +64,6 @@ internal suspend fun buildReplyContext(
     messages: List<Message>,
     systemPrompt: String,
     webSearchConfig: WebSearchConfig,
-    personaRepository: PersonaRepository,
     webSearchRepository: WebSearchRepository,
     appPreferences: AppPreferences,
     recallMemories: RecallMemoriesUseCase,
@@ -86,7 +84,7 @@ internal suspend fun buildReplyContext(
         runCatching { recallMemories(userContent = userContent, messages = messages) }.getOrDefault(emptyList())
     }
     val webSearch = resolveWebSearchPromptContext(
-        basePrompt = personaPrompt(conversation, systemPrompt, personaRepository),
+        basePrompt = systemPrompt,
         messages = messages,
         webSearchConfig = webSearchConfig,
         webSearchRepository = webSearchRepository
@@ -100,13 +98,6 @@ internal suspend fun buildReplyContext(
         chatHistory = chatHistory
     )
 }
-
-/** The persona's own prompt, or the global one. */
-private suspend fun personaPrompt(
-    conversation: Conversation,
-    systemPrompt: String,
-    personaRepository: PersonaRepository
-): String = conversation.personaId?.let { personaRepository.getPersonaById(it) }?.systemPrompt ?: systemPrompt
 
 private fun appendRecalledMemories(
     basePrompt: String,

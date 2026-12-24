@@ -55,7 +55,7 @@ fun RedoModelPickerSheet(
 ) {
     if (isVisible) {
         // Set when the sheet opens: a reply ending behind it must not move the rows.
-        val choices = remember(models) { models.recentlyUsedFirst(usedModels) { it.id } }
+        val choices = remember(models, usedModels.isEmpty()) { models.recentlyUsedFirst(usedModels) { it.id } }
         AppBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState

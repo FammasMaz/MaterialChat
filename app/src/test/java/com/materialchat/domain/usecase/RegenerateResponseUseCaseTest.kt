@@ -12,7 +12,6 @@ import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.domain.model.StreamingState
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.repository.ConversationRepository
-import com.materialchat.domain.repository.PersonaRepository
 import com.materialchat.domain.repository.ProviderRepository
 import com.materialchat.domain.repository.WebSearchRepository
 import io.mockk.coEvery
@@ -42,7 +41,6 @@ class RegenerateResponseUseCaseTest {
     private val repository = mockk<ConversationRepository>(relaxUnitFun = true)
     private val chat = mockk<ChatRepository>()
     private val providers = mockk<ProviderRepository>()
-    private val personas = mockk<PersonaRepository>()
     private val search = mockk<WebSearchRepository>()
     private val rows = linkedMapOf<String, Message>()
     private val writes = mutableListOf<String>()
@@ -115,7 +113,7 @@ class RegenerateResponseUseCaseTest {
             Unit
         }
         useCase = RegenerateResponseUseCase(
-            chat, repository, providers, personas, search, preferences, titles, titleScope, mockk<Context>(relaxed = true)
+            chat, repository, providers, search, preferences, titles, titleScope, mockk<Context>(relaxed = true)
         )
     }
 

@@ -120,7 +120,6 @@ class WhatsNewTest {
         every { context.assets.open(WhatsNew.ASSET) } answers { shipped.byteInputStream() }
         return MainViewModel(
             createConversationUseCase = mockk(relaxed = true),
-            managePersonasUseCase = mockk(relaxed = true),
             appPreferences = preferences,
             monetizationManager = mockk(relaxed = true),
             appContext = context

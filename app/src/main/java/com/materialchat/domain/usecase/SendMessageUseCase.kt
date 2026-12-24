@@ -17,11 +17,9 @@ import com.materialchat.domain.model.WebSearchConfig
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.repository.LocalModelRepository
-import com.materialchat.domain.repository.PersonaRepository
 import com.materialchat.domain.repository.ProviderRepository
 import com.materialchat.domain.repository.WebSearchRepository
 import com.materialchat.domain.util.TaskModelAssignmentCodec
-import com.materialchat.ui.screens.chat.ContextWindowEstimator
 import com.materialchat.notifications.ImageGenerationForegroundService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -59,7 +57,6 @@ class SendMessageUseCase @Inject constructor(
     private val chatRepository: ChatRepository,
     private val conversationRepository: ConversationRepository,
     private val providerRepository: ProviderRepository,
-    private val personaRepository: PersonaRepository,
     private val webSearchRepository: WebSearchRepository,
     private val localModelRepository: LocalModelRepository,
     private val appPreferences: AppPreferences,
@@ -224,7 +221,6 @@ class SendMessageUseCase @Inject constructor(
             messages = messages,
             systemPrompt = systemPrompt,
             webSearchConfig = webSearchConfig,
-            personaRepository = personaRepository,
             webSearchRepository = webSearchRepository,
             appPreferences = appPreferences,
             recallMemories = recallMemoriesUseCase,
@@ -283,9 +279,9 @@ class SendMessageUseCase @Inject constructor(
         var accumulatedThinking: String? = null
         var hasError = false
         var memoryExtractionScheduled = false
-        val streamStartTime = System.currentTimeMillis()
+        val timer = ReplyTimer()
+        val streamStartTime = timer.startedAtMs
         var thinkingEndTime: Long? = null
-        var firstContentAtMs: Long? = null
         val contentUpdater = StreamingMessageContentUpdater(
             conversationRepository = conversationRepository,
             messageId = assistantMessageId
@@ -303,7 +299,7 @@ class SendMessageUseCase @Inject constructor(
             disableTools = webSearchContext.metadata != null,
             nativeWebSearch = webSearchContext.nativeWebSearchEnabled,
             ownerId = conversationId
-        ).map { state ->
+        ).onEach { timer.onState(it) }.map { state ->
             replyContext.withoutCitation(state) { historyUse = it }
         }.map { state ->
             if (namesChat) state.withoutChatLabel { chatLabel = it } else state
@@ -312,13 +308,6 @@ class SendMessageUseCase @Inject constructor(
                 is StreamingState.Streaming -> {
                     accumulatedContent = state.content
                     accumulatedThinking = state.thinkingContent
-                    // First token of ANY kind counts: thinking deltas stream visibly,
-                    // so time-to-first-token must start there, not at prose content.
-                    if (firstContentAtMs == null &&
-                        (state.content.isNotEmpty() || !state.thinkingContent.isNullOrEmpty())
-                    ) {
-                        firstContentAtMs = System.currentTimeMillis()
-                    }
                     // Track when thinking ends (first time we get content while thinking exists)
                     if (thinkingEndTime == null && state.content.isNotEmpty() && !state.thinkingContent.isNullOrEmpty()) {
                         thinkingEndTime = System.currentTimeMillis()
@@ -366,7 +355,7 @@ class SendMessageUseCase @Inject constructor(
 
                     // Capture final content for title generation
                     val imageToolPrompt = extractImageToolPrompt(completedContent)
-                    val totalDurationMs = System.currentTimeMillis() - streamStartTime
+                    val totalDurationMs = timer.totalMs
                     val thinkingDurationMs = if (!state.finalThinkingContent.isNullOrEmpty()) {
                         (thinkingEndTime ?: System.currentTimeMillis()) - streamStartTime
                     } else null
@@ -424,17 +413,6 @@ class SendMessageUseCase @Inject constructor(
                         }
                         ImageGenerationForegroundService.stop(context, "$conversationId:image")
                         conversationRepository.updateMessageDurations(assistantMessageId, thinkingDurationMs, totalDurationMs)
-                    // Persist generation metrics for the speed pill (skip image-gen path).
-                    if (imageToolPrompt == null) {
-                        val ttftMs = firstContentAtMs?.let { it - streamStartTime }
-                        val tokens = ContextWindowEstimator.estimateTokens(completedContent) +
-                                ContextWindowEstimator.estimateTokens(accumulatedThinking ?: "")
-                        conversationRepository.updateGenerationMetrics(
-                            messageId = assistantMessageId,
-                            firstTokenLatencyMs = ttftMs,
-                            generatedTokenCount = if (tokens > 0) tokens else null
-                        )
-                    }
                     } else {
                         accumulatedContent = completedContent
                         contentUpdater.persistFinal(completedContent, state.finalThinkingContent)
@@ -444,7 +422,7 @@ class SendMessageUseCase @Inject constructor(
                         }
                         val revealHoldMs = calculatePostCompletionRevealHoldMs(
                             content = completedContent,
-                            revealStartedAtMs = firstContentAtMs,
+                            revealStartedAtMs = timer.firstTokenAtMs,
                             completedAtMs = System.currentTimeMillis()
                         )
                         if (revealHoldMs > 0) {
@@ -452,17 +430,12 @@ class SendMessageUseCase @Inject constructor(
                         }
                         conversationRepository.setMessageStreaming(assistantMessageId, false)
                         conversationRepository.updateMessageDurations(assistantMessageId, thinkingDurationMs, totalDurationMs)
-                    // Persist generation metrics for the speed pill (skip image-gen path).
-                    if (imageToolPrompt == null) {
-                        val ttftMs = firstContentAtMs?.let { it - streamStartTime }
-                        val tokens = ContextWindowEstimator.estimateTokens(completedContent) +
-                                ContextWindowEstimator.estimateTokens(accumulatedThinking ?: "")
+                        // Only for text: the speed of a reply that became an image is the image tool's.
                         conversationRepository.updateGenerationMetrics(
                             messageId = assistantMessageId,
-                            firstTokenLatencyMs = ttftMs,
-                            generatedTokenCount = if (tokens > 0) tokens else null
+                            firstTokenLatencyMs = timer.firstTokenMs,
+                            generatedTokenCount = timer.tokenCount
                         )
-                    }
 
                         if (replyContext.usesSavedMemories && !memoryExtractionScheduled && completedContent.isNotBlank()) {
                             memoryExtractionScheduled = true

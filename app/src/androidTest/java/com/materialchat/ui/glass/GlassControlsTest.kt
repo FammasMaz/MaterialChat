@@ -1,5 +1,9 @@
 package com.materialchat.ui.glass
 
+import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.materialchat.ui.components.ExpressiveButton
@@ -250,7 +254,8 @@ class GlassControlsTest {
                         currentRoute = TopLevelTab.CHAT.route,
                         onTabSelected = { log += it.name },
                         onNewChat = { log += "new" },
-                        onNewChatLongPress = { log += "persona" },
+                        onNewChatWithoutMemory = { log += "no memory" },
+                        onTemporaryChat = {},
                         expanded = expanded,
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
@@ -264,7 +269,8 @@ class GlassControlsTest {
         compose.onNodeWithContentDescription(TopLevelTab.SETTINGS.label).performClick()
         compose.onNodeWithContentDescription("New chat").performClick()
         compose.onNodeWithContentDescription("New chat").performTouchInput { longClick() }
-        compose.runOnIdle { assertEquals(listOf("SETTINGS", "new", "persona"), log.toList()) }
+        compose.onNodeWithText("New chat without memory").performClick()
+        compose.runOnIdle { assertEquals(listOf("SETTINGS", "new", "no memory"), log.toList()) }
 
         compose.mainClock.autoAdvance = false
         expanded = false
@@ -329,16 +335,13 @@ class GlassControlsTest {
             listState.layoutInfo.visibleItemsInfo.first().offset + listState.layoutInfo.beforeContentPadding
         }
         assertTrue("messages are behind the header", firstVisibleTop < headerBottom())
-        /** The messages' card starts at [top], with round corners: the page's colour is in the very corner. */
-        fun assertCardStartsAt(top: Int, page: Bitmap) {
-            fun near(x: Int, colour: Color): Boolean {
-                val seen = Color(page.getPixel(x, top + 2))
-                return abs(seen.red - colour.red) + abs(seen.green - colour.green) + abs(seen.blue - colour.blue) < 0.03f
+        // Folded, the messages are the whole page: no strip above them and no round corners.
+        picture().let { page ->
+            save(page, "glass-header-folded")
+            for (y in listOf(2, statusBar + 2)) for (x in listOf(2, page.width / 2, page.width - 3)) {
+                assertFalse("page at $x, $y", page.shows(behind, x, y))
             }
-            assertTrue("round corner at $top", near(2, behind) && near(page.width - 3, behind))
-            assertFalse("card at $top", near(page.width / 2, behind))
         }
-        picture().let { save(it, "glass-header-folded"); assertCardStartsAt(statusBar, it) }
 
         // A chat nobody has touched goes back to its end, so a finger moves it first. That unfolds the header.
         compose.onRoot().performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.5f) }
@@ -353,9 +356,48 @@ class GlassControlsTest {
         compose.onNodeWithContentDescription("Weekend plans. Tap to expand header").performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertFalse(header.isCollapsed) }
-        picture().let { save(it, "glass-header-open"); assertCardStartsAt(headerBottom().toInt(), it) }
+        picture().let { save(it, "glass-header-open"); assertCard(it, headerBottom().toInt(), behind) }
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { header.reset(collapsed = true) }
+        film("header")
+        compose.runOnUiThread { header.reset(collapsed = false) }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Export").assertExists()
+    }
+
+    /** Without glass too: the card is there under an open header only. */
+    @Test
+    fun theCardGoesWhenTheHeaderFoldsWithoutGlass() {
+        var collapsed by mutableStateOf(false)
+        var behind = Color.Unspecified
+        compose.setContent {
+            Themed(glass = false) {
+                behind = MaterialTheme.colorScheme.tertiaryContainer
+                Box(Modifier.fillMaxSize().background(behind)) {
+                    Chat(LazyListState(), headerHeight = 100.dp, headerCollapsed = collapsed)
+                }
+            }
+        }
+        compose.waitForIdle()
+        val top = with(compose.density) { 100.dp.roundToPx() }
+        assertCard(picture(), top, behind)
+        collapsed = true
+        compose.waitForIdle()
+        val page = picture()
+        for (x in listOf(2, page.width / 2, page.width - 3)) assertFalse("page at $x", page.shows(behind, x, top + 2))
+    }
+
+    private fun Bitmap.shows(colour: Color, x: Int, y: Int): Boolean {
+        val seen = Color(getPixel(x, y))
+        return abs(seen.red - colour.red) + abs(seen.green - colour.green) + abs(seen.blue - colour.blue) < 0.03f
+    }
+
+    /** The messages' card starts at [top], with round corners: what is [behind] it shows in the very corners. */
+    private fun assertCard(page: Bitmap, top: Int, behind: Color) {
+        assertTrue("round corner at $top", page.shows(behind, 2, top + 2) && page.shows(behind, page.width - 3, top + 2))
+        assertFalse("card at $top", page.shows(behind, page.width / 2, top + 2))
     }
 
     /** Glass draws on its page, so a menu, a sheet and a scrolling list must fall back to solid controls. */
@@ -420,7 +462,7 @@ class GlassControlsTest {
                         icon = Icons.Filled.Add,
                         contentDescription = "Create",
                         expanded = true,
-                        text = "New persona",
+                        text = "New chat",
                         modifier = Modifier.align(Alignment.BottomEnd)
                     )
                 }
@@ -430,7 +472,7 @@ class GlassControlsTest {
         save(picture(), "glass-home")
         compose.onNodeWithContentDescription("Search").performClick()
         compose.onNodeWithContentDescription("Temporary chat").performClick()
-        compose.onNodeWithText("New persona").performClick()
+        compose.onNodeWithText("New chat").performClick()
         search = true
         compose.waitForIdle()
         compose.onNode(hasSetTextAction()).performTextInput("lisbon")
@@ -499,6 +541,161 @@ class GlassControlsTest {
         fun blue(pixel: Int) = android.graphics.Color.blue(pixel) - android.graphics.Color.red(pixel)
         assertTrue("the page shows between two leaves, got ${Integer.toHexString(between)}", blue(between) < 15)
         assertTrue("a leaf is tinted glass, got ${Integer.toHexString(leaf)}", blue(leaf) > 30)
+    }
+
+    /** The items leave the button one by one; a tap beside them closes the menu and does nothing else. */
+    @Test
+    fun thePlusMenuPoursOutOfItsButtonAndGoesBackIn() {
+        var photos = 0
+        compose.setContent {
+            Themed { GlassHost(Modifier.fillMaxSize()) { Chat(LazyListState(), onTakePhoto = { photos++ }) } }
+        }
+        compose.waitForIdle()
+        val items = listOf("Take photo", "Attach photo", "Create image")
+        fun bounds(item: String) = compose.onNodeWithText(item).fetchSemanticsNode().boundsInRoot
+        val plus = compose.onNodeWithContentDescription("Image actions")
+
+        compose.mainClock.autoAdvance = false
+        plus.performClick()
+        film("plus-menu", frames = 20)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        val button = plus.fetchSemanticsNode().boundsInRoot
+        val places = items.map { bounds(it) }
+        places.zipWithNext { above, below -> assertTrue("$above is above $below", above.bottom <= below.top) }
+        assertTrue("$places are above the button at $button", places.last().bottom <= button.top)
+        save(picture(), "glass-plus-menu-poured")
+
+        compose.onNodeWithContentDescription("Reasoning: ${ReasoningEffort.HIGH.displayName}").performClick()
+        compose.waitForIdle()
+        items.forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        compose.onNodeWithText(ReasoningEffort.LOW.displayName).assertDoesNotExist()
+
+        // A finger that slides to another item picks that one.
+        plus.performClick()
+        compose.waitForIdle()
+        val first = bounds(items.first())
+        val last = bounds(items.last())
+        compose.onNodeWithText(items.last()).performTouchInput {
+            down(center)
+            moveBy(Offset(0f, (first.center.y - last.center.y) / 2f))
+            moveBy(Offset(0f, (first.center.y - last.center.y) / 2f))
+            up()
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(1, photos) }
+        compose.onNodeWithText(items.first()).assertDoesNotExist()
+    }
+
+    /** What a pressed button takes, its neighbour gives; the row stays as long as it was. */
+    @Test
+    fun aPressedButtonGrowsIntoItsNeighbour() {
+        val row = GlassNeighbours(2)
+        val drawn = Array(2) { Rect.Zero }
+        lateinit var root: LayoutCoordinates
+        compose.setContent {
+            Box(Modifier.fillMaxSize().onGloballyPositioned { root = it }) {
+                Row(Modifier.padding(48.dp)) {
+                    repeat(2) { index ->
+                        val glass = Modifier.onGloballyPositioned { drawn[index] = root.localBoundingBoxOf(it) }
+                        Box(Modifier.glassPiece(row, index, glass).size(100.dp))
+                    }
+                }
+            }
+        }
+        val rest = compose.runOnIdle { drawn.toList() }
+        compose.runOnIdle {
+            runBlocking {
+                row.pieces[0].press.snapTo(1f)
+                row.pieces[0].shove.snapTo(1f)
+            }
+        }
+        val pressed = compose.runOnIdle { drawn.toList() }
+        assertTrue("it grows: $rest to $pressed", pressed[0].width > rest[0].width + 4f)
+        assertTrue("the neighbour gives way", pressed[1].width < rest[1].width - 2f)
+        assertEquals("they still touch", pressed[0].right, pressed[1].left, 1f)
+        assertEquals("the far end stays", rest[1].right, pressed[1].right, 1f)
+    }
+
+    /** It starts where it was typed and ends in the chat; the reply opens below it. */
+    @Test
+    fun aSentMessageLiftsOutOfTheMessageBox() {
+        var sent by mutableStateOf(false)
+        compose.setContent {
+            Themed {
+                GlassHost(Modifier.fillMaxSize()) {
+                    Chat(remember { LazyListState() }, onSend = { sent = true }, justSent = sent)
+                }
+            }
+        }
+        compose.waitForIdle()
+        val box = compose.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Send message").performClick()
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        fun bubble() = compose.onNodeWithText("What about Sunday?").fetchSemanticsNode().boundsInRoot
+        val start = bubble()
+        film("send", frames = 20)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        val end = bubble()
+        assertTrue("it starts at the box $box: $start", start.center.y > box.top - 24 * compose.density.density)
+        assertTrue("and goes up and to its side: $start to $end", end.bottom < box.top && end.left > start.left)
+        compose.onNodeWithText("Thinking").assertExists()
+    }
+
+    /** For looking at: how the pieces move. */
+    @Test
+    fun filmsOfTheMovements() {
+        var scene by mutableStateOf("tabs")
+        var tab by mutableStateOf(TopLevelTab.CHAT)
+        var shown by mutableStateOf(false)
+        compose.setContent {
+            Themed {
+                GlassHost(Modifier.fillMaxSize()) {
+                    if (scene == "tabs") {
+                        Surface(Modifier.fillMaxSize()) {}
+                        glassScope()!!.GlassNavBar(
+                            visible = true,
+                            currentRoute = tab.route,
+                            onTabSelected = { tab = it },
+                            onNewChat = {},
+                            onNewChatWithoutMemory = {},
+                            onTemporaryChat = {},
+                            expanded = true,
+                            modifier = Modifier.align(Alignment.BottomCenter).testTag("bar")
+                        )
+                    } else if (shown) {
+                        Chat(remember { LazyListState() }, count = if (scene == "new-chat") 0 else 40)
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription(TopLevelTab.SETTINGS.label).performClick()
+        film("tabs", node = compose.onNodeWithTag("bar"))
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithContentDescription("New chat").performTouchInput { longClick() }
+        film("new-chat-menu")
+
+        scene = "new-chat"
+        compose.mainClock.advanceTimeBy(64)
+        shown = true
+        compose.mainClock.advanceTimeBy(64)
+        film("new-chat")
+
+        shown = false
+        compose.mainClock.advanceTimeBy(64)
+        scene = "reply"
+        shown = true
+        compose.mainClock.advanceTimeBy(1_000)
+        val copy = compose.onAllNodesWithContentDescription("Copy message").onLast()
+        copy.performTouchInput { down(center) }
+        film("reply-press", frames = 7)
+        copy.performTouchInput { up() }
+        film("reply-release", frames = 7)
     }
 
     @Test
@@ -703,16 +900,22 @@ class GlassControlsTest {
         headerHeight: Dp = 0.dp,
         headerCollapsed: Boolean = false,
         onEffort: (ReasoningEffort) -> Unit = {},
-        onCopy: () -> Unit = {}
+        onCopy: () -> Unit = {},
+        onTakePhoto: () -> Unit = {},
+        count: Int = 40,
+        justSent: Boolean = false
     ) {
-        val messages = List(40) { index ->
+        val messages = List(count) { index ->
             Message(
                 id = "m$index",
                 conversationId = "c",
                 role = if (index % 2 == 0) MessageRole.USER else MessageRole.ASSISTANT,
                 content = "Message $index. " + "A few more words to fill the line. ".repeat(12)
             )
-        }
+        } + if (!justSent) emptyList() else listOf(
+            Message(id = "sent", conversationId = "c", role = MessageRole.USER, content = "What about Sunday?"),
+            Message(id = "reply", conversationId = "c", role = MessageRole.ASSISTANT, content = "", isStreaming = true)
+        )
         ChatContent(
             state = ChatUiState.Success(
                 conversationId = "c",
@@ -740,11 +943,10 @@ class GlassControlsTest {
             onNavigatePrevious = {},
             onNavigateNext = {},
             onAttachImage = {},
-            onTakePhoto = {},
+            onTakePhoto = onTakePhoto,
             onRemoveAttachment = {},
             reasoningEffort = ReasoningEffort.HIGH,
             onReasoningEffortChange = onEffort,
-            onConversationStarterSelected = {},
             editingMessageId = null,
             editingText = "",
             onStartEditing = {},
@@ -767,6 +969,14 @@ class GlassControlsTest {
             }
         }
         return node.captureToImage().asAndroidBitmap()
+    }
+
+    /** The next moments of a movement as pictures, for looking at. Stops the test's clock. */
+    private fun film(name: String, frames: Int = 14, step: Long = 32, node: SemanticsNodeInteraction = compose.onRoot()) {
+        repeat(frames) { index ->
+            save(picture(node), "film-$name-%02d".format(index))
+            compose.mainClock.advanceTimeBy(step)
+        }
     }
 
     /** The whole screen: a menu is a window of its own, which a picture of the page leaves out. */

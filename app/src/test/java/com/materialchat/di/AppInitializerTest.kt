@@ -3,7 +3,6 @@ package com.materialchat.di
 import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.domain.repository.ArenaRepository
 import com.materialchat.domain.repository.ConversationRepository
-import com.materialchat.domain.repository.PersonaRepository
 import com.materialchat.domain.repository.ProviderRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -19,11 +18,10 @@ import org.junit.Test
 class AppInitializerTest {
     private val conversations = mockk<ConversationRepository>(relaxed = true)
     private val providers = mockk<ProviderRepository>(relaxed = true)
-    private val personas = mockk<PersonaRepository>(relaxed = true)
     private val preferences = mockk<AppPreferences>(relaxed = true)
     private val arena = mockk<ArenaRepository>(relaxed = true)
     private val seeded = MutableStateFlow(false)
-    private val initializer = AppInitializer(providers, conversations, personas, mockk(relaxed = true), preferences, arena)
+    private val initializer = AppInitializer(providers, conversations, preferences, arena)
 
     @Test
     fun `rotation keeps the open temporary chat and deleted on-device providers`() = runTest {
@@ -31,7 +29,6 @@ class AppInitializerTest {
         every { preferences.onboardingPreferenceSet } returns flowOf(true)
         every { preferences.onDeviceProvidersSeeded } returns seeded
         coEvery { preferences.setOnDeviceProvidersSeeded() } answers { seeded.value = true }
-        coEvery { personas.getBuiltinPersonaCount() } returns 1
         // Never lists them, as if the user deleted both right after they were added.
         coEvery { providers.getProviders() } returns emptyList()
 

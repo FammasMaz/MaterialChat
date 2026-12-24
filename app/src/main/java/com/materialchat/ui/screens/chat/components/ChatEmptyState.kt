@@ -1,5 +1,14 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.theme.ExpressiveSpacing
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.Animatable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -19,28 +28,17 @@ data class ChatEmptyStateCopy(
     val supporting: String
 )
 
-/**
- * Pure copy rule for the empty state. A persona chat leads with the persona; otherwise the
- * current model is named when known. The supporting line points at the starters only when
- * there are starters to point at.
- */
-fun chatEmptyStateCopy(
-    modelName: String,
-    personaName: String?,
-    hasStarters: Boolean
-): ChatEmptyStateCopy {
+/** Pure copy rule for the empty state: the current model is named when known. */
+fun chatEmptyStateCopy(modelName: String): ChatEmptyStateCopy {
     val trimmedModel = modelName.trim()
-    val trimmedPersona = personaName?.trim()?.takeIf { it.isNotEmpty() }
-    val title = when {
-        trimmedPersona != null -> "Chat with $trimmedPersona"
-        else -> "Ask anything"
-    }
-    val supporting = when {
-        hasStarters -> "Pick a starter below, or type your own first message."
-        trimmedModel.isNotEmpty() -> "$trimmedModel is ready. Replies stream in word by word."
-        else -> "Replies stream in word by word."
-    }
-    return ChatEmptyStateCopy(title = title, supporting = supporting)
+    return ChatEmptyStateCopy(
+        title = "Ask anything",
+        supporting = if (trimmedModel.isNotEmpty()) {
+            "$trimmedModel is ready. Replies stream in word by word."
+        } else {
+            "Replies stream in word by word."
+        }
+    )
 }
 
 /**
@@ -71,15 +69,42 @@ fun ChatEmptyState(
         }
     }
 
-    ExpressiveEmptyState(
-        icon = Icons.Filled.AutoAwesome,
-        title = copy.title,
-        message = copy.supporting,
-        accent = EmptyStateAccent.Primary,
-        modifier = modifier.graphicsLayer {
-            val p = entrance.value
-            scaleX = 0.92f + 0.08f * p
-            scaleY = 0.92f + 0.08f * p
+    val arrive = Modifier.graphicsLayer {
+        val p = entrance.value
+        scaleX = 0.92f + 0.08f * p
+        scaleY = 0.92f + 0.08f * p
+    }
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        if (maxHeight >= CardRoom) {
+            ExpressiveEmptyState(
+                icon = Icons.Filled.AutoAwesome,
+                title = copy.title,
+                message = copy.supporting,
+                accent = EmptyStateAccent.Primary,
+                modifier = arrive
+            )
+        } else {
+            // The keyboard is open on a small phone: the card would be squeezed until its words are gone.
+            Column(
+                modifier = arrive.padding(horizontal = ExpressiveSpacing.Gutter),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = copy.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = copy.supporting,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
-    )
+    }
 }
+
+/** The card with a message of two lines, and the space around it. */
+private val CardRoom = 264.dp

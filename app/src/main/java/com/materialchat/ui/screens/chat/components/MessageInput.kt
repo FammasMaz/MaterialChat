@@ -1,5 +1,17 @@
 package com.materialchat.ui.screens.chat.components
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.materialchat.ui.glass.glassContentAlpha
+import com.materialchat.ui.glass.glassPourSpec
+import com.materialchat.ui.glass.glassLeaving
+import com.materialchat.ui.glass.glassPiece
+import com.materialchat.ui.glass.rememberGlassPour
+import com.materialchat.ui.glass.glassPourButton
+import com.materialchat.ui.glass.GlassPourMenu
+import com.materialchat.ui.glass.GlassPourItem
+import com.materialchat.ui.glass.GlassPour
+import com.materialchat.ui.glass.GlassNeighbours
 import androidx.compose.ui.graphics.Color
 import kotlin.math.roundToInt
 import androidx.compose.runtime.snapshotFlow
@@ -132,6 +144,12 @@ import com.materialchat.ui.theme.toExpressiveShapeToken
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** The pieces of the message box row, from start to end. */
+internal const val COMPOSER_PLUS = 0
+internal const val COMPOSER_FIELD = 1
+internal const val COMPOSER_EFFORT = 2
+internal const val COMPOSER_SEND = 3
+
 /**
  * Message input bar component for the chat screen.
  *
@@ -180,6 +198,7 @@ fun MessageInput(
     showTokenCounter: Boolean = false
 ) {
     val haptics = rememberHapticFeedback()
+    val density = LocalDensity.current
     val textScrollState = rememberScrollState()
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -206,7 +225,22 @@ fun MessageInput(
 
     // With "Glass controls" the row is one piece of glass per control, sharing one surface.
     val glass = glassScope()
-    val glassGroup = remember { GlassGroup(mergeRadius = 0.dp) }
+    val origin = LocalMessageOrigin.current
+    // In a new chat the box rolls out from where the + button was, and the buttons come out of the box.
+    var rolledOut by rememberSaveable { mutableStateOf(glass == null || !shouldAutoFocus) }
+    val glassRow = remember { GlassNeighbours(4, gathered = !rolledOut) }
+    LaunchedEffect(glassRow) {
+        if (rolledOut) return@LaunchedEffect
+        rolledOut = true
+        glassRow.pieces.forEachIndexed { index, piece ->
+            launch {
+                // The page is on its way in for the first moments.
+                delay(120L + if (index == COMPOSER_FIELD) 0L else 60L + 30L * index)
+                piece.out.animateTo(1f, glassPourSpec(out = true))
+            }
+        }
+    }
+    val plusPour = rememberGlassPour(count = 3)
 
     // M3 Expressive: Transparent container, edge-to-edge with nav bar padding
     Column(
@@ -262,12 +296,13 @@ fun MessageInput(
         ) {
             // Add menu - compact image actions, kept behind the familiar plus affordance.
             // The + turns into a × on the spatial spring while the menu is open.
+            val plusOpen = imageActionMenuExpanded || plusPour.open
             val plusRotation by animateFloatAsState(
-                targetValue = if (imageActionMenuExpanded) 45f else 0f,
+                targetValue = if (plusOpen) 45f else 0f,
                 animationSpec = ExpressiveMotion.Spatial.shapeMorph(),
                 label = "imageActionPlusRotation"
             )
-            Box {
+            Box(Modifier.glassPourButton(plusPour)) {
                 InputShapeButton(
                     icon = Icons.Filled.Add,
                     contentDescription = "Image actions",
@@ -283,18 +318,45 @@ fun MessageInput(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    shapeToken = if (imageActionMenuExpanded) {
+                    shapeToken = if (plusOpen) {
                         chatButtonShape.toExpressiveShapeToken(ExpressiveShapeToken.Flower)
                     } else {
                         chatButtonShape.toExpressiveShapeToken(ExpressiveShapeToken.CookieSoft)
                     },
-                    startAngle = if (imageActionMenuExpanded) 12 else 30,
-                    glassGroup = glassGroup,
-                    active = imageActionMenuExpanded,
+                    startAngle = if (plusOpen) 12 else 30,
+                    glassRow = glassRow,
+                    pour = plusPour,
+                    active = plusOpen,
                     onClick = {
                         haptics.perform(HapticPattern.MORPH_TRANSITION, hapticsEnabled)
-                        imageActionMenuExpanded = !imageActionMenuExpanded
+                        if (glass != null && (plusPour.open || plusPour.fits(density))) {
+                            plusPour.open = !plusPour.open
+                        } else {
+                            imageActionMenuExpanded = !imageActionMenuExpanded
+                        }
                     }
+                )
+                fun poured(action: () -> Unit): () -> Unit = {
+                    haptics.perform(HapticPattern.CLICK, hapticsEnabled)
+                    plusPour.open = false
+                    action()
+                }
+                val scheme = MaterialTheme.colorScheme
+                glass?.GlassPourMenu(
+                    pour = plusPour,
+                    items = listOf(
+                        GlassPourItem(scheme.secondaryContainer, scheme.onSecondaryContainer, poured(onTakePhoto)) {
+                            PourLabel(Icons.Filled.PhotoCamera, "Take photo")
+                        },
+                        GlassPourItem(scheme.tertiaryContainer, scheme.onTertiaryContainer, poured(onAttachImage)) {
+                            PourLabel(Icons.Filled.AddPhotoAlternate, "Attach photo")
+                        },
+                        GlassPourItem(scheme.primaryContainer, scheme.onPrimaryContainer, poured(onGenerateImage)) {
+                            PourLabel(Icons.Filled.AutoAwesome, "Create image")
+                        }
+                    ),
+                    fromEnd = false,
+                    onTick = { haptics.perform(HapticPattern.SEGMENT_TICK, hapticsEnabled) }
                 )
 
                 ImageActionMenu(
@@ -368,11 +430,11 @@ fun MessageInput(
             )
             val fieldShape = remember(fieldRadius) { SquircleShape(fieldRadius) }
             ComposerField(
-                modifier = pillModifier,
+                modifier = pillModifier.onGloballyPositioned { origin?.box = it },
                 shape = fieldShape,
                 radius = fieldRadius,
                 color = fieldColor,
-                glassGroup = glassGroup
+                glassRow = glassRow
             ) {
                 BasicTextField(
                     value = inputText,
@@ -397,6 +459,7 @@ fun MessageInput(
                         onSend = {
                             if (canSend && !isStreaming) {
                                 haptics.perform(HapticPattern.CONFIRM, hapticsEnabled)
+                                origin?.send()
                                 onSend()
                             }
                         }
@@ -429,7 +492,7 @@ fun MessageInput(
                 reasoningEffort = reasoningEffort,
                 enabled = !isStreaming,
                 onReasoningEffortChange = onReasoningEffortChange,
-                glassGroup = glassGroup,
+                glassRow = glassRow,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             )
 
@@ -440,13 +503,14 @@ fun MessageInput(
                 canSend = canSend,
                 onSend = {
                     haptics.perform(HapticPattern.CONFIRM, hapticsEnabled)
+                    origin?.send()
                     onSend()
                 },
                 onCancel = {
                     haptics.perform(HapticPattern.GESTURE_END, hapticsEnabled)
                     onCancel()
                 },
-                glassGroup = glassGroup
+                glassRow = glassRow
             )
         }
 
@@ -469,7 +533,7 @@ private fun ComposerField(
     shape: Shape,
     radius: androidx.compose.ui.unit.Dp,
     color: androidx.compose.ui.graphics.Color,
-    glassGroup: GlassGroup,
+    glassRow: GlassNeighbours,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -489,15 +553,29 @@ private fun ComposerField(
     val tint = rememberGlassTint(color, MaterialTheme.colorScheme.onSurfaceVariant, GLASS_TEXT_CONTRAST)
     // The corner's spring dips below its target; a corner cannot.
     val corner = radius.coerceAtLeast(0.dp)
+    val piece = glassRow.pieces[COMPOSER_FIELD]
     Box(
         modifier = with(glass) {
-            modifier.glass(
-                cornerRadius = corner,
-                tint = tint,
-                group = glassGroup,
-                appearance = GlassAppearance().sizedFor(48.dp)
-            )
-        }.clip(RoundedCornerShape(corner))
+            modifier.glassPiece(
+                neighbours = glassRow,
+                index = COMPOSER_FIELD,
+                glass = Modifier.glass(
+                    cornerRadius = corner,
+                    tint = tint,
+                    group = glassRow.group,
+                    appearance = GlassAppearance().sizedFor(48.dp)
+                ),
+                contentStays = true
+            ) { end ->
+                // It rolls out towards the start; a little too far, but not into the button there.
+                val rest = (piece.size.width - 48.dp.toPx()).coerceAtLeast(0f)
+                if (end) 0f else -rest * (1f - piece.out.value).coerceAtLeast(-0.01f)
+            }
+        }.graphicsLayer {
+            alpha = glassContentAlpha(piece.out.value)
+            this.shape = RoundedCornerShape(corner)
+            clip = true
+        }
     ) { content() }
 }
 
@@ -513,7 +591,8 @@ private fun InputShapeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     iconRotation: Float = 0f,
-    glassGroup: GlassGroup? = null,
+    glassRow: GlassNeighbours,
+    pour: GlassPour,
     active: Boolean = false
 ) {
     val glass = glassScope()
@@ -526,8 +605,13 @@ private fun InputShapeButton(
             cornerRadius = if (active) 14.dp else 24.dp,
             shape = shapeToken,
             startAngle = startAngle,
-            group = glassGroup,
-            modifier = modifier.semantics { this.contentDescription = contentDescription }
+            neighbours = glassRow,
+            place = COMPOSER_PLUS,
+            group = pour.buttonGroup,
+            appearance = pour.buttonAppearance,
+            modifier = modifier
+                .glassLeaving(glassRow.pieces[COMPOSER_PLUS], from = 56.dp)
+                .semantics { this.contentDescription = contentDescription }
         ) {
             Icon(
                 imageVector = icon,
@@ -590,6 +674,13 @@ private fun InputShapeButton(
     }
 }
 
+@Composable
+private fun PourLabel(icon: ImageVector, label: String) {
+    Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp))
+    Text(text = label, maxLines = 1)
+}
+
+/** The + button's menu as a window of its own: without glass, and where there is no room to pour it out. */
 @Composable
 private fun ImageActionMenu(
     expanded: Boolean,
@@ -798,14 +889,16 @@ private fun ReasoningEffortSelector(
     reasoningEffort: ReasoningEffort,
     enabled: Boolean,
     onReasoningEffortChange: (ReasoningEffort) -> Unit,
-    modifier: Modifier = Modifier,
-    glassGroup: GlassGroup? = null
+    glassRow: GlassNeighbours,
+    modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
     var menuVisible by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val options = remember { ReasoningEffort.values().toList() }
     val itemAnimations = remember { options.map { Animatable(0f) } }
+    val pour = rememberGlassPour(options.size)
+    val isOpen = expanded || pour.open
     val scope = rememberCoroutineScope()
     var selectedEffort by remember { mutableStateOf(reasoningEffort) }
     val haptics = rememberHapticFeedback()
@@ -869,11 +962,11 @@ private fun ReasoningEffortSelector(
     val isPressed by interactionSource.collectIsPressedAsState()
     val buttonSize = 48.dp
     val reasoningToken = when {
-        expanded -> ExpressiveShapeToken.Flower
+        isOpen -> ExpressiveShapeToken.Flower
         isActive -> ExpressiveShapeToken.Puffy
         else -> ExpressiveShapeToken.Cookie
     }
-    val reasoningAngle = if (expanded) 12 else if (isActive) 8 else 45
+    val reasoningAngle = if (isOpen) 12 else if (isActive) 8 else 45
     val reasoningShape = expressiveControlShape(
         token = reasoningToken,
         pressed = isPressed,
@@ -925,23 +1018,56 @@ private fun ReasoningEffortSelector(
         ReasoningEffort.NONE, ReasoningEffort.LOW -> Icons.Outlined.Lightbulb
         else -> Icons.Filled.Lightbulb
     }
-    val onToggle = { if (enabled) { haptics.perform(HapticPattern.CLICK); expanded = !expanded } }
     val glass = glassScope()
+    val onToggle = {
+        if (enabled) {
+            haptics.perform(HapticPattern.CLICK)
+            if (glass != null && (pour.open || pour.fits(density))) pour.open = !pour.open else expanded = !expanded
+        }
+    }
 
-    Box(modifier = modifier) {
+    Box(modifier = modifier.glassPourButton(pour)) {
         glass?.GlassButton(
             onClick = onToggle,
             enabled = enabled,
             containerColor = baseContainerColor,
             contentColor = contentColor,
-            cornerRadius = if (expanded) 14.dp else 24.dp,
+            cornerRadius = if (isOpen) 14.dp else 24.dp,
             shape = reasoningToken,
             startAngle = reasoningAngle,
-            group = glassGroup,
-            modifier = Modifier.align(Alignment.CenterStart)
+            neighbours = glassRow,
+            place = COMPOSER_EFFORT,
+            group = pour.buttonGroup,
+            appearance = pour.buttonAppearance,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .glassLeaving(glassRow.pieces[COMPOSER_EFFORT], from = (-56).dp)
         ) {
             Icon(reasoningIcon, contentDescription = "Reasoning: ${selectedEffort.displayName}")
         }
+        val scheme = MaterialTheme.colorScheme
+        glass?.GlassPourMenu(
+            pour = pour,
+            items = options.map { option ->
+                val chosen = option == selectedEffort
+                GlassPourItem(
+                    containerColor = if (chosen) scheme.primaryContainer else scheme.tertiaryContainer,
+                    contentColor = if (chosen) scheme.onPrimaryContainer else scheme.onTertiaryContainer,
+                    onClick = {
+                        haptics.perform(HapticPattern.CLICK)
+                        selectedEffort = option
+                        onReasoningEffortChange(option)
+                        pour.open = false
+                    },
+                    selected = chosen
+                ) {
+                    Text(text = option.displayName, maxLines = 1)
+                    if (chosen) Icon(imageVector = Icons.Filled.Check, contentDescription = null)
+                }
+            },
+            fromEnd = true,
+            onTick = { haptics.perform(HapticPattern.SEGMENT_TICK) }
+        )
         if (glass == null) Surface(
             onClick = onToggle,
             enabled = enabled,

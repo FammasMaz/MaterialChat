@@ -11,11 +11,9 @@ import com.materialchat.domain.model.StreamingState
 import com.materialchat.domain.model.WebSearchConfig
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.repository.ConversationRepository
-import com.materialchat.domain.repository.PersonaRepository
 import com.materialchat.domain.repository.ProviderRepository
 import com.materialchat.domain.repository.WebSearchRepository
 import com.materialchat.notifications.ImageGenerationForegroundService
-import com.materialchat.ui.screens.chat.ContextWindowEstimator
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -23,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -44,7 +43,6 @@ class RegenerateResponseUseCase @Inject constructor(
     private val chatRepository: ChatRepository,
     private val conversationRepository: ConversationRepository,
     private val providerRepository: ProviderRepository,
-    private val personaRepository: PersonaRepository,
     private val webSearchRepository: WebSearchRepository,
     private val appPreferences: AppPreferences,
     private val generateConversationTitleUseCase: GenerateConversationTitleUseCase,
@@ -73,14 +71,6 @@ class RegenerateResponseUseCase @Inject constructor(
         val provider = providerRepository.getProvider(conversation.providerId)
             ?: throw IllegalStateException("Provider not found: ${conversation.providerId}")
 
-        // Resolve the effective system prompt: persona overrides global
-        val effectiveSystemPrompt = if (conversation.personaId != null) {
-            val persona = personaRepository.getPersonaById(conversation.personaId)
-            persona?.systemPrompt ?: systemPrompt
-        } else {
-            systemPrompt
-        }
-
         // Get current messages
         val messages = conversationRepository.getMessages(conversationId)
         if (messages.isEmpty()) {
@@ -94,7 +84,7 @@ class RegenerateResponseUseCase @Inject constructor(
         val updatedMessages = if (previousAnswer != null) messages.dropLast(1) else messages
 
         val webSearchContext = resolveWebSearchPromptContext(
-            basePrompt = effectiveSystemPrompt,
+            basePrompt = systemPrompt,
             messages = updatedMessages,
             webSearchConfig = webSearchConfig,
             webSearchRepository = webSearchRepository
@@ -116,12 +106,9 @@ class RegenerateResponseUseCase @Inject constructor(
         val assistantMessageId = assistantMessage.id
         var hasTerminalState = false
         var hasPartialResponse = false
-        val streamStartTime = System.currentTimeMillis()
+        val timer = ReplyTimer()
+        val streamStartTime = timer.startedAtMs
         var thinkingEndTime: Long? = null
-        // First token of ANY kind (thinking deltas included) starts the TTFT clock,
-        // matching SendMessageUseCase so redo'd responses report speed stats too.
-        var firstContentAtMs: Long? = null
-        var accumulatedThinking: String? = null
         val contentUpdater = StreamingMessageContentUpdater(
             conversationRepository = conversationRepository,
             messageId = assistantMessageId
@@ -150,7 +137,7 @@ class RegenerateResponseUseCase @Inject constructor(
                 disableTools = webSearchContext.metadata != null,
                 nativeWebSearch = webSearchContext.nativeWebSearchEnabled,
                 ownerId = conversationId
-            ).map { state ->
+            ).onEach { timer.onState(it) }.map { state ->
                 if (namesChat) state.withoutChatLabel { chatLabel = it } else state
             }.collect { state ->
                 // Some providers emit more than one terminal event. Never apply
@@ -164,14 +151,6 @@ class RegenerateResponseUseCase @Inject constructor(
                             !state.thinkingContent.isNullOrBlank()
                         // Coalesce Room writes so each token does not invalidate the whole chat list.
                         contentUpdater.onStreaming(state.content, state.thinkingContent)
-                        if (firstContentAtMs == null &&
-                            (state.content.isNotEmpty() || !state.thinkingContent.isNullOrEmpty())
-                        ) {
-                            firstContentAtMs = System.currentTimeMillis()
-                        }
-                        if (!state.thinkingContent.isNullOrEmpty()) {
-                            accumulatedThinking = state.thinkingContent
-                        }
                         // Track when thinking ends
                         if (thinkingEndTime == null &&
                             state.content.isNotEmpty() &&
@@ -237,7 +216,7 @@ class RegenerateResponseUseCase @Inject constructor(
                             conversationRepository.setMessageStreaming(assistantMessageId, false)
 
                             // Save duration data
-                            val totalDurationMs = System.currentTimeMillis() - streamStartTime
+                            val totalDurationMs = timer.totalMs
                             val thinkingDurationMs = if (!state.finalThinkingContent.isNullOrEmpty()) {
                                 (thinkingEndTime ?: System.currentTimeMillis()) - streamStartTime
                             } else null
@@ -249,13 +228,10 @@ class RegenerateResponseUseCase @Inject constructor(
 
                             // Persist generation metrics for the speed pill (same contract as
                             // SendMessageUseCase so regenerated responses report TPS/TTFT too).
-                            val ttftMs = firstContentAtMs?.let { it - streamStartTime }
-                            val tokens = ContextWindowEstimator.estimateTokens(completedContent) +
-                                ContextWindowEstimator.estimateTokens(accumulatedThinking ?: "")
                             conversationRepository.updateGenerationMetrics(
                                 messageId = assistantMessageId,
-                                firstTokenLatencyMs = ttftMs,
-                                generatedTokenCount = if (tokens > 0) tokens else null
+                                firstTokenLatencyMs = timer.firstTokenMs,
+                                generatedTokenCount = timer.tokenCount
                             )
                             // The replacement is durable before the old row (and its
                             // unshared files) can be removed. Never delete on errors.

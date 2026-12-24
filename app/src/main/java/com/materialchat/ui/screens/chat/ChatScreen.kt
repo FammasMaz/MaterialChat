@@ -1,7 +1,13 @@
 package com.materialchat.ui.screens.chat
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.materialchat.ui.screens.chat.components.MessageOrigin
+import com.materialchat.ui.screens.chat.components.LocalMessageOrigin
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.State
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.graphics.RectangleShape
 import com.materialchat.ui.glass.NoGlass
 import android.content.Intent
 import android.net.Uri
@@ -51,7 +57,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.materialchat.ui.components.ErrorContent
 import com.materialchat.ui.components.ErrorContentCopy
 import com.materialchat.ui.components.ExpressiveSnackbar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import com.materialchat.ui.components.sideInsetsPadding
 import com.materialchat.ui.glass.GlassHost
@@ -137,7 +142,6 @@ import com.materialchat.ui.screens.chat.components.HoldListPositionAcrossTopInse
 import com.materialchat.ui.screens.chat.components.StreamingArrivalBar
 import com.materialchat.ui.screens.chat.components.StreamingArrivalPhase
 import com.materialchat.ui.screens.chat.components.shouldShowDateSeparator
-import com.materialchat.ui.screens.personas.components.ConversationStarterChips
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.theme.ExpressiveSizes
@@ -390,7 +394,6 @@ fun ChatScreen(
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val shortScreen = isShortScreen()
     val headerScrollState = rememberChatHeaderScrollState(startCollapsed = shortScreen)
     val openConversationId = (uiState as? ChatUiState.Success)?.conversationId
@@ -399,6 +402,14 @@ fun ChatScreen(
         // on its side: there it would take the room of the messages.
         headerScrollState.reset(collapsed = shortScreen)
     }
+
+    val headerOpen = headerOpenness(headerScrollState.isCollapsed)
+    val page = MaterialTheme.colorScheme.surfaceContainerLow
+    val behindHeader = animateColorAsState(
+        targetValue = if (isEphemeral) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        animationSpec = ExpressiveMotion.Effects.color(),
+        label = "chatBehindHeader"
+    )
 
     GlassHost(
         modifier = Modifier.graphicsLayer {
@@ -410,12 +421,11 @@ fun ChatScreen(
         }
     ) { Scaffold(
         modifier = Modifier
-            .nestedScroll(scrollBehavior.nestedScrollConnection)
+            // Only an open header stands apart from the messages. Folded, all of it is one page.
+            .drawBehind { drawRect(lerp(page, behindHeader.value, headerOpen.value)) }
             .nestedScroll(headerScrollState.nestedScrollConnection),
-        containerColor = when {
-            isEphemeral -> MaterialTheme.colorScheme.tertiaryContainer
-            else -> MaterialTheme.colorScheme.surfaceContainer
-        },
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         contentWindowInsets = WindowInsets(0, 0, 0, 0), // Draw edge-to-edge
         topBar = {
             when (val state = uiState) {
@@ -440,7 +450,9 @@ fun ChatScreen(
                             isModelCardOpen = true
                         },
                         onMindMapClick = { onNavigateToMindMap(state.conversationId) },
-                        scrollBehavior = scrollBehavior,
+                        // A temporary chat never uses memory anyway.
+                        canChangeMemory = state.messages.isEmpty() && !state.isEphemeral,
+                        onMemoryOffChange = viewModel::setMemoryOff,
                         headerScrollState = headerScrollState
                     )
                 }
@@ -458,7 +470,6 @@ fun ChatScreen(
                         onNavigateBack = { viewModel.navigateBack() },
                         onExportClick = { },
                         onModelClick = { },
-                        scrollBehavior = scrollBehavior,
                         headerScrollState = headerScrollState
                     )
                 }
@@ -574,9 +585,6 @@ fun ChatScreen(
                     },
                     reasoningEffort = state.reasoningEffort,
                     onReasoningEffortChange = { viewModel.updateReasoningEffort(it) },
-                    onConversationStarterSelected = { starter ->
-                        viewModel.updateInputText(starter)
-                    },
                     editingMessageId = state.editingMessageId,
                     editingText = state.editingText,
                     onStartEditing = { viewModel.startEditingMessage(it) },
@@ -728,7 +736,6 @@ internal fun ChatContent(
     onRemoveAttachment: (Attachment) -> Unit,
     reasoningEffort: ReasoningEffort,
     onReasoningEffortChange: (ReasoningEffort) -> Unit,
-    onConversationStarterSelected: (String) -> Unit,
     editingMessageId: String?,
     editingText: String,
     onStartEditing: (String) -> Unit,
@@ -1027,21 +1034,14 @@ internal fun ChatContent(
         with(density) { paddingValues.calculateTopPadding().toPx() }
     }
 
-    // With glass controls the messages pass behind the folded header: the card's top edge slides up
-    // from the open header to the status bar, so its round corners stay in view either way.
-    val headerOpen = animateFloatAsState(
-        targetValue = if (headerCollapsed) 0f else 1f,
-        animationSpec = ExpressiveMotion.Effects.reveal(),
-        label = "chatCardTop"
-    )
+    // The messages are a card with round corners under an open header. As it folds the corners go
+    // and, with glass controls, the card grows up to the top of the screen, behind the buttons.
+    val headerOpen = headerOpenness(headerCollapsed)
     val statusBars = WindowInsets.statusBars
     val headerPx = { with(density) { headerPadding.calculateTopPadding().toPx() } }
-    val cardTopPx = {
-        val header = headerPx()
-        val status = statusBars.getTop(density).toFloat().coerceAtMost(header)
-        status + (header - status) * headerOpen.value
-    }
     val card = MaterialTheme.colorScheme.surfaceContainerLow
+
+    val messageOrigin = remember { MessageOrigin() }
 
     // M3 Expressive: Rounded container wrapping main content
     Surface(
@@ -1049,34 +1049,32 @@ internal fun ChatContent(
             .fillMaxSize()
             .padding(top = if (glassControls) 0.dp else paddingValues.calculateTopPadding())
             .sideInsetsPadding()
-            .then(
-                if (glassControls) Modifier
-                    .graphicsLayer {
-                        shape = ChatCardShape(cardTopPx(), CHAT_CARD_CORNER.toPx())
-                        clip = true
-                    }
-                    .drawWithContent {
-                        drawContent()
-                        // Quiets the messages behind the folded header.
-                        val folded = 1f - headerOpen.value
-                        if (folded > 0f) {
-                            val top = cardTopPx()
-                            val end = headerPx() + 16.dp.toPx()
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    listOf(card.copy(alpha = 0.8f * folded), card.copy(alpha = 0f)),
-                                    startY = top,
-                                    endY = end
-                                ),
-                                topLeft = Offset(0f, top),
-                                size = Size(size.width, (end - top).coerceAtLeast(0f))
-                            )
-                        }
-                    }
-                else Modifier
-            ),
-        shape = if (glassControls) RectangleShape else ExpressiveShapes.ScreenContainer,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+            .graphicsLayer {
+                val open = headerOpen.value
+                shape = ChatCardShape(if (glassControls) headerPx() * open else 0f, CHAT_CARD_CORNER.toPx() * open)
+                clip = true
+            }
+            .drawWithContent {
+                drawContent()
+                // Quiets the messages behind the clock and the folded header. Without glass they
+                // end below the header; there it only softens the edge.
+                val folded = 1f - headerOpen.value
+                if (folded > 0f) {
+                    val clock = if (glassControls) statusBars.getTop(density).toFloat() else 0f
+                    val end = (if (glassControls) headerPx() else 0f) + 16.dp.toPx()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to card.copy(alpha = 0.92f * folded),
+                            (clock / end).coerceIn(0f, 1f) to card.copy(alpha = 0.8f * folded),
+                            1f to card.copy(alpha = 0f),
+                            startY = 0f,
+                            endY = end
+                        ),
+                        size = Size(size.width, end)
+                    )
+                }
+            },
+        color = card
     ) {
         // Fix 3: Apply nestedScroll to detect upward scroll gestures immediately
         Box(modifier = Modifier.fillMaxSize()) {
@@ -1104,7 +1102,7 @@ internal fun ChatContent(
                     alpha = 1f - (kotlin.math.abs(slideOffset.value) * 0.2f)
                 }
             // Message list with sibling slide animation
-            NoGlass { MessageList(
+            CompositionLocalProvider(LocalMessageOrigin provides messageOrigin) { NoGlass { MessageList(
                 messages = state.messages,
                 listState = listState,
                 onCopyMessage = onCopyMessage,
@@ -1141,16 +1139,12 @@ internal fun ChatContent(
                 // from the typed streaming state; after a reload it falls back to the generic line.
                 errorNotice = (state.streamingState as? StreamingState.Error)?.let { ChatErrorCopy.notice(it) },
                 emptyStateCopy = if (state.messages.isEmpty()) {
-                    chatEmptyStateCopy(
-                        modelName = state.modelName,
-                        personaName = state.persona?.name,
-                        hasStarters = state.persona?.conversationStarters?.isNotEmpty() == true
-                    )
+                    chatEmptyStateCopy(modelName = state.modelName)
                 } else {
                     null
                 },
                 modifier = listModifier
-            ) }
+            ) } }
 
             val page = MaterialTheme.colorScheme.surfaceContainerLow
             Column(
@@ -1164,16 +1158,6 @@ internal fun ChatContent(
                         }
                     }
             ) {
-            // Conversation starter chips when empty + persona assigned
-            if (state.messages.isEmpty() && state.persona != null &&
-                state.persona.conversationStarters.isNotEmpty()
-            ) {
-                ConversationStarterChips(
-                    starters = state.persona.conversationStarters,
-                    onStarterSelected = onConversationStarterSelected
-                )
-            }
-
             // Fusion progress view - shows real-time per-model streaming during fusion
             FusionProgressView(
                 fusionResult = state.fusionResult,
@@ -1187,7 +1171,7 @@ internal fun ChatContent(
             )
 
             // Input area
-            MessageInput(
+            CompositionLocalProvider(LocalMessageOrigin provides messageOrigin) { MessageInput(
                 inputText = state.inputText,
                 isStreaming = state.isStreaming,
                 canSend = state.canSend,
@@ -1210,7 +1194,7 @@ internal fun ChatContent(
                     inputHeightPx = it.height
                     onComposerHeightChange(it.height)
                 }
-            )
+            ) }
             }
         }
 
@@ -1248,6 +1232,14 @@ internal fun ChatContent(
         }
     }
 }
+
+/** 1 under the open chat header, 0 once it is folded. */
+@Composable
+private fun headerOpenness(collapsed: Boolean): State<Float> = animateFloatAsState(
+    targetValue = if (collapsed) 0f else 1f,
+    animationSpec = ExpressiveMotion.Effects.reveal(),
+    label = "chatHeaderOpen"
+)
 
 /** [ExpressiveShapes.ScreenContainer]'s corner. */
 private val CHAT_CARD_CORNER = 28.dp
@@ -1378,6 +1370,7 @@ internal fun MessageList(
                 DateSeparator(timestampMs = messageItem.message.createdAt)
             }
 
+            val arriving = remember(messageItem.message.id) { arrivalTracker.shouldAnimate(messageItem.message.id) }
             VsReplySlot(
                 vs = messageItem.vs,
                 result = messageItem.vsResult,
@@ -1385,7 +1378,8 @@ internal fun MessageList(
                 onOpenCanvas = onOpenCanvas,
                 modifier = Modifier
                     .animateItem(
-                        fadeInSpec = ExpressiveMotion.ListItem.FadeIn,
+                        // A new message comes from somewhere, solid: see MessageBubble's arrival.
+                        fadeInSpec = if (arriving && messageItem.vs == null) null else ExpressiveMotion.ListItem.FadeIn,
                         // The actively streaming bubble changes height constantly; placement
                         // animation fights the resize/auto-scroll and reads as vertical jitter.
                         placementSpec = if (messageItem.message.isStreaming) {
@@ -1460,9 +1454,8 @@ internal fun MessageList(
                     } else null,
                     onSectionToggled = onSectionToggled,
                     hapticsEnabled = hapticsEnabled,
-                    animateArrival = remember(messageItem.message.id) {
-                        arrivalTracker.shouldAnimate(messageItem.message.id)
-                    },
+                    // The answer kept from a vs was already here, in its card.
+                    animateArrival = arriving && messageItem.vsResult == null,
                     modifier = bubbleModifier
                 )
             }

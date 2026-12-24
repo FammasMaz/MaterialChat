@@ -22,11 +22,9 @@ import com.materialchat.domain.repository.ArenaRepository
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.repository.LocalModelRepository
-import com.materialchat.domain.repository.PersonaRepository
 import com.materialchat.domain.repository.ProviderRepository
 import com.materialchat.domain.repository.WebSearchRepository
 import com.materialchat.notifications.ImageGenerationForegroundService
-import com.materialchat.ui.screens.chat.ContextWindowEstimator
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -69,7 +67,7 @@ data class ChatVsRequest(
  * Two models answering the same question inside a chat ("vs").
  *
  * The answers run as an arena battle, so the vote counts for the same leaderboard, but they are
- * asked with everything a normal reply gets: the chat, the persona, memory and attachments. The
+ * asked with everything a normal reply gets: the chat, the system prompt, memory and attachments. The
  * battle is stored under the id of the chat, with what belongs to the chat as JSON in its prompt.
  * That is how a vs survives leaving the chat and the end of the process. It is removed as soon as
  * one answer has become a normal reply.
@@ -78,7 +76,6 @@ data class ChatVsRequest(
 class ChatVsManager @Inject constructor(
     private val conversationRepository: ConversationRepository,
     private val providerRepository: ProviderRepository,
-    private val personaRepository: PersonaRepository,
     private val webSearchRepository: WebSearchRepository,
     private val chatRepository: ChatRepository,
     private val localModelRepository: LocalModelRepository,
@@ -213,7 +210,6 @@ class ChatVsManager @Inject constructor(
             messages = messages,
             systemPrompt = request.systemPrompt,
             webSearchConfig = request.webSearchConfig,
-            personaRepository = personaRepository,
             webSearchRepository = webSearchRepository,
             appPreferences = appPreferences,
             recallMemories = recallMemories,
@@ -229,7 +225,7 @@ class ChatVsManager @Inject constructor(
 
         fun answer(slot: Int, model: String): Flow<StreamingState> = flow {
             val side = sides[slot]
-            val startedAt = System.currentTimeMillis()
+            val timer = ReplyTimer()
             var thinkingEndedAt: Long? = null
             chatRepository.sendMessage(
                 provider = provider,
@@ -241,15 +237,15 @@ class ChatVsManager @Inject constructor(
                 nativeWebSearch = webSearch.nativeWebSearchEnabled,
                 ownerId = "${battleId(conversation.id)}-$slot"
             ).collect { raw ->
+                timer.onState(raw)
                 var historyUse: HistoryUse? = null
                 val cited = replyContext.withoutCitation(raw) { historyUse = it }
                 val state = if (namesChat) cited.withoutChatLabel { side.label = it } else cited
-                val now = System.currentTimeMillis()
                 when (state) {
                     is StreamingState.Streaming -> {
-                        val thinks = !state.thinkingContent.isNullOrEmpty()
-                        if (side.firstTokenMs == null && (thinks || state.content.isNotEmpty())) side.firstTokenMs = now - startedAt
-                        if (thinkingEndedAt == null && thinks && state.content.isNotEmpty()) thinkingEndedAt = now
+                        if (thinkingEndedAt == null && state.content.isNotEmpty() && !state.thinkingContent.isNullOrEmpty()) {
+                            thinkingEndedAt = System.currentTimeMillis()
+                        }
                         emit(state)
                     }
                     is StreamingState.Completed -> {
@@ -263,11 +259,12 @@ class ChatVsManager @Inject constructor(
                             emit(empty)
                         } else {
                             side.meta = SideMeta(
-                                thinkingMs = if (state.finalThinkingContent.isNullOrEmpty()) null else (thinkingEndedAt ?: now) - startedAt,
-                                totalMs = now - startedAt,
-                                firstTokenMs = side.firstTokenMs,
-                                tokens = (ContextWindowEstimator.estimateTokens(content) +
-                                    ContextWindowEstimator.estimateTokens(state.finalThinkingContent.orEmpty())).takeIf { it > 0 },
+                                thinkingMs = if (state.finalThinkingContent.isNullOrEmpty()) null else {
+                                    (thinkingEndedAt ?: System.currentTimeMillis()) - timer.startedAtMs
+                                },
+                                totalMs = timer.totalMs,
+                                firstTokenMs = timer.firstTokenMs,
+                                tokens = timer.tokenCount,
                                 webSearch = (native?.metadata ?: webSearch.metadata)?.let { Json.encodeToString(it) },
                                 memory = encodeMemoryMetadata(replyContext.recalledMemories, emptyList(), historyUse)
                             )
@@ -553,7 +550,6 @@ class ChatVsManager @Inject constructor(
     private class Side {
         var label: ChatLabel? = null
         var error: StreamingState.Error? = null
-        var firstTokenMs: Long? = null
 
         /** Set once the answer is complete. */
         var meta: SideMeta? = null

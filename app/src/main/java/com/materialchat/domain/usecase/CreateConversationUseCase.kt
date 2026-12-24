@@ -102,7 +102,6 @@ class CreateConversationUseCase @Inject constructor(
      */
     private suspend fun createWithProvider(
         provider: Provider,
-        personaId: String? = null,
         isEphemeral: Boolean = false,
         memoryDisabled: Boolean = false
     ): String {
@@ -119,7 +118,6 @@ class CreateConversationUseCase @Inject constructor(
             providerId = provider.id,
             modelName = modelToUse,
             isEphemeral = isEphemeral,
-            personaId = personaId,
             memoryDisabled = memoryDisabled
         )
 
@@ -136,19 +134,5 @@ class CreateConversationUseCase @Inject constructor(
             else -> LocalModelBackend.LITERT_LM
         }
         return localModelRepository.firstUsableModelId(backend) ?: provider.defaultModel
-    }
-
-    /**
-     * Creates a new conversation bound to a specific persona.
-     *
-     * @param personaId The ID of the persona to associate with the conversation
-     * @return The ID of the created conversation
-     * @throws IllegalStateException if no active provider is set
-     */
-    suspend fun withPersona(personaId: String): String {
-        val activeProvider = providerRepository.getActiveProvider()
-            ?: throw IllegalStateException("No active provider configured. Please add a provider in settings.")
-
-        return createWithProvider(activeProvider, personaId = personaId)
     }
 }

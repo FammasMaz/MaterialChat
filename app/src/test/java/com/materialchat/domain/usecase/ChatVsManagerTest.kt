@@ -371,7 +371,6 @@ class ChatVsManagerTest {
     private fun TestScope.manager() = ChatVsManager(
         conversationRepository = repository,
         providerRepository = providers,
-        personaRepository = mockk(relaxed = true),
         webSearchRepository = mockk(relaxed = true),
         chatRepository = chats,
         localModelRepository = mockk(relaxed = true),

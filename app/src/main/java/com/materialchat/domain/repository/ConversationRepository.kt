@@ -87,6 +87,9 @@ interface ConversationRepository {
      */
     suspend fun setConversationPinned(conversationId: String, pinned: Boolean)
 
+    /** Turns memory off or on for [conversationId]. */
+    suspend fun setConversationMemoryOff(conversationId: String, off: Boolean)
+
     /** Sets the line shown under the title of [conversationId] in the chat list. */
     suspend fun setConversationSummary(conversationId: String, summary: String)
 

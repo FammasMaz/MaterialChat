@@ -85,9 +85,10 @@ sealed interface GlassScope {
  *
  * @param mergeRadius how far apart members can be and still blob together.
  * Animate it to make members reach for each other as they approach.
+ * @param inFront draws above the scope's other glass, like a menu.
  */
 @Stable
-class GlassGroup(mergeRadius: Dp = 24.dp) {
+class GlassGroup(mergeRadius: Dp = 24.dp, internal val inFront: Boolean = false) {
     var mergeRadius: Dp by mutableStateOf(mergeRadius)
 }
 
@@ -101,6 +102,9 @@ class GlassGroup(mergeRadius: Dp = 24.dp) {
 internal class GlassScopeImpl(val flat: Boolean = false) : GlassScope {
     internal val elements = mutableListOf<GlassElementNode>()
     internal var root: DrawModifierNode? = null
+
+    /** The menu that is open on this page. */
+    internal var menu: GlassPour? by mutableStateOf(null)
 
     /** Where this scope is. */
     internal var coordinates: LayoutCoordinates? = null

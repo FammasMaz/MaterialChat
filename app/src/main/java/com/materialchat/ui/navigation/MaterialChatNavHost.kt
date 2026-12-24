@@ -39,7 +39,6 @@ import com.materialchat.ui.screens.insights.InsightsScreen
 import com.materialchat.ui.screens.memories.MemoriesScreen
 import com.materialchat.ui.screens.mindmap.MindMapScreen
 import com.materialchat.ui.screens.onboarding.OnboardingScreen
-import com.materialchat.ui.screens.personas.PersonaStudioScreen
 import com.materialchat.ui.screens.settings.InteractionSettingsScreen
 import com.materialchat.ui.screens.settings.ModelAssignmentsScreen
 import com.materialchat.ui.screens.settings.OnDeviceModelsScreen
@@ -70,6 +69,19 @@ private fun NavGraphBuilder.page(
     GlassHost(Modifier.fillMaxSize()) { page.content(entry) }
 }
 
+private val TabRoutes = TopLevelTab.entries.map { it.route }
+
+/**
+ * Between two tabs nothing slides, because neither is deeper than the other: the old page goes at once
+ * and the new one settles in its place, while the pill in the bar moves.
+ */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isBetweenTabs(): Boolean =
+    initialState.destination.route in TabRoutes && targetState.destination.route in TabRoutes
+
+private val TabEnter = fadeIn(animationSpec = ExpressiveMotion.Effects.alpha()) +
+    scaleIn(initialScale = 0.96f, animationSpec = ExpressiveMotion.Spatial.container())
+private val TabExit = fadeOut(animationSpec = ExpressiveMotion.Effects.fast())
+
 /**
  * Shared element key for FAB-to-Input container transform.
  */
@@ -86,6 +98,7 @@ const val SHARED_ELEMENT_FAB_TO_INPUT = "fab_to_input_container"
  * - Back: the outgoing screen scales down to 0.9 and slides toward the edge, so a
  *   predictive-back gesture (which seeks this transition) reads as the screen
  *   being peeled off; the previous screen scales back up underneath it.
+ * - Between two tabs: a quick fade in place.
  * All specs come from [ExpressiveMotion]; nothing is hand-tuned here.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -101,7 +114,7 @@ fun MaterialChatNavHost(
         startDestination = startDestination,
         modifier = modifier,
         enterTransition = {
-            fadeIn(animationSpec = ExpressiveMotion.Effects.reveal()) +
+            if (isBetweenTabs()) TabEnter else fadeIn(animationSpec = ExpressiveMotion.Effects.reveal()) +
                 slideIntoContainer(
                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
                     animationSpec = ExpressiveMotion.Spatial.screenSlide(),
@@ -109,7 +122,7 @@ fun MaterialChatNavHost(
                 )
         },
         exitTransition = {
-            fadeOut(animationSpec = ExpressiveMotion.Effects.alpha()) +
+            if (isBetweenTabs()) TabExit else fadeOut(animationSpec = ExpressiveMotion.Effects.alpha()) +
                 slideOutOfContainer(
                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
                     animationSpec = ExpressiveMotion.Spatial.collapse(),
@@ -117,7 +130,7 @@ fun MaterialChatNavHost(
                 )
         },
         popEnterTransition = {
-            fadeIn(animationSpec = ExpressiveMotion.Effects.reveal()) +
+            if (isBetweenTabs()) TabEnter else fadeIn(animationSpec = ExpressiveMotion.Effects.reveal()) +
                 scaleIn(
                     initialScale = 0.95f,
                     animationSpec = ExpressiveMotion.Spatial.expand()
@@ -129,7 +142,7 @@ fun MaterialChatNavHost(
                 )
         },
         popExitTransition = {
-            fadeOut(animationSpec = ExpressiveMotion.Effects.alpha()) +
+            if (isBetweenTabs()) TabExit else fadeOut(animationSpec = ExpressiveMotion.Effects.alpha()) +
                 scaleOut(
                     targetScale = 0.9f,
                     animationSpec = ExpressiveMotion.Spatial.container()
@@ -275,13 +288,6 @@ fun MaterialChatNavHost(
             )
         }
 
-        // Persona studio screen
-        page(route = Screen.PersonaStudio.route) { entry ->
-            PersonaStudioScreen(
-                onNavigateBack = { navController.popFrom(entry) }
-            )
-        }
-
         // Bookmarks knowledge base screen
         page(route = Screen.Bookmarks.route) { entry ->
             BookmarksScreen(
@@ -397,9 +403,6 @@ fun MaterialChatNavHost(
                 },
                 onNavigateToWorkflows = {
                     navController.navigateFrom(entry, Screen.Workflows.route)
-                },
-                onNavigateToPersonas = {
-                    navController.navigateFrom(entry, Screen.PersonaStudio.route)
                 }
             )
         }

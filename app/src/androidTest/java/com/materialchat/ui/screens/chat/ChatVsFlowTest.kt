@@ -8,10 +8,12 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -44,18 +47,20 @@ import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.Provider
 import com.materialchat.domain.model.ProviderType
+import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.domain.model.StreamingState
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.ui.theme.MaterialChatTheme
-import io.mockk.coEvery
-import io.mockk.every
 import io.mockk.mockk
+import java.io.File
+import java.util.Collections
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -68,8 +73,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.util.Collections
 
 /** The model card and a vs, on the real chat screen with a real database and made-up models. */
 @RunWith(AndroidJUnit4::class)
@@ -79,7 +82,7 @@ class ChatVsFlowTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val chat = mockk<ChatRepository>(relaxUnitFun = true)
+    private val chat = MadeUpModels()
     private lateinit var database: MaterialChatDatabase
     private lateinit var conversations: ConversationRepositoryImpl
     private lateinit var preferences: AppPreferences
@@ -105,20 +108,6 @@ class ChatVsFlowTest {
         preferences.setRememberLastModel(false)
         preferences.setWebSearchEnabled(false)
 
-        coEvery { chat.fetchModels(any(), any()) } returns Result.success(MODELS.map { AiModel(id = it, providerId = PROVIDER.id) })
-        every { chat.sendMessage(any(), any(), any(), any(), any(), any(), any(), any()) } answers {
-            val model = thirdArg<String>()
-            asked += model to secondArg<List<Message>>().map { it.content }
-            flow {
-                emit(StreamingState.Starting)
-                val answer = answers[model] ?: "Noted by $model."
-                // The first words arrive long before the rest: nothing of them may show.
-                emit(StreamingState.Streaming(answer.take(20), messageId = "x"))
-                gate.await()
-                if (model in failing) emit(StreamingState.Error(IllegalStateException("Down"), httpStatus = 503))
-                else emit(StreamingState.Completed(answer, messageId = "x"))
-            }
-        }
         startApp()
         ProviderRepositoryImpl(database.providerDao(), EncryptedPreferences(context)).addProvider(PROVIDER)
 
@@ -176,7 +165,7 @@ class ChatVsFlowTest {
         openCard()
         save("$look-1-switch")
 
-        row("Claude Sonnet 4.5").performTouchInput { swipeLeft() }
+        dragLeft("$look-swipe-pages", compose.onAllNodes(hasText("Claude Sonnet 4.5") and isSelectable()).onFirst(), before = "Search models", after = "Ask both")
         until("the vs page is open") { shows("Ask both") }
         compose.onNodeWithText("Both answer the message you just wrote.", substring = true).assertIsDisplayed()
         // The chat's own model against the one used last.
@@ -203,7 +192,10 @@ class ChatVsFlowTest {
         compose.onNodeWithText("Two days in ${names[0]}", substring = true).assertIsDisplayed()
         save("$look-4-answer-a")
 
-        compose.onNodeWithText("Two days in ${names[0]}", substring = true).performTouchInput { swipeLeft() }
+        dragLeft(
+            "$look-swipe-answers", compose.onNodeWithText("Two days in ${names[0]}", substring = true),
+            before = "Two days in ${names[0]}", after = "Two days in ${names[1]}"
+        )
         until("answer B is on screen") { selected("Answer B") && shows("Two days in ${names[1]}", substring = true) }
         save("$look-5-answer-b")
         // The switch leads back and forth as well.
@@ -394,6 +386,37 @@ class ChatVsFlowTest {
         until("the vote is in") { exists("You picked B.", substring = true) }
     }
 
+    /**
+     * Written by hand: a mocked suspend function hands a [Result] inside another one to its caller on a
+     * phone, and the list of models then stayed empty.
+     */
+    private inner class MadeUpModels : ChatRepository by mockk<ChatRepository>(relaxUnitFun = true) {
+        override suspend fun fetchModels(provider: Provider, apiKeyOverride: String?): Result<List<AiModel>> =
+            Result.success(MODELS.map { AiModel(id = it, providerId = provider.id) })
+
+        override fun sendMessage(
+            provider: Provider,
+            messages: List<Message>,
+            model: String,
+            reasoningEffort: ReasoningEffort,
+            systemPrompt: String?,
+            disableTools: Boolean,
+            nativeWebSearch: Boolean,
+            ownerId: String?
+        ): Flow<StreamingState> {
+            asked += model to messages.map { it.content }
+            return flow {
+                emit(StreamingState.Starting)
+                val answer = answers[model] ?: "Noted by $model."
+                // The first words arrive long before the rest: nothing of them may show.
+                emit(StreamingState.Streaming(answer.take(20), messageId = "x"))
+                gate.await()
+                if (model in failing) emit(StreamingState.Error(IllegalStateException("Down"), httpStatus = 503))
+                else emit(StreamingState.Completed(answer, messageId = "x"))
+            }
+        }
+    }
+
     private fun startApp() {
         app = RealChat(
             context, database, conversations, ProviderRepositoryImpl(database.providerDao(), EncryptedPreferences(context)),
@@ -432,8 +455,7 @@ class ChatVsFlowTest {
     private fun openAgain() {
         viewModel = app.viewModel(CHAT)
         compose.runOnIdle { screen = viewModel }
-        until("the chat is open") { (viewModel.uiState.value as? ChatUiState.Success)?.availableModels?.isNotEmpty() == true }
-        until("the last used models are known") { success().usedModels.isNotEmpty() }
+        until("the chat is open") { viewModel.uiState.value is ChatUiState.Success && exists("GPT 5") }
     }
 
     private fun openCard() {
@@ -482,6 +504,36 @@ class ChatVsFlowTest {
     private fun selected(description: String) = compose.onAllNodes(hasContentDescription(description)).fetchSemanticsNodes()
         .any { it.config.getOrNull(SemanticsProperties.Selected) == true }
 
+    /**
+     * A finger moves left over [target] in steps and lets go. Each step is saved, and both what goes and what
+     * comes must have moved as far as the finger.
+     */
+    private fun dragLeft(name: String, target: SemanticsNodeInteraction, before: String, after: String) {
+        fun x(text: String) = compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().firstOrNull()?.positionInRoot?.x
+        target.performTouchInput {
+            down(Offset(width * 0.95f, height / 2f))
+            moveBy(Offset(-viewConfiguration.touchSlop - 1f, 0f))
+        }
+        compose.waitForIdle()
+        var goes = x(before)!!
+        var comes = x(after)
+        repeat(3) { step ->
+            var moved = 0f
+            target.performTouchInput {
+                moved = width * 0.22f
+                moveBy(Offset(-moved, 0f))
+            }
+            compose.waitForIdle()
+            assertEquals("what goes, step $step", goes - moved, x(before)!!, 3f)
+            comes?.let { assertEquals("what comes, step $step", it - moved, x(after)!!, 3f) }
+            goes = x(before)!!
+            comes = x(after)
+            save("$name-${step + 1}")
+        }
+        assertTrue("the next page is in view", comes!! < compose.activity.window.decorView.width)
+        target.performTouchInput { up() }
+    }
+
     /** The buttons stand below the answer, which may be taller than the screen. */
     private fun vote(button: String) {
         scrollToTheEnd()
@@ -515,7 +567,10 @@ class ChatVsFlowTest {
         while (!runCatching(isTrue).getOrDefault(false)) {
             if (SystemClock.uptimeMillis() > end) {
                 runCatching { save("failed-${what.replace(' ', '-')}") }
-                throw AssertionError("Never happened: $what")
+                val state = (viewModel.uiState.value as? ChatUiState.Success)?.let {
+                    "${it.messages.size} messages, ${it.availableModels.size} models, ${it.usedModels.size} used, loading=${it.isLoadingModels}"
+                }
+                throw AssertionError("Never happened: $what ($state)")
             }
             compose.mainClock.advanceTimeByFrame()
             Thread.sleep(10)

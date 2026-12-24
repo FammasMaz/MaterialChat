@@ -125,7 +125,7 @@ class MotionTokensTest {
     }
 
     @Test fun dataRevealIsTheSlowInsightsCountUp() {
-        // StatCard / ModelUsageChart: spring(dampingRatio = 0.8f, stiffness = 50f).
+        // The insights graphs and numbers: spring(dampingRatio = 0.8f, stiffness = 50f).
         val spec = ExpressiveMotion.Spatial.dataReveal<Float>()
         assertEquals(0.8f, spec.dampingRatio, 1e-6f)
         assertEquals(50f, spec.stiffness, 1e-6f)
@@ -138,8 +138,7 @@ class MotionTokensTest {
         // W4 ruling: one reveal spec for every insights chart. Damping is the M3E default
         // spatial damping (ExpressiveMotionTokens.defaultSpatialSpec, 0.8) and stiffness is a
         // quarter of the M3E slow spatial token (200 / 4 = 50). The retired per-chart variants
-        // (ActivityHeatmap 0.9/40, ModelComparisonCard and ResponseTimeChart 0.7/60) must not
-        // creep back in as the token's values.
+        // (0.9/40 and 0.7/60) must not creep back in as the token's values.
         val spec = ExpressiveMotion.Spatial.dataReveal<Float>()
         assertEquals(ExpressiveMotion.Spatial.default<Float>().dampingRatio, spec.dampingRatio, 1e-6f)
         assertEquals(ExpressiveMotion.Spatial.slow<Float>().stiffness / 4f, spec.stiffness, 1e-6f)
