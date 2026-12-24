@@ -28,7 +28,7 @@ class MaterialChatVoiceInteractionService : VoiceInteractionService() {
 
     override fun onReady() {
         super.onReady()
-        // Service is ready to handle voice interactions
+        isConnected = true
     }
 
     override fun onLaunchVoiceAssistFromKeyguard() {
@@ -38,11 +38,14 @@ class MaterialChatVoiceInteractionService : VoiceInteractionService() {
 
     override fun onShutdown() {
         super.onShutdown()
-        // Clean up any resources
+        if (instance === this) isConnected = false
     }
 
     override fun onDestroy() {
-        if (instance === this) instance = null
+        if (instance === this) {
+            instance = null
+            isConnected = false
+        }
         super.onDestroy()
     }
 
@@ -50,6 +53,13 @@ class MaterialChatVoiceInteractionService : VoiceInteractionService() {
         private const val TAG = "MaterialChatAssistant"
 
         @Volatile private var instance: MaterialChatVoiceInteractionService? = null
+
+        /**
+         * True while Android holds a live connection to this service. The service runs in the
+         * app's only process, so a dead binding shows here as a service that never got ready.
+         */
+        @Volatile var isConnected: Boolean = false
+            private set
 
         /**
          * Shows the assistant session again after a hand-off (the photo picker or camera hid

@@ -31,29 +31,21 @@ class AssistantBindingDetector @Inject constructor(
     )
 
     /**
-     * Whether MaterialChat is the assistant Android has on record. Read from the
-     * same secure setting the platform consults, so it works on every supported
-     * API level rather than only where [android.app.role.RoleManager] exists.
+     * Whether MaterialChat is the assistant Android has on record. Despite its name,
+     * isActiveService only compares the stored setting with our component: it stays true
+     * while the binding is dead.
      */
-    fun isSelectedAssistant(): Boolean {
-        val selected = runCatching {
-            Settings.Secure.getString(context.contentResolver, SELECTED_ASSISTANT_SETTING)
-        }.getOrNull()
-        if (selected.isNullOrEmpty()) return false
-        val component = runCatching { ComponentName.unflattenFromString(selected) }.getOrNull()
-            ?: return false
-        return component.packageName == context.packageName
-    }
+    fun isSelectedAssistant(): Boolean = runCatching {
+        VoiceInteractionService.isActiveService(context, serviceComponent)
+    }.getOrDefault(false)
 
     /**
      * Whether the platform currently holds a live binding to our assistant service.
      *
      * This is the check that detects the post-update breakage: the setting still
-     * names MaterialChat, but the service is not active.
+     * names MaterialChat, but Android never connected to the service.
      */
-    fun isServiceActive(): Boolean = runCatching {
-        VoiceInteractionService.isActiveService(context, serviceComponent)
-    }.getOrDefault(false)
+    fun isServiceActive(): Boolean = MaterialChatVoiceInteractionService.isConnected
 
     /**
      * Opens the system screen where the user can re-select the assistant. Re-asserting
@@ -70,9 +62,5 @@ class AssistantBindingDetector @Inject constructor(
             }
         }
         return intent
-    }
-
-    private companion object {
-        const val SELECTED_ASSISTANT_SETTING = "voice_interaction_service"
     }
 }

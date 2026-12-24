@@ -3,13 +3,10 @@ package com.materialchat.assistant.service
 /**
  * Whether Android is currently routing assistant invocations to MaterialChat.
  *
- * The platform keeps its own binding to the selected assistant's
- * `VoiceInteractionService`. An app update replaces the package and the system
- * tears that binding down; because the component name is unchanged, the
- * platform's "has the selected component changed?" check does not notice, so
- * the binding can stay dead until the user re-selects an assistant. Until then
- * every assistant gesture does nothing at all, which looks like the assistant
- * vanished.
+ * An app update tears down the platform's binding to our `VoiceInteractionService`,
+ * and Android can end up without a new one (see [AssistantRebinder]). Until it is
+ * repaired every assistant gesture does nothing at all, which looks like the
+ * assistant vanished.
  *
  * [resolve] is deliberately pure so the decision can be tested without a
  * device: the caller supplies what the system reports.

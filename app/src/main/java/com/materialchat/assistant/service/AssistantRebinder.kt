@@ -3,38 +3,42 @@ package com.materialchat.assistant.service
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Outcome of an attempt to repair the platform's assistant binding. */
 enum class RebindResult {
     /** MaterialChat is not the selected assistant; nothing to repair. */
     NotSelected,
 
-    /** Android was already routing to us. */
+    /** Android was already connected to us. */
     AlreadyConnected,
 
     /** The binding was rebuilt. */
     Reconnected,
 
-    /** The toggle did not restore the binding; the user has to re-select the assistant. */
+    /** The repair did not restore the binding; the user has to re-select the assistant. */
     StillDisconnected
 }
 
 /**
- * Repairs the assistant binding that Android tears down when the app is updated.
+ * Repairs the assistant binding that Android can lose when the app is updated.
  *
- * The platform keeps its own binding to the selected assistant's
- * [MaterialChatVoiceInteractionService]. An update replaces the package but leaves the
- * component name identical, so the platform's "has the selected component changed?" check
- * reports no change and the dead binding survives. Every assistant gesture then does
- * nothing until the user re-selects an assistant, which is exactly the "switch to Google
- * and back" workaround.
+ * Android 17 QPR2 rebinds the moment an update kills us. The old package is already gone and
+ * the new one not there yet, so it finds no service, records "no assistant", and skips the
+ * rebind it does once the update is in, because that one needs an assistant on record. The
+ * setting still names MaterialChat, so nothing changes until the user picks another assistant
+ * and comes back.
  *
- * Re-asserting the component's enabled state changes what the platform has on record for
- * that component, so it re-reads the service and binds again - without any user action.
+ * A change to the selected service's component state makes every Android version bind again,
+ * whether it holds a dead binding or none. Going between "default" and "enabled" is such a
+ * change, and the service is enabled in both, so we never stop qualifying as the assistant.
  */
 @Singleton
 class AssistantRebinder @Inject constructor(
@@ -42,46 +46,65 @@ class AssistantRebinder @Inject constructor(
     private val detector: AssistantBindingDetector
 ) {
 
-    suspend fun rebindIfNeeded(settleMillis: Long = SETTLE_MILLIS): RebindResult {
-        if (!shouldRebind(detector.isSelectedAssistant(), detector.isServiceActive())) {
-            return if (detector.isSelectedAssistant()) {
-                RebindResult.AlreadyConnected
-            } else {
-                RebindResult.NotSelected
-            }
-        }
-        if (!reassertServiceComponent()) return RebindResult.StillDisconnected
-        // The platform rebinds asynchronously after the package change.
-        delay(settleMillis)
-        return if (detector.isServiceActive()) {
-            RebindResult.Reconnected
-        } else {
-            RebindResult.StillDisconnected
-        }
+    /** Gives Android [graceMillis] to connect by itself, then repairs the binding. */
+    suspend fun rebindIfNeeded(graceMillis: Long = GRACE_MILLIS): RebindResult = lock.withLock {
+        rebind(
+            isSelected = detector::isSelectedAssistant,
+            isConnected = detector::isServiceActive,
+            requestRebind = this::changeServiceState,
+            graceMillis = graceMillis
+        ).also { if (it != RebindResult.NotSelected) Log.i(TAG, "assistant binding: $it") }
     }
 
-    private fun reassertServiceComponent(): Boolean = runCatching {
+    private fun changeServiceState(): Boolean = runCatching {
         val manager = context.packageManager
         val component = ComponentName(context, MaterialChatVoiceInteractionService::class.java)
         manager.setComponentEnabledSetting(
             component,
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            otherEnabledState(manager.getComponentEnabledSetting(component)),
             PackageManager.DONT_KILL_APP
         )
-        manager.setComponentEnabledSetting(
-            component,
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-            PackageManager.DONT_KILL_APP
-        )
-        true
-    }.getOrDefault(false)
+    }.onFailure { Log.w(TAG, "could not ask Android to bind the assistant again", it) }.isSuccess
 
     companion object {
-        /** Time the platform gets to rebuild its binding after the component change. */
-        const val SETTLE_MILLIS = 1_500L
+        private const val TAG = "MaterialChatAssistant"
 
-        /** Pure decision so the repair policy is testable without a device. */
-        fun shouldRebind(isSelectedAssistant: Boolean, isServiceActive: Boolean): Boolean =
-            isSelectedAssistant && !isServiceActive
+        /** Time Android gets to connect by itself, which it normally does within a second. */
+        const val GRACE_MILLIS = 4_000L
+
+        /** Time a repair gets; Android holds component changes back for a second. */
+        const val REPAIR_MILLIS = 5_000L
+
+        private const val POLL_MILLIS = 200L
+
+        /** The update receiver and the opened app can both ask at once; one repair is enough. */
+        private val lock = Mutex()
+
+        /** Setting the state it already has is no change, so Android would ignore it. */
+        internal fun otherEnabledState(current: Int): Int =
+            if (current == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            }
+
+        /** The repair policy, without Android, so it can be tested. */
+        internal suspend fun rebind(
+            isSelected: () -> Boolean,
+            isConnected: () -> Boolean,
+            requestRebind: () -> Boolean,
+            graceMillis: Long
+        ): RebindResult = when {
+            !isSelected() -> RebindResult.NotSelected
+            awaitTrue(graceMillis, isConnected) -> RebindResult.AlreadyConnected
+            requestRebind() && awaitTrue(REPAIR_MILLIS, isConnected) -> RebindResult.Reconnected
+            else -> RebindResult.StillDisconnected
+        }
+
+        private suspend fun awaitTrue(timeoutMillis: Long, condition: () -> Boolean): Boolean =
+            condition() || withTimeoutOrNull(timeoutMillis) {
+                while (!condition()) delay(POLL_MILLIS)
+                true
+            } ?: false
     }
 }
