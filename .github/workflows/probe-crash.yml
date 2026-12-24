@@ -42,10 +42,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: apk-new, path: old, run-id: 51306231548, github-token: '${{ secrets.GITHUB_TOKEN }}'}
-      - uses: actions/download-artifact@v4
         with: {pattern: 'apk-candidate-*', path: apks, merge-multiple: true}
-      - run: mv old/new.apk apks/old.apk; [ ${{ matrix.apk }} = new ] || mv apks/${{ matrix.apk }}.apk apks/new.apk
+      - run: cp apks/prev.apk apks/old.apk; [ ${{ matrix.apk }} = new ] || mv apks/${{ matrix.apk }}.apk apks/new.apk
       - run: |
           keytool -genkeypair -keystore k.jks -storepass probe1 -keypass probe1 -alias k -keyalg RSA -validity 30 -dname CN=probe
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
