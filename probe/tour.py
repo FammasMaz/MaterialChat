@@ -175,7 +175,7 @@ def home(tag):
     fresh(); step(f"{tag}-home")
     sh("input swipe 540 1700 540 900 250"); step(f"{tag}-home-scrolled")
     sh("input swipe 540 900 540 1900 250"); time.sleep(1)
-    go("Archive", f"{tag}-archive"); go("Chats")
+    rec = record(f"{tag}-archive-switch", 9); time.sleep(1); go("Archive", f"{tag}-archive"); go("Chats"); save(rec)
     if go("Search", f"{tag}-search-empty"):
         sh("input text Seeded"); step(f"{tag}-search-results", 2.5); back(); back()
     fresh()
@@ -186,7 +186,11 @@ def home(tag):
         if not find("test-model", 5): raise Exception("the long-press details do not show the model")
         back()
     p = find("New chat", 6)
-    if p: long_press(p); step(f"{tag}-plus-menu"); back()
+    if p:
+        rec = record(f"{tag}-new-chat-menu", 8); time.sleep(1); long_press(p); step(f"{tag}-plus-menu")
+        for kind in ("New chat without memory", "Temporary chat"):
+            if not find(kind, 3): raise Exception(kind + " is missing from the + button")
+        back(); save(rec)
 
 def chat(tag):
     fresh(); go("New chat", f"{tag}-empty-chat", 10)
@@ -289,7 +293,9 @@ def glass_pages(tag):
     for tab in ("Explore", "Settings", "Chat"): go(tab); time.sleep(2)
     save(rec)
     fresh(); go("Explore"); step(f"{tag}-glass-explore", 2)
-    go("Personas"); step(f"{tag}-glass-personas", 2); back(); time.sleep(1)
+    if find("Personas", 1): raise Exception("personas are still in Explore")
+    go("Insights"); step(f"{tag}-glass-insights", 3)
+    sh("input swipe 540 1700 540 700 300"); step(f"{tag}-glass-insights-lower", 2); back(); time.sleep(1)
     fresh(); go("Settings"); time.sleep(1.5)
     for _ in range(12):
         if find("Model assignments", 1): break

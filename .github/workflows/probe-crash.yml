@@ -12,8 +12,8 @@ jobs:
     strategy:
       matrix:
         include:
-          - {name: new, ref: feat/glass-4}
-          - {name: prev, ref: v2.51.2}
+          - {name: new, ref: feat/v2.53}
+          - {name: prev, ref: v2.52.0}
     steps:
       - uses: actions/checkout@v4
         with: {ref: '${{ matrix.ref }}'}
