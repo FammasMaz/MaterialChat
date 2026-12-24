@@ -9,8 +9,10 @@ import com.materialchat.domain.model.AiModel
 import com.materialchat.domain.model.LightweightOnDeviceModels
 import com.materialchat.domain.model.Provider
 import com.materialchat.domain.repository.LocalModelRepository
+import com.materialchat.domain.usecase.GetRecentModelsUseCase
 import com.materialchat.domain.usecase.ManageProvidersUseCase
 import com.materialchat.domain.util.TaskModelAssignmentCodec
+import com.materialchat.domain.util.recentlyUsedFirst
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,7 +29,8 @@ import javax.inject.Inject
 class ModelAssignmentsViewModel @Inject constructor(
     private val appPreferences: AppPreferences,
     private val manageProvidersUseCase: ManageProvidersUseCase,
-    private val localModelRepository: LocalModelRepository
+    private val localModelRepository: LocalModelRepository,
+    private val getRecentModels: GetRecentModelsUseCase
 ) : ViewModel() {
 
     private val _pickerState = MutableStateFlow(TitleModelPickerState())
@@ -127,6 +130,7 @@ class ModelAssignmentsViewModel @Inject constructor(
 
         _pickerState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
+            val usedModels = getRecentModels()
             val results = mutableMapOf<String, List<AiModel>>()
             val failures = mutableListOf<String>()
             for (provider in providers) {
@@ -142,7 +146,7 @@ class ModelAssignmentsViewModel @Inject constructor(
                 result
                     .onSuccess { models ->
                         if (models.isNotEmpty()) {
-                            results[provider.id] = models.sortedBy { it.name }
+                            results[provider.id] = models.sortedBy { it.name }.recentlyUsedFirst(usedModels) { it.id }
                         }
                     }
                     .onFailure { err ->
@@ -154,6 +158,7 @@ class ModelAssignmentsViewModel @Inject constructor(
                     isLoading = false,
                     hasLoaded = true,
                     modelsByProvider = results,
+                    usedModels = usedModels,
                     error = if (results.isEmpty() && failures.isNotEmpty()) {
                         CopyRules.failureLine("fetch models from ${failures.joinToString(", ")}")
                     } else null

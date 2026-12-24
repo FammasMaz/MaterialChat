@@ -800,7 +800,7 @@ private fun BoxScope.SwipeReplyIcon(
  * Uses plain Text for user messages (with inline quote block rendering).
  */
 @Composable
-private fun MessageContent(
+internal fun MessageContent(
     content: String,
     isStreaming: Boolean,
     textColor: Color,
@@ -1826,7 +1826,7 @@ private fun ImageGenerationLoadingCard(
     }
 }
 
-private fun isImageGenerationModel(modelName: String?): Boolean {
+internal fun isImageGenerationModel(modelName: String?): Boolean {
     return modelName?.contains("image", ignoreCase = true) == true
 }
 

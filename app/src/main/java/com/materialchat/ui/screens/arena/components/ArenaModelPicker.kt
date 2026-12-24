@@ -36,8 +36,7 @@ import com.materialchat.ui.components.ExpressiveAssistChip
  * Blind-battle roster picker.
  *
  * One provider dropdown browses models; tapping a model chip toggles it into
- * the battle roster (2–4 entrants). Models the user chats with most appear
- * first, ranked from personal usage history. Selected chips show their slot
+ * the battle roster (2–4 entrants). The last used models come first. Selected chips show their slot
  * codename so entrants feel like mystery fighters, not config entries.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -47,7 +46,6 @@ fun ArenaModelPicker(
     pickerProviderId: String?,
     pickerModels: List<AiModel>,
     selectedContenders: List<ContenderUi>,
-    usageRanking: List<String>,
     onProviderSelected: (String) -> Unit,
     onToggleContender: (AiModel) -> Unit,
     enabled: Boolean = true,
@@ -118,18 +116,14 @@ fun ArenaModelPicker(
             )
         }
 
-        // Model chips — usage-ranked, toggle to enter/leave the ring.
+        // Model chips: toggle to enter/leave the ring.
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            val sorted = pickerModels.sortedByDescending { model ->
-                val rank = usageRanking.indexOf(model.id)
-                if (rank == -1) Int.MAX_VALUE else rank
-            }
-            sorted.forEach { model ->
+            pickerModels.forEach { model ->
                 val contender = selectedContenders.firstOrNull { it.modelName == model.id }
                 ExpressiveFilterChip(
                     selected = contender != null,

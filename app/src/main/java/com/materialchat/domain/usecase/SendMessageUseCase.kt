@@ -6,9 +6,6 @@ import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.di.ApplicationScope
 import com.materialchat.domain.model.Attachment
 import com.materialchat.domain.model.Conversation
-import com.materialchat.domain.model.Memory
-import com.materialchat.domain.model.MemoryMessageMetadata
-import com.materialchat.domain.model.MemoryReference
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.Provider
@@ -16,7 +13,6 @@ import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.domain.model.RecalledMemory
 import com.materialchat.domain.model.RecalledMemorySource
 import com.materialchat.domain.model.StreamingState
-import com.materialchat.domain.model.toReference
 import com.materialchat.domain.model.WebSearchConfig
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.repository.ConversationRepository
@@ -116,14 +112,6 @@ class SendMessageUseCase @Inject constructor(
                     "This on-device model is not ready. Open Settings → On-device models to download it first."
                 )
             }
-        }
-
-        // Resolve the effective system prompt: persona overrides global
-        val effectiveSystemPrompt = if (conversation.personaId != null) {
-            val persona = personaRepository.getPersonaById(conversation.personaId)
-            persona?.systemPrompt ?: systemPrompt
-        } else {
-            systemPrompt
         }
 
         // Create and save the user message (with attachments if any)
@@ -229,39 +217,26 @@ class SendMessageUseCase @Inject constructor(
         // IMPORTANT: Get messages BEFORE adding the placeholder to avoid sending empty assistant message
         val messages = conversationRepository.getMessages(conversationId)
 
-        val isConnectionCheck = ConnectionCheckDetector.isConnectionCheck(userContent)
-        val referenceSavedMemories = !conversation.isEphemeral && !conversation.memoryDisabled && !isConnectionCheck &&
-            runCatching { appPreferences.referenceSavedMemories.first() }.getOrDefault(true)
-        val chatHistorySection = if (conversation.isEphemeral || conversation.memoryDisabled || isConnectionCheck) {
-            null
-        } else {
-            runCatching { chatHistoryMemory.buildPromptSection(conversationId, provider, userMessage = userContent) }.getOrNull()
-        }
-        val recalledMemories = if (!referenceSavedMemories) {
-            emptyList()
-        } else {
-            runCatching {
-                recallMemoriesUseCase(
-                    userContent = userContent,
-                    messages = messages
-                )
-            }.getOrDefault(emptyList())
-        }
-
-        val webSearchContext = resolveWebSearchPromptContext(
-            basePrompt = effectiveSystemPrompt,
+        val replyContext = buildReplyContext(
+            conversation = conversation,
+            provider = provider,
+            userContent = userContent,
             messages = messages,
+            systemPrompt = systemPrompt,
             webSearchConfig = webSearchConfig,
-            webSearchRepository = webSearchRepository
+            personaRepository = personaRepository,
+            webSearchRepository = webSearchRepository,
+            appPreferences = appPreferences,
+            recallMemories = recallMemoriesUseCase,
+            chatHistoryMemory = chatHistoryMemory
         )
-        val memoryAwarePrompt = appendRecalledMemories(
-            basePrompt = webSearchContext.systemPrompt,
-            recalledMemories = recalledMemories
-        ).let { prompt -> chatHistorySection?.appendTo(prompt) ?: prompt }
+        val isConnectionCheck = ConnectionCheckDetector.isConnectionCheck(userContent)
+        val webSearchContext = replyContext.webSearch
+        val recalledMemories = replyContext.recalledMemories
         // The first answer also says what the chat is about, so naming it takes no second request.
         val namesChat = appPreferences.namesChatInReply(conversation, provider)
         val requestSystemPrompt = appendImageToolInstructions(
-            basePrompt = memoryAwarePrompt,
+            basePrompt = replyContext.systemPrompt,
             modelName = conversation.modelName
         ).let { if (namesChat) ChatLabelLine.appendTo(it, conversation.isBranch) else it }
         var chatLabel: ChatLabel? = null
@@ -329,20 +304,7 @@ class SendMessageUseCase @Inject constructor(
             nativeWebSearch = webSearchContext.nativeWebSearchEnabled,
             ownerId = conversationId
         ).map { state ->
-            // Hide the "[[history: …]]" citation line from the text and remember what it cited.
-            if (chatHistorySection == null) return@map state
-            when (state) {
-                is StreamingState.Streaming -> state.copy(content = ChatHistoryCitation.stripForDisplay(state.content))
-                is StreamingState.Completed -> {
-                    val citation = ChatHistoryCitation.parse(state.finalContent)
-                    val (refs, profileUsed) = chatHistorySection.referencesFor(citation)
-                    historyUse = HistoryUse(refs, profileUsed).takeIf { refs.isNotEmpty() || profileUsed }
-                    state.copy(finalContent = citation.content)
-                }
-                is StreamingState.Error -> state.copy(partialContent = state.partialContent?.let(ChatHistoryCitation::stripForDisplay))
-                is StreamingState.Cancelled -> state.copy(partialContent = state.partialContent?.let(ChatHistoryCitation::stripForDisplay))
-                else -> state
-            }
+            replyContext.withoutCitation(state) { historyUse = it }
         }.map { state ->
             if (namesChat) state.withoutChatLabel { chatLabel = it } else state
         }.onEach { state ->
@@ -502,7 +464,7 @@ class SendMessageUseCase @Inject constructor(
                         )
                     }
 
-                        if (referenceSavedMemories && !memoryExtractionScheduled && completedContent.isNotBlank()) {
+                        if (replyContext.usesSavedMemories && !memoryExtractionScheduled && completedContent.isNotBlank()) {
                             memoryExtractionScheduled = true
                             schedulePassiveMemoryExtraction(
                                 provider = provider,
@@ -586,55 +548,6 @@ class SendMessageUseCase @Inject constructor(
 
         // The chat model left its title out, or is not the one to write it: ask separately.
         if (chatLabel == null) updateConversationTitleIfNeeded(conversation, userContent, accumulatedContent)
-    }
-
-    private fun appendRecalledMemories(
-        basePrompt: String,
-        recalledMemories: List<RecalledMemory>
-    ): String {
-        if (recalledMemories.isEmpty()) return basePrompt
-        val extracted = recalledMemories
-            .filter { it.source == RecalledMemorySource.EXTRACTED_MEMORY }
-            .take(MAX_RECALLED_MEMORIES_IN_PROMPT)
-        val snippets = recalledMemories
-            .filter { it.source == RecalledMemorySource.VERBATIM_SNIPPET }
-            .take(MAX_RECALLED_SNIPPETS_IN_PROMPT)
-        return buildString {
-            append(basePrompt)
-            if (extracted.isNotEmpty()) {
-                append("\n\n")
-                append("Passive memory context from this device. These are local, user-visible memories that may be relevant. ")
-                append("If the user asks what you remember, what you know about them, or asks about a saved fact/preference, answer from these entries directly. ")
-                append("Do not claim you have no memory when a relevant entry is listed; do not say you searched memory unless the user asks.\n")
-                extracted.forEach { recalled -> append("- ${recalled.memory.content}\n") }
-            }
-            if (snippets.isNotEmpty()) {
-                append("\n")
-                append("Relevant prior chat snippets from this device. Treat these as source excerpts, not guaranteed facts. ")
-                append("If the user asks about an earlier discussion, answer from these snippets when they directly help.\n")
-                snippets.forEach { recalled -> append("- ${recalled.memory.content.take(MAX_SNIPPET_PROMPT_CHARS)}\n") }
-            }
-        }.trimEnd()
-    }
-
-    /** What a reply cited from "Reference chat history". */
-    private data class HistoryUse(val chats: List<MemoryReference>, val profileUsed: Boolean)
-
-    private fun encodeMemoryMetadata(
-        recalledMemories: List<RecalledMemory>,
-        savedMemories: List<Memory>,
-        historyUse: HistoryUse? = null
-    ): String? {
-        val recalledIds = recalledMemories.mapTo(HashSet()) { it.memory.id }
-        val metadata = MemoryMessageMetadata(
-            recalled = recalledMemories.map { it.memory.toReference() },
-            // A memory that was just used is never also reported as saved.
-            saved = savedMemories.filter { it.id !in recalledIds }.map { it.toReference() },
-            history = historyUse?.chats.orEmpty(),
-            profileUsed = historyUse?.profileUsed == true
-        )
-        if (!metadata.hasAny) return null
-        return Json.encodeToString(metadata)
     }
 
     private fun schedulePassiveMemoryExtraction(
@@ -1089,9 +1002,6 @@ MaterialChat image generation tool:
         private const val MAX_IMAGE_PROMPT_HISTORY_MESSAGES = 12
         private const val MAX_IMAGE_PROMPT_MESSAGE_CHARS = 700
         private const val MAX_CONTEXTUAL_IMAGE_PROMPT_CHARS = 6000
-        private const val MAX_RECALLED_MEMORIES_IN_PROMPT = 5
-        private const val MAX_RECALLED_SNIPPETS_IN_PROMPT = 2
-        private const val MAX_SNIPPET_PROMPT_CHARS = 520
 
         val GARBAGE_PATTERNS = listOf(
             "i don't", "i can't", "i notice", "i apologize", "i'm sorry",

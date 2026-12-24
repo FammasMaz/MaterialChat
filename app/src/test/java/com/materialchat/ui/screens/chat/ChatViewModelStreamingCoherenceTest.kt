@@ -483,6 +483,8 @@ class ChatViewModelStreamingCoherenceTest {
             redoWithModelUseCase = mockk(relaxed = true),
             manageBookmarksUseCase = mockk(relaxed = true),
             runFusionUseCase = mockk(relaxed = true),
+            chatVs = mockk(relaxed = true) { every { observe(any()) } returns flowOf(null) },
+            getRecentModels = mockk { coEvery { this@mockk.invoke() } returns emptyList() },
             manageProvidersUseCase = providers,
             managePersonasUseCase = mockk(relaxed = true),
             appPreferences = preferences,

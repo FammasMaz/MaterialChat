@@ -16,6 +16,8 @@ import com.materialchat.data.local.preferences.EncryptedPreferences
 import com.materialchat.domain.repository.ProviderRepository
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.model.AiModel
+import com.materialchat.domain.usecase.GetRecentModelsUseCase
+import com.materialchat.domain.util.recentlyUsedFirst
 import com.materialchat.domain.model.Provider
 import com.materialchat.assistant.voice.GeminiTtsBackend
 import com.materialchat.assistant.voice.SherpaModelStore
@@ -38,6 +40,7 @@ class AssistantVoiceSettingsViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
     private val sherpaStore: SherpaModelStore,
     private val sherpaBackend: SherpaTtsBackend,
+    private val getRecentModels: GetRecentModelsUseCase,
     @ApplicationContext context: Context
 ) : ViewModel() {
     /** Install state of every on-device neural model, for the Download / progress / Delete controls. */
@@ -72,9 +75,10 @@ class AssistantVoiceSettingsViewModel @Inject constructor(
                     modelPicker.value = VoiceModelPickerState(error = "Provider unavailable. Configure a provider in Settings.")
                     return@launch
                 }
-                val models = chatRepository.fetchModels(provider).getOrThrow()
+                val models = chatRepository.fetchModels(provider).getOrThrow().distinctBy { it.id }
+                    .recentlyUsedFirst(getRecentModels()) { it.id }
                 if (generation == modelGeneration) {
-                    modelPicker.value = VoiceModelPickerState(provider = provider, models = models.distinctBy { it.id })
+                    modelPicker.value = VoiceModelPickerState(provider = provider, models = models)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

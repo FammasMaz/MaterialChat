@@ -2,6 +2,7 @@ package com.materialchat.di
 
 import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.domain.model.Provider
+import com.materialchat.domain.repository.ArenaRepository
 import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.repository.PersonaRepository
 import com.materialchat.domain.repository.ProviderRepository
@@ -24,7 +25,8 @@ class AppInitializer @Inject constructor(
     private val conversationRepository: ConversationRepository,
     private val personaRepository: PersonaRepository,
     private val getBuiltinPersonasUseCase: GetBuiltinPersonasUseCase,
-    private val appPreferences: AppPreferences
+    private val appPreferences: AppPreferences,
+    private val arenaRepository: ArenaRepository
 ) {
     private var temporaryChatsCleared = false
 
@@ -53,6 +55,7 @@ class AppInitializer @Inject constructor(
         // must not erase the temporary chat on screen.
         if (!temporaryChatsCleared) {
             conversationRepository.deleteEphemeralConversations()
+            arenaRepository.deleteBattlesOfDeletedChats()
             temporaryChatsCleared = true
         }
 

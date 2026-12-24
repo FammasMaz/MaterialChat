@@ -3,7 +3,6 @@ package com.materialchat.ui.screens.chat.components
 import com.materialchat.ui.glass.glassScope
 import com.materialchat.ui.glass.GlassMenuChip
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -82,17 +81,7 @@ fun ModelPickerDropdown(
     onLoadModels: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptics = rememberHapticFeedback()
     var expanded by remember(isStreaming) { mutableStateOf(false) }
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    // Spring-physics scale animation on press
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
-        animationSpec = ExpressiveMotion.Press.Scale,
-        label = "scale"
-    )
 
     // Load models when dropdown opens
     LaunchedEffect(expanded) {
@@ -107,9 +96,7 @@ fun ModelPickerDropdown(
             modelName = currentModel,
             isExpanded = expanded,
             isEnabled = !isStreaming,
-            scale = scale,
-            interactionSource = interactionSource,
-            onClick = { if (!isStreaming) { haptics.perform(HapticPattern.CLICK); expanded = true } }
+            onClick = { expanded = true }
         )
 
         // Dropdown menu with models
@@ -131,14 +118,24 @@ fun ModelPickerDropdown(
  * The clickable button showing current model name as a proper M3 Expressive pill.
  */
 @Composable
-private fun ModelButton(
+internal fun ModelButton(
     modelName: String,
     isExpanded: Boolean,
     isEnabled: Boolean,
-    scale: Float,
-    interactionSource: MutableInteractionSource,
     onClick: () -> Unit
 ) {
+    val haptics = rememberHapticFeedback()
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = ExpressiveMotion.Press.Scale,
+        label = "scale"
+    )
+    val open = {
+        haptics.perform(HapticPattern.CLICK)
+        onClick()
+    }
     // The solid fill its text colour is made for; at 72% the text was too faint to read well.
     val containerColor = MaterialTheme.colorScheme.secondaryContainer
     val contentColor by animateColorAsState(
@@ -160,7 +157,7 @@ private fun ModelButton(
             enabled = isEnabled,
             containerColor = containerColor,
             contentColor = contentColor,
-            onClick = onClick
+            onClick = open
         )
         return
     }
@@ -173,7 +170,7 @@ private fun ModelButton(
         label = "modelButtonCorner"
     )
     Surface(
-        onClick = onClick,
+        onClick = open,
         enabled = isEnabled,
         shape = RoundedCornerShape(corner),
         color = containerColor,

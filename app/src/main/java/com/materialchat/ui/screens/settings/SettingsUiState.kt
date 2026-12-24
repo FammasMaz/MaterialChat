@@ -109,6 +109,8 @@ data class TitleModelPickerState(
     val isLoading: Boolean = false,
     val hasLoaded: Boolean = false,
     val modelsByProvider: Map<String, List<com.materialchat.domain.model.AiModel>> = emptyMap(),
+    /** Names of the models used last, newest first: the top of a list that spans providers. */
+    val usedModels: List<String> = emptyList(),
     val error: String? = null
 )
 

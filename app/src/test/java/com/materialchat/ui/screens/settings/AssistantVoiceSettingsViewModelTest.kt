@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModelStore
 import com.materialchat.assistant.voice.*
 import com.materialchat.data.local.preferences.*
+import com.materialchat.domain.usecase.GetRecentModelsUseCase
 import com.materialchat.domain.repository.ProviderRepository
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.model.Provider
@@ -23,6 +24,7 @@ class AssistantVoiceSettingsViewModelTest {
     private val credentials = mockk<EncryptedPreferences>(relaxed = true)
     private val chat = mockk<ChatRepository>()
     private val providers = mockk<ProviderRepository>(relaxed = true)
+    private val recentModels = mockk<GetRecentModelsUseCase>().also { coEvery { it() } returns emptyList() }
 
     private fun TestScope.create(): AssistantVoiceSettingsViewModel {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -39,7 +41,7 @@ class AssistantVoiceSettingsViewModelTest {
         val sherpaStore = mockk<SherpaModelStore>(relaxed = true)
         every { sherpaStore.states } returns MutableStateFlow(emptyMap<SherpaTtsModel, SherpaModelState>())
         val sherpaBackend = mockk<SherpaTtsBackend>(relaxed = true)
-        return AssistantVoiceSettingsViewModel(preferences, credentials, providers, chat, sherpaStore, sherpaBackend, context).also {
+        return AssistantVoiceSettingsViewModel(preferences, credentials, providers, chat, sherpaStore, sherpaBackend, recentModels, context).also {
             store.put("settings", it)
             runCurrent()
         }

@@ -78,7 +78,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.materialchat.domain.model.AiModel
 import com.materialchat.ui.components.AppDropdownMenu
 import com.materialchat.ui.components.ExpressiveFilledIconButton
 import com.materialchat.ui.components.HapticPattern
@@ -128,16 +127,14 @@ fun ChatTopBar(
     modelName: String,
     providerName: String,
     isStreaming: Boolean,
-    availableModels: List<AiModel>,
-    isLoadingModels: Boolean,
+    isModelCardOpen: Boolean = false,
     showModel: Boolean = true,
     beautifulModelNamesEnabled: Boolean = false,
     hasBranches: Boolean = false,
     contextWindowUsage: ContextWindowUsage = ContextWindowUsage(),
     onNavigateBack: () -> Unit,
     onExportClick: () -> Unit,
-    onModelSelected: (AiModel) -> Unit,
-    onLoadModels: () -> Unit,
+    onModelClick: (provider: String?) -> Unit,
     onMindMapClick: () -> Unit = {},
     scrollBehavior: TopAppBarScrollBehavior? = null,
     headerScrollState: ChatHeaderScrollState? = null
@@ -404,23 +401,19 @@ fun ChatTopBar(
                             BeautifulModelBadges(
                                 parsedModel = parsedModel,
                                 isStreaming = isStreaming,
-                                availableModels = availableModels,
-                                isLoadingModels = isLoadingModels,
-                                onModelSelected = onModelSelected,
-                                onLoadModels = onLoadModels
+                                isOpen = isModelCardOpen,
+                                onClick = onModelClick
                             )
                         } else {
                             val brand = remember(modelName) { resolveModelBrand(modelName) }
                             if (brand != null) {
                                 ModelBrandBadge(brand = brand)
                             }
-                            ModelPickerDropdown(
-                                currentModel = modelName,
-                                availableModels = availableModels,
-                                isLoadingModels = isLoadingModels,
-                                isStreaming = isStreaming,
-                                onModelSelected = onModelSelected,
-                                onLoadModels = onLoadModels
+                            ModelButton(
+                                modelName = modelName,
+                                isExpanded = isModelCardOpen,
+                                isEnabled = !isStreaming,
+                                onClick = { onModelClick(null) }
                             )
                         }
                         badges.forEach { badge ->

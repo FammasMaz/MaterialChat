@@ -5,15 +5,15 @@ import com.materialchat.ui.theme.CopyRules
 import androidx.lifecycle.viewModelScope
 import com.materialchat.di.IoDispatcher
 import com.materialchat.domain.model.AiModel
-import com.materialchat.domain.model.InsightsTimeRange
 import com.materialchat.domain.model.StreamingState
 import com.materialchat.domain.usecase.ArenaContenderSpec
 import com.materialchat.domain.usecase.ArenaVerdict
 import com.materialchat.domain.usecase.GetArenaLeaderboardUseCase
-import com.materialchat.domain.usecase.GetConversationInsightsUseCase
+import com.materialchat.domain.usecase.GetRecentModelsUseCase
 import com.materialchat.domain.usecase.ManageProvidersUseCase
 import com.materialchat.domain.usecase.RunArenaBattleUseCase
 import com.materialchat.domain.usecase.VoteArenaBattleUseCase
+import com.materialchat.domain.util.recentlyUsedFirst
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -39,8 +39,8 @@ private val CODENAMES = listOf(
 /**
  * ViewModel for the Arena screen.
  *
- * Manages blind N-model battles: contenders are picked from usage-ranked
- * model lists, stream anonymously under codenames, and are revealed only
+ * Manages blind N-model battles: contenders are picked from model lists
+ * that start with the last used ones, stream anonymously under codenames, and are revealed only
  * after the user votes.
  */
 @HiltViewModel
@@ -49,7 +49,7 @@ class ArenaViewModel @Inject constructor(
     private val runArenaBattleUseCase: RunArenaBattleUseCase,
     private val voteArenaBattleUseCase: VoteArenaBattleUseCase,
     private val getArenaLeaderboardUseCase: GetArenaLeaderboardUseCase,
-    private val getConversationInsightsUseCase: GetConversationInsightsUseCase,
+    private val getRecentModels: GetRecentModelsUseCase,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
@@ -72,7 +72,7 @@ class ArenaViewModel @Inject constructor(
     }
 
     /**
-     * Loads available providers, personal model-usage ranking, and defaults.
+     * Loads available providers and defaults.
      */
     private fun loadProviders() {
         viewModelScope.launch {
@@ -86,19 +86,8 @@ class ArenaViewModel @Inject constructor(
                 val activeProvider = manageProvidersUseCase.getActiveProvider()
                 val defaultProviderId = activeProvider?.id ?: providers.first().id
 
-                // Most-used models first, from the user's own chat history.
-                val usageRanking = try {
-                    getConversationInsightsUseCase(InsightsTimeRange.ALL_TIME)
-                        .modelUsage
-                        .sortedByDescending { it.count }
-                        .map { it.modelName }
-                } catch (_: Exception) {
-                    emptyList()
-                }
-
                 _uiState.value = ArenaUiState.Ready(
                     providers = providers,
-                    usageRanking = usageRanking,
                     pickerProviderId = defaultProviderId
                 )
 
@@ -132,7 +121,8 @@ class ArenaViewModel @Inject constructor(
             } catch (e: Exception) {
                 Result.failure(e)
             }
-            result.onSuccess { models ->
+            result.onSuccess { fetched ->
+                val models = fetched.recentlyUsedFirst(getRecentModels()) { it.id }
                 _uiState.update { state ->
                     if (state is ArenaUiState.Ready) {
                         state.copy(

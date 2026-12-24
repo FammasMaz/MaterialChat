@@ -42,12 +42,9 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -393,51 +390,35 @@ class ChatStreamingSurfaceTest {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
-    fun beautifulTopBarSwitchesModelsByTouchUnlessStreaming() {
-        val models = listOf("openai/gpt-4.1", "openai/gpt-5").map { AiModel(id = it, providerId = "test") }
-        var current by mutableStateOf(models.first())
+    fun beautifulTopBarOpensTheModelCardUnlessStreaming() {
         var streaming by mutableStateOf(false)
-        val selections = mutableListOf<String>()
+        val opened = mutableListOf<String?>()
         compose.setContent {
             MaterialChatTheme(hapticsEnabled = false) {
                 ChatTopBar(
                     title = "Weekend plans",
-                    modelName = current.id,
+                    modelName = "openai/gpt-4.1",
                     providerName = "Test",
                     isStreaming = streaming,
-                    availableModels = models,
-                    isLoadingModels = false,
                     beautifulModelNamesEnabled = true,
                     onNavigateBack = {},
                     onExportClick = {},
-                    onModelSelected = {
-                        selections += it.id
-                        current = it
-                    },
-                    onLoadModels = {}
+                    onModelClick = { opened += it }
                 )
             }
         }
-        compose.onNodeWithText("OpenAI").assertIsDisplayed().assertIsEnabled()
-        val initial = compose.onNodeWithText("GPT 4.1").assertIsDisplayed().assertIsEnabled()
+        val provider = compose.onNodeWithText("OpenAI").assertIsDisplayed().assertIsEnabled()
+        val model = compose.onNodeWithText("GPT 4.1").assertIsDisplayed().assertIsEnabled()
         saveEvidence("top-bar-beautiful-models")
-        initial.performTouchInput { click() }
-        compose.onNode(hasText("GPT 5") and hasAnyAncestor(isPopup()))
-            .assertIsDisplayed().performTouchInput { click() }
-
-        // The closing menu briefly contains the same label as the updated badge.
-        compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodes(isPopup()).fetchSemanticsNodes().isEmpty()
-        }
-        val selected = compose.onNodeWithText("GPT 5").assertIsDisplayed().assertIsEnabled()
+        model.performTouchInput { click() }
+        provider.performTouchInput { click() }
         compose.runOnIdle {
-            assertEquals(listOf(models.last().id), selections)
+            assertEquals(listOf(null, "OpenAI"), opened)
             streaming = true
         }
-        compose.onNodeWithText("OpenAI").assertIsNotEnabled()
-        selected.assertIsNotEnabled().performTouchInput { click() }
-        compose.onNode(isPopup()).assertDoesNotExist()
-        compose.runOnIdle { assertEquals(listOf(models.last().id), selections) }
+        provider.assertIsNotEnabled()
+        model.assertIsNotEnabled().performTouchInput { click() }
+        compose.runOnIdle { assertEquals(2, opened.size) }
         saveEvidence("top-bar-streaming")
     }
 
@@ -453,12 +434,9 @@ class ChatStreamingSurfaceTest {
                     modelName = "openai/gpt-5",
                     providerName = "Test",
                     isStreaming = false,
-                    availableModels = emptyList(),
-                    isLoadingModels = false,
                     onNavigateBack = {},
                     onExportClick = {},
-                    onModelSelected = {},
-                    onLoadModels = {},
+                    onModelClick = {},
                     headerScrollState = header
                 )
             }
@@ -486,6 +464,7 @@ class ChatStreamingSurfaceTest {
                 RedoModelPickerSheet(
                     isVisible = true,
                     models = models,
+                    usedModels = emptyList(),
                     isLoading = false,
                     currentModelName = "gpt-4.1",
                     onModelSelected = { picked += it.id },
@@ -533,6 +512,7 @@ class ChatStreamingSurfaceTest {
                 FusionModelSelector(
                     isVisible = true,
                     models = models,
+                    usedModels = emptyList(),
                     isLoading = false,
                     selectedModelIds = setOf(models[0].id, models[1].id),
                     judgeModelId = judge,

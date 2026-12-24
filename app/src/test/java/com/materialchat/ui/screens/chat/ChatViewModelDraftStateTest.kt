@@ -306,6 +306,8 @@ class ChatViewModelDraftStateTest(private val fusion: Boolean) {
             redoWithModelUseCase = mockk(relaxed = true),
             manageBookmarksUseCase = mockk(relaxed = true),
             runFusionUseCase = runFusion,
+            chatVs = mockk(relaxed = true) { every { observe(any()) } returns flowOf(null) },
+            getRecentModels = mockk { coEvery { this@mockk.invoke() } returns emptyList() },
             manageProvidersUseCase = providers,
             managePersonasUseCase = mockk(relaxed = true),
             appPreferences = preferences,

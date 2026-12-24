@@ -2,6 +2,8 @@ package com.materialchat.ui.screens.chat
 
 import androidx.compose.runtime.Immutable
 import com.materialchat.domain.model.AiModel
+import com.materialchat.domain.model.ChatVs
+import com.materialchat.domain.model.ChatVsResult
 import com.materialchat.domain.model.Attachment
 import com.materialchat.domain.model.Bookmark
 import com.materialchat.domain.model.FusionConfig
@@ -57,6 +59,8 @@ sealed interface ChatUiState {
         val pendingAttachments: List<Attachment> = emptyList(),
         val streamingState: StreamingState = StreamingState.Idle,
         val availableModels: List<AiModel> = emptyList(),
+        /** Names of the models used last in any chat, newest first: the top of every model list. */
+        val usedModels: List<String> = emptyList(),
         val isLoadingModels: Boolean = false,
         val showExportSheet: Boolean = false,
         val isExporting: Boolean = false,
@@ -154,7 +158,11 @@ data class MessageUiItem(
     val groupPosition: MessageGroupPosition = MessageGroupPosition.Single,
     val siblingInfo: SiblingInfo? = null,
     val showModelLabel: Boolean = false,
-    val isErrored: Boolean = false
+    val isErrored: Boolean = false,
+    /** Two answers to choose from in place of this reply, which has no text of its own yet. */
+    val vs: ChatVs? = null,
+    /** How the vs ended that left this reply. */
+    val vsResult: ChatVsResult? = null
 )
 
 /**

@@ -4,11 +4,13 @@ import com.materialchat.domain.model.ArenaBattle
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.ContenderResult
+import com.materialchat.domain.model.Provider
 import com.materialchat.domain.model.ReasoningEffort
 import com.materialchat.domain.model.StreamingState
 import com.materialchat.domain.repository.ArenaRepository
 import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.repository.ProviderRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
@@ -53,13 +55,19 @@ class RunArenaBattleUseCase @Inject constructor(
     private val providerRepository: ProviderRepository,
     private val arenaRepository: ArenaRepository
 ) {
+    /**
+     * @param battleId The id the battle is stored under
+     * @param ask Asks one contender, by slot. Null asks for [prompt] alone; a vs in a chat sends
+     *   the chat along.
+     */
     operator fun invoke(
         prompt: String,
         contenders: List<ArenaContenderSpec>,
-        reasoningEffort: ReasoningEffort = ReasoningEffort.HIGH
+        reasoningEffort: ReasoningEffort = ReasoningEffort.HIGH,
+        battleId: String = UUID.randomUUID().toString(),
+        ask: ((slot: Int, model: String, provider: Provider) -> Flow<StreamingState>)? = null
     ): Flow<ArenaBattleProgress> = channelFlow {
         require(contenders.size >= 2) { "Arena needs at least two contenders" }
-        val battleId = UUID.randomUUID().toString()
 
         val messages = listOf(
             Message(
@@ -121,13 +129,14 @@ class RunArenaBattleUseCase @Inject constructor(
                     return@launch
                 }
                 try {
-                    chatRepository.sendMessage(
+                    val answer = ask?.invoke(slot, spec.modelName, provider) ?: chatRepository.sendMessage(
                         provider = provider,
                         messages = messages,
                         model = spec.modelName,
                         ownerId = "arena-$battleId",
                         reasoningEffort = reasoningEffort
-                    ).collect { state ->
+                    )
+                    answer.collect { state ->
                         states[slot] = state
                         when (state) {
                             is StreamingState.Streaming -> {
@@ -149,6 +158,8 @@ class RunArenaBattleUseCase @Inject constructor(
                         statesFlow.value = states.toList()
                         emit()
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     finalContent[slot] = "Error: ${e.message}"
                     durations[slot] = System.currentTimeMillis() - startTime

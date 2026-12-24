@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.domain.model.TaskModelAssignment
 import com.materialchat.domain.util.TaskModelAssignmentCodec
+import com.materialchat.domain.util.recentlyUsedFirst
 import com.materialchat.ui.components.AppDropdownMenu
 import com.materialchat.ui.components.ExpressiveButton
 import com.materialchat.ui.components.ExpressiveButtonStyle
@@ -440,7 +441,7 @@ private fun TaskAssignmentCard(
     val allModels = remember(pickerState.modelsByProvider, providers) {
         providers.flatMap { p ->
             (pickerState.modelsByProvider[p.id] ?: emptyList()).map { m -> p to m }
-        }
+        }.recentlyUsedFirst(pickerState.usedModels) { (_, model) -> model.id }
     }
 
     val manualProviderLabel = manualProviderId?.let { id ->

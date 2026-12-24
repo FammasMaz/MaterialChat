@@ -129,6 +129,8 @@ class ArenaRepositoryImpl @Inject constructor(
         return arenaDao.getRatingByModel(modelName)?.toDomain()
     }
 
+    override suspend fun deleteBattlesOfDeletedChats() = arenaDao.deleteBattlesOfDeletedChats()
+
     override suspend fun replaceContenders(battleId: String, contenders: List<ContenderResult>) {
         arenaDao.insertContenders(
             contenders.map { result ->

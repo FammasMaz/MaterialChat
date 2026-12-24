@@ -1,7 +1,6 @@
 package com.materialchat.ui.screens.chat
 
 import android.net.Uri
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -12,10 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.materialchat.data.local.database.MaterialChatDatabase
 import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.data.local.preferences.EncryptedPreferences
-import com.materialchat.data.repository.BookmarkRepositoryImpl
 import com.materialchat.data.repository.ConversationRepositoryImpl
-import com.materialchat.data.repository.MemoryRepositoryImpl
-import com.materialchat.data.repository.PersonaRepositoryImpl
 import com.materialchat.data.repository.ProviderRepositoryImpl
 import com.materialchat.domain.model.AiModel
 import com.materialchat.domain.model.Attachment
@@ -29,23 +25,6 @@ import com.materialchat.domain.repository.ChatRepository
 import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.repository.LocalModelRepository
 import com.materialchat.domain.repository.WebSearchRepository
-import com.materialchat.domain.usecase.BranchConversationUseCase
-import com.materialchat.domain.usecase.ExportConversationUseCase
-import com.materialchat.domain.usecase.AutoArchiveConnectionChecksUseCase
-import com.materialchat.domain.usecase.ChatHistoryMemoryUseCase
-import com.materialchat.domain.usecase.ExtractMemoriesUseCase
-import com.materialchat.domain.usecase.GenerateConversationTitleUseCase
-import com.materialchat.domain.usecase.GetConversationsUseCase
-import com.materialchat.domain.usecase.ManageBookmarksUseCase
-import com.materialchat.domain.usecase.ManagePersonasUseCase
-import com.materialchat.domain.usecase.ManageProvidersUseCase
-import com.materialchat.domain.usecase.RecallMemoriesUseCase
-import com.materialchat.domain.usecase.RedoWithModelUseCase
-import com.materialchat.domain.usecase.RegenerateResponseUseCase
-import com.materialchat.domain.usecase.RunFusionUseCase
-import com.materialchat.domain.usecase.SendMessageUseCase
-import com.materialchat.notifications.AppNotificationManager
-import com.materialchat.ui.navigation.Screen
 import com.materialchat.util.AttachmentFiles
 import io.mockk.coEvery
 import io.mockk.every
@@ -60,7 +39,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -386,51 +364,14 @@ class ChatViewModelAttachmentCleanupTest {
     private suspend fun buildViewModel(
         persistence: ConversationRepository = repository
     ): Pair<ChatViewModel, ViewModelStore> {
-        val personas = PersonaRepositoryImpl(database.personaDao())
-        val memory = MemoryRepositoryImpl(database.memoryDao(), Dispatchers.IO)
-        val branches = BranchConversationUseCase(persistence)
-        val title = GenerateConversationTitleUseCase(chat, persistence, providers, localModels, preferences)
-        val send = SendMessageUseCase(
-            chatRepository = chat,
-            conversationRepository = persistence,
-            providerRepository = providers,
-            personaRepository = personas,
-            webSearchRepository = search,
-            localModelRepository = localModels,
-            appPreferences = preferences,
-            generateConversationTitleUseCase = title,
-            recallMemoriesUseCase = RecallMemoriesUseCase(memory),
-            extractMemoriesUseCase = ExtractMemoriesUseCase(chat, memory, localModels, providers, preferences, Json),
-            autoArchiveConnectionChecks = AutoArchiveConnectionChecksUseCase(persistence, preferences),
-            chatHistoryMemory = ChatHistoryMemoryUseCase(persistence, memory, chat, providers, preferences),
-            applicationScope = applicationScope,
-            context = context
+        val app = RealChat(
+            context, database, persistence, providers, chat, localModels, search,
+            preferences, encryptedPreferences, applicationScope
         )
         val store = ViewModelStore().also { stores += it }
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = ChatViewModel(
-                savedStateHandle = SavedStateHandle(mapOf(Screen.Chat.ARG_CONVERSATION_ID to conversationId)),
-                getConversationsUseCase = GetConversationsUseCase(persistence),
-                sendMessageUseCase = send,
-                regenerateResponseUseCase = RegenerateResponseUseCase(
-                    chat, persistence, providers, personas, search, preferences, title, applicationScope, context
-                ),
-                exportConversationUseCase = ExportConversationUseCase(persistence),
-                conversationRepository = persistence,
-                branchConversationUseCase = branches,
-                redoWithModelUseCase = RedoWithModelUseCase(persistence, branches),
-                manageBookmarksUseCase = ManageBookmarksUseCase(BookmarkRepositoryImpl(database.bookmarkDao())),
-                runFusionUseCase = RunFusionUseCase(chat, providers, persistence, preferences),
-                manageProvidersUseCase = ManageProvidersUseCase(providers, chat),
-                managePersonasUseCase = ManagePersonasUseCase(personas),
-                appPreferences = preferences,
-                encryptedPreferences = encryptedPreferences,
-                appNotificationManager = AppNotificationManager(context, preferences),
-                ioDispatcher = Dispatchers.IO,
-                applicationScope = applicationScope,
-                appContext = context
-            ) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = app.viewModel(conversationId) as T
         }
         lateinit var viewModel: ChatViewModel
         onMain { viewModel = ViewModelProvider(store, factory)[ChatViewModel::class.java] }

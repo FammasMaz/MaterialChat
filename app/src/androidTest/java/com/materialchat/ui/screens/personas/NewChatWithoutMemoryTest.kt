@@ -129,13 +129,10 @@ class NewChatWithoutMemoryTest {
                     modelName = "gpt",
                     providerName = "Cloud",
                     isStreaming = false,
-                    availableModels = emptyList(),
-                    isLoadingModels = false,
                     contextWindowUsage = ContextWindowUsage(),
                     onNavigateBack = {},
                     onExportClick = {},
-                    onModelSelected = {},
-                    onLoadModels = {}
+                    onModelClick = {}
                 )
             }
         }

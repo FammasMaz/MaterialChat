@@ -241,7 +241,6 @@ private fun ArenaReadyContent(
             pickerProviderId = state.pickerProviderId,
             pickerModels = state.pickerModels,
             selectedContenders = state.contenders,
-            usageRanking = state.usageRanking,
             onProviderSelected = onProviderSelected,
             onToggleContender = onToggleContender,
             enabled = !state.isBattleRunning,

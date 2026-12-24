@@ -10,6 +10,9 @@ import com.materialchat.di.IoDispatcher
 import com.materialchat.domain.model.AiModel
 import com.materialchat.domain.model.Attachment
 import com.materialchat.domain.model.Bookmark
+import com.materialchat.domain.model.ChatVsPhase
+import com.materialchat.domain.model.ChatVsState
+import com.materialchat.domain.model.Conversation
 import com.materialchat.domain.model.Message
 import com.materialchat.domain.model.MessageRole
 import com.materialchat.domain.model.Persona
@@ -23,7 +26,10 @@ import com.materialchat.domain.model.WebSearchProvider
 import com.materialchat.domain.usecase.ExportConversationUseCase
 import com.materialchat.domain.repository.ConversationRepository
 import com.materialchat.domain.usecase.BranchConversationUseCase
+import com.materialchat.domain.usecase.ChatVsManager
+import com.materialchat.domain.usecase.ChatVsRequest
 import com.materialchat.domain.usecase.GetConversationsUseCase
+import com.materialchat.domain.usecase.GetRecentModelsUseCase
 import com.materialchat.domain.usecase.ManagePersonasUseCase
 import com.materialchat.domain.usecase.ManageBookmarksUseCase
 import com.materialchat.domain.usecase.ManageProvidersUseCase
@@ -92,6 +98,17 @@ private fun trackReply(conversationId: String, job: Job) {
 @Volatile
 private var chatOnScreen: String? = null
 
+/** What the notification says about a vs: a text of its own would show one answer before the other. */
+private const val VS_READY_NOTICE = "Two answers are ready. Pick the better one."
+
+/** What the database and the running vs say about the open chat. */
+private data class StoredChat(
+    val id: String,
+    val conversation: Conversation?,
+    val messages: List<Message>,
+    val vs: ChatVsState?
+)
+
 /** How often the context-window indicator may be recomputed while a reply is streaming. */
 private const val HISTORY_TOKENS_MIN_INTERVAL_MS = 500L
 
@@ -113,6 +130,8 @@ class ChatViewModel @Inject constructor(
     private val redoWithModelUseCase: RedoWithModelUseCase,
     private val manageBookmarksUseCase: ManageBookmarksUseCase,
     private val runFusionUseCase: RunFusionUseCase,
+    private val chatVs: ChatVsManager,
+    private val getRecentModels: GetRecentModelsUseCase,
     private val manageProvidersUseCase: ManageProvidersUseCase,
     private val managePersonasUseCase: ManagePersonasUseCase,
     private val appPreferences: AppPreferences,
@@ -201,6 +220,7 @@ class ChatViewModel @Inject constructor(
         loadPersona()
         loadBookmarkStates()
         keepUnsentText()
+        keepUsedModelsFresh()
     }
 
     /**
@@ -243,9 +263,10 @@ class ChatViewModel @Inject constructor(
                     combine(
                         getConversationsUseCase.observeConversation(currentId),
                         getConversationsUseCase.observeMessages(currentId),
+                        chatVs.observe(currentId),
                         messagesRefresh
-                    ) { conversation, messages, _ ->
-                        Triple(currentId, conversation, messages)
+                    ) { conversation, messages, vs, _ ->
+                        StoredChat(currentId, conversation, messages, vs)
                     }
                 }
                     .catch { _ ->
@@ -254,7 +275,7 @@ class ChatViewModel @Inject constructor(
                             message = ChatErrorCopy.COULD_NOT_LOAD_CONVERSATION
                         )
                     }
-                    .collect { (observedId, conversation, messages) ->
+                    .collect { (observedId, conversation, messages, vs) ->
                         if (observedId != activeConversationId.value) return@collect
                         if (conversation == null) {
                             _uiState.value = ChatUiState.Error("Chat not found")
@@ -268,7 +289,7 @@ class ChatViewModel @Inject constructor(
 
                         // With the first messages, so the switcher does not pop in under an answer.
                         if (sameConversation == null) answerVersions = loadAnswerVersions(observedId)
-                        val filteredMessages = visibleMessages(messages)
+                        val filteredMessages = visibleMessages(messages, vs)
 
                         // Find the last assistant message index
                         val lastAssistantIndex = filteredMessages.indexOfLast {
@@ -300,6 +321,7 @@ class ChatViewModel @Inject constructor(
                         }
 
                         val messageItems = filteredMessages.mapIndexed { index, message ->
+                            val openVs = vs?.open?.takeIf { it.replyId == message.id }
                             MessageUiItem(
                                 message = message,
                                 isLastAssistantMessage = index == lastAssistantIndex &&
@@ -313,12 +335,14 @@ class ChatViewModel @Inject constructor(
                                 siblingInfo = answerVersions[answeredQuestionId(filteredMessages, index)],
                                 showModelLabel = message.modelName != null &&
                                         message.modelName != conversation.modelName,
-                                isErrored = isErroredReply(
+                                isErrored = openVs == null && isErroredReply(
                                     message = message,
                                     isLastAssistantMessage = index == lastAssistantIndex &&
                                         message.role == MessageRole.ASSISTANT,
                                     streamingState = streamingStateAtCollect
-                                )
+                                ),
+                                vs = openVs,
+                                vsResult = vs?.result?.takeIf { it.replyId == message.id }
                             )
                         }
 
@@ -662,6 +686,22 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    private fun visibleMessages(stored: List<Message>, vs: ChatVsState?): List<Message> {
+        val messages = visibleMessages(stored)
+        if (vs == null) return messages
+        val shown = messages.filter { it.id != vs.hiddenMessageId }
+        val open = vs.open?.takeIf { vs -> shown.none { it.id == vs.replyId } } ?: return shown
+        // Holds the place of the reply, under the id the kept answer will have.
+        return shown + Message(
+            id = open.replyId,
+            conversationId = stored.firstOrNull()?.conversationId.orEmpty(),
+            role = MessageRole.ASSISTANT,
+            content = "",
+            isStreaming = open.phase == ChatVsPhase.WAITING,
+            createdAt = open.askedAt
+        )
+    }
+
     /**
      * The stored messages as the screen shows them. While a reply is being rewritten the old
      * one is still stored directly before it, and a stopped reply is still marked as arriving
@@ -904,6 +944,7 @@ class ChatViewModel @Inject constructor(
             try {
                 val webSearchConfig = buildCurrentWebSearchConfig()
 
+                chatVs.settle(targetConversationId)
                 sendMessageUseCase(
                     conversationId = targetConversationId,
                     userContent = finalContent,
@@ -1018,7 +1059,7 @@ class ChatViewModel @Inject constructor(
                 // last must leave a thinking-only failed reply marked errored (isErroredReply).
                 val messages = if (stateForUi is StreamingState.Error) {
                     currentState.messages.map { item ->
-                        val errored = isErroredReply(item.message, item.isLastAssistantMessage, stateForUi)
+                        val errored = item.vs == null && isErroredReply(item.message, item.isLastAssistantMessage, stateForUi)
                         if (errored == item.isErrored) item else item.copy(isErrored = errored)
                     }
                 } else {
@@ -1058,7 +1099,9 @@ class ChatViewModel @Inject constructor(
         regenerateResponseUseCase.cancel(activeConversationId.value)
 
         if (currentState != null) {
+            // A vs is not stored as a message, and says itself what Stop leaves of it.
             val streamingMessages = currentState.messages
+                .filter { it.vs == null }
                 .map { it.message }
                 .filter { it.isStreaming }
             stoppedMessageIds = stoppedMessageIds + streamingMessages.map { it.id }
@@ -1066,7 +1109,7 @@ class ChatViewModel @Inject constructor(
             val updatedMessages = currentState.messages.mapNotNull { item ->
                 val message = item.message
                 when {
-                    !message.isStreaming -> item
+                    !message.isStreaming || item.vs != null -> item
                     shouldRemoveCancelledPlaceholder(message) -> null
                     else -> item.copy(message = message.copy(isStreaming = false))
                 }
@@ -1077,7 +1120,8 @@ class ChatViewModel @Inject constructor(
             _uiState.update { latest ->
                 if (latest is ChatUiState.Success && latest.conversationId == currentState.conversationId) {
                     latest.copy(
-                        messages = updatedMessages,
+                        // The vs may have answered the Stop already.
+                        messages = if (latest.messages.any { it.vs != null }) latest.messages else updatedMessages,
                         streamingState = StreamingState.Idle,
                         isFusionRunning = false,
                         fusionResult = null
@@ -1260,6 +1304,109 @@ class ChatViewModel @Inject constructor(
     }
 
     /**
+     * The order of every model list, read again when a reply starts or ends. The lists take it when
+     * they open, so no row moves in between.
+     */
+    private fun keepUsedModelsFresh() {
+        viewModelScope.launch {
+            _uiState.filterIsInstance<ChatUiState.Success>()
+                .map { it.conversationId to it.isStreaming }
+                .distinctUntilChanged()
+                .collectLatest {
+                    val used = getRecentModels()
+                    updateSuccess { it.copy(usedModels = used) }
+                }
+        }
+    }
+
+    // ========== Vs ==========
+
+    /**
+     * Asks two models at once: what is in the composer, or the last question again when that is
+     * empty. Both answers appear in the chat, in the place of one reply.
+     */
+    fun startVs(first: AiModel, second: AiModel) = startVs(listOf(first.id, second.id), useComposer = true)
+
+    /** Asks the two models of a vs that has no answers once more. */
+    fun retryVs() {
+        viewModelScope.launch {
+            startVs(chatVs.modelsOf(activeConversationId.value), useComposer = false)
+        }
+    }
+
+    private fun startVs(models: List<String>, useComposer: Boolean) {
+        val draft = _uiState.value as? ChatUiState.Success ?: return
+        if (draft.isStreaming || models.size != 2) return
+        val asksDraft = useComposer && draft.canSend
+        if (!asksDraft && draft.messages.none { it.message.role == MessageRole.USER }) return
+
+        updateSuccess { latest ->
+            if (!asksDraft) latest.copy(streamingState = StreamingState.Starting)
+            else latest.withUpdatedContextWindowUsage(inputText = "", pendingAttachments = emptyList())
+                .copy(streamingState = StreamingState.Starting, quotedMessage = null)
+        }
+
+        val targetConversationId = draft.conversationId
+        val questionSaved = AtomicBoolean(!asksDraft)
+        applicationScope.launch(ioDispatcher) {
+            try {
+                val answered = chatVs.run(
+                    ChatVsRequest(
+                        conversationId = targetConversationId,
+                        models = models,
+                        question = if (asksDraft) withQuote(draft.inputText.trim(), draft.quotedMessage) else null,
+                        attachments = if (asksDraft) draft.pendingAttachments else emptyList(),
+                        systemPrompt = currentSystemPrompt,
+                        reasoningEffort = currentReasoningEffort,
+                        webSearchConfig = buildCurrentWebSearchConfig()
+                    ),
+                    onQuestionSaved = { questionSaved.set(true) }
+                )
+                updateStreamingState(StreamingState.Idle, targetConversationId)
+                if (answered) onAnswerArrived(targetConversationId, VS_READY_NOTICE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateStreamingState(StreamingState.Error(error = e), targetConversationId)
+            }
+        }.also { job ->
+            job.invokeOnCompletion {
+                if (!questionSaved.get()) restoreUnsentDraft(draft)
+            }
+            trackReply(targetConversationId, job)
+        }
+    }
+
+    /** Votes for answer A (0) or B (1), or for neither (null). The chat goes on with the winner. */
+    fun voteVs(slot: Int?) {
+        val conversationId = activeConversationId.value
+        applicationScope.launch(ioDispatcher) {
+            try {
+                val winner = chatVs.vote(conversationId, slot)
+                val state = _uiState.value as? ChatUiState.Success
+                if (winner != null && state?.conversationId == conversationId && state.modelName != winner) {
+                    val provider = getConversationsUseCase.getConversation(conversationId)?.providerId ?: return@launch
+                    changeModel(
+                        state.availableModels.find { it.id == winner } ?: AiModel(id = winner, providerId = provider)
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _events.emit(ChatEvent.ShowSnackbar(ChatErrorCopy.COULD_NOT_VOTE))
+            }
+        }
+    }
+
+    /** Closes a vs that has no answers. */
+    fun closeVs() {
+        val conversationId = activeConversationId.value
+        applicationScope.launch(ioDispatcher) { chatVs.close(conversationId) }
+    }
+
+    fun onVsAnswerShown(slot: Int) = chatVs.onShown(activeConversationId.value, slot)
+
+    /**
      * Updates the reasoning effort preference.
      */
     fun updateReasoningEffort(effort: ReasoningEffort) {
@@ -1299,6 +1446,7 @@ class ChatViewModel @Inject constructor(
         val targetConversationId = activeConversationId.value
         val reply = applicationScope.launch(ioDispatcher) {
             try {
+                chatVs.settle(targetConversationId)
                 regenerateResponseUseCase(
                     conversationId = targetConversationId,
                     systemPrompt = currentSystemPrompt,
@@ -2056,6 +2204,7 @@ class ChatViewModel @Inject constructor(
 
         fusionJob = viewModelScope.launch(ioDispatcher) {
             try {
+                chatVs.settle(targetConversationId)
                 runFusionUseCase(
                     conversationId = targetConversationId,
                     userContent = messageContent,

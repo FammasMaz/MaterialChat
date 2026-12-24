@@ -624,6 +624,8 @@ class ConversationRepositoryImpl @Inject constructor(
         messageDao.updateMemoryMetadata(messageId, metadata)
     }
 
+    override suspend fun getRecentModelNames(): List<String> = messageDao.getRecentModelNames()
+
     private suspend fun resolveThreadRootId(conversationId: String): String? {
         val conversation = conversationDao.getConversationById(conversationId) ?: return null
         return conversation.parentId ?: conversation.id
