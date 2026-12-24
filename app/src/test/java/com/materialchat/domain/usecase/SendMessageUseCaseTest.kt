@@ -273,6 +273,29 @@ class SendMessageUseCaseTest {
     }
 
     @Test
+    fun `invoke - an image reply stores no text speed and a text reply does`() = runTest {
+        coEvery { chatRepository.generateImage(any(), any(), any(), any()) } returns Result.success(
+            Attachment(uri = "file:///images/cat.png", mimeType = "image/png")
+        )
+        setupSuccessfulFlow(
+            stream = flowOf(
+                StreamingState.Streaming(content = "Hello", messageId = "provider-id"),
+                StreamingState.Completed(finalContent = "Hello there, friend", messageId = "provider-id")
+            )
+        )
+        invokeUseCase().toList()
+        coVerify(exactly = 1) { conversationRepository.updateGenerationMetrics("msg-assistant", any(), match { it > 0 }) }
+
+        setupSuccessfulFlow(
+            stream = flowOf(
+                StreamingState.Completed(finalContent = "[[materialchat.generate_image: a cat]]", messageId = "provider-id")
+            )
+        )
+        invokeUseCase(userContent = "draw me a cat").toList()
+        coVerify(exactly = 1) { conversationRepository.updateGenerationMetrics(any(), any(), any()) }
+    }
+
+    @Test
     fun `invoke - image tool completion keeps the streamed thinking on the saved row`() = runTest {
         // The reasoning is persisted during the stream via updateMessageContentWithThinking;
         // the image-tool branch then rewrites the whole row from the placeholder. Before the

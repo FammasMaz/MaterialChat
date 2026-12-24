@@ -1,24 +1,16 @@
 package com.materialchat.ui.screens.insights
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LoadingIndicator
@@ -30,37 +22,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.materialchat.domain.model.InsightsData
 import com.materialchat.domain.model.InsightsTimeRange
+import com.materialchat.ui.components.ExpressiveFilterChip
+import com.materialchat.ui.components.LoadErrorContent
+import com.materialchat.ui.components.isShortScreen
 import com.materialchat.ui.components.sideInsetsPadding
-import com.materialchat.ui.screens.insights.components.ActivityHeatmap
+import com.materialchat.ui.screens.insights.components.InsightsCards
 import com.materialchat.ui.screens.insights.components.InsightsTopBar
-import com.materialchat.ui.screens.insights.components.ModelComparisonCard
-import com.materialchat.ui.screens.insights.components.ModelUsageChart
-import com.materialchat.ui.screens.insights.components.ResponseTimeChart
-import com.materialchat.ui.screens.insights.components.StatCard
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.theme.ExpressiveSizes
-import com.materialchat.ui.components.ExpressiveFilterChip
 
-/**
- * Conversation Intelligence Dashboard screen.
- *
- * Displays aggregated statistics, model usage charts, response time analysis,
- * activity heatmap, and model comparison data. Supports time range filtering
- * via filter chips.
- *
- * Follows Material 3 Expressive design with spring-based animations,
- * rounded shapes, and dynamic color tokens.
- *
- * @param onNavigateBack Callback for back navigation
- * @param modifier Modifier for the screen
- * @param viewModel The ViewModel managing insights state
- */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+/** How you use the app and how fast your models are, as graphs for a chosen time range. */
 @Composable
 fun InsightsScreen(
     onNavigateBack: () -> Unit,
@@ -85,67 +61,71 @@ fun InsightsScreen(
             shape = ExpressiveShapes.ScreenContainer,
             color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-            ) {
-            // Time range filter chips
-            TimeRangeFilterRow(
-                selectedRange = selectedTimeRange,
-                onRangeSelected = viewModel::selectTimeRange,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-
-            when (val state = uiState) {
-                is InsightsUiState.Loading -> {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        LoadingIndicator(
-                            modifier = Modifier.size(ExpressiveSizes.IndicatorHero),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-
-                is InsightsUiState.Error -> {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        Text(
-                            text = state.message,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-
-                is InsightsUiState.Success -> {
-                    InsightsContent(
-                        data = state.data,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
-        }
+            InsightsPage(uiState, selectedTimeRange, viewModel::selectTimeRange)
         }
     }
 }
 
-/**
- * Horizontally scrollable row of time range filter chips.
- */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TimeRangeFilterRow(
+internal fun InsightsPage(
+    uiState: InsightsUiState,
     selectedRange: InsightsTimeRange,
-    onRangeSelected: (InsightsTimeRange) -> Unit,
-    modifier: Modifier = Modifier
+    onRangeSelected: (InsightsTimeRange) -> Unit
 ) {
+    // Sideways the range chips would take a third of the page, so there they scroll away.
+    val chipsScroll = isShortScreen()
+    Column(Modifier.fillMaxSize()) {
+        if (!chipsScroll) TimeRangeChips(selectedRange, onRangeSelected)
+        when (uiState) {
+            is InsightsUiState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                LoadingIndicator(
+                    modifier = Modifier.size(ExpressiveSizes.IndicatorHero),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            is InsightsUiState.Error -> LoadErrorContent(
+                title = "Insights could not be loaded",
+                message = uiState.message,
+                onRetry = { onRangeSelected(selectedRange) }
+            )
+
+            is InsightsUiState.Success -> Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp)
+            ) {
+                if (chipsScroll) TimeRangeChips(selectedRange, onRangeSelected)
+                if (uiState.data.messages == 0) {
+                    Text(
+                        text = if (uiState.data.timeRange == InsightsTimeRange.ALL_TIME) {
+                            "Nothing here yet. Your chats will show up as graphs."
+                        } else {
+                            "No messages in the last ${uiState.data.timeRange.label}."
+                        },
+                        modifier = Modifier.padding(horizontal = 32.dp, vertical = 64.dp).align(Alignment.CenterHorizontally),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                } else {
+                    InsightsCards(uiState.data, Modifier.padding(horizontal = 16.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeRangeChips(selectedRange: InsightsTimeRange, onRangeSelected: (InsightsTimeRange) -> Unit) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.horizontalScroll(rememberScrollState())
+        modifier = Modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         InsightsTimeRange.entries.forEach { range ->
             ExpressiveFilterChip(
@@ -158,89 +138,5 @@ private fun TimeRangeFilterRow(
                 )
             )
         }
-    }
-}
-
-/**
- * Main scrollable content area showing all insights cards and charts.
- */
-@Composable
-private fun InsightsContent(
-    data: InsightsData,
-    modifier: Modifier = Modifier
-) {
-    val scrollState = rememberScrollState()
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = modifier
-            .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp)
-            .navigationBarsPadding()
-    ) {
-        Spacer(modifier = Modifier.height(4.dp))
-
-        // Stat cards row
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            StatCard(
-                label = "Chats",
-                value = data.totalConversations,
-                modifier = Modifier.weight(1f)
-            )
-            StatCard(
-                label = "Messages",
-                value = data.totalMessages,
-                subtitle = "${data.assistantMessages} from AI",
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // Duration stat cards row
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            StatCard(
-                label = "Avg thinking",
-                value = data.avgThinkingDuration?.let { (it / 1000).toInt() } ?: 0,
-                subtitle = "seconds",
-                modifier = Modifier.weight(1f)
-            )
-            StatCard(
-                label = "Avg response",
-                value = data.avgTotalDuration?.let { (it / 1000).toInt() } ?: 0,
-                subtitle = "seconds",
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // Activity heatmap
-        ActivityHeatmap(
-            dailyActivity = data.dailyActivity,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        // Model usage donut chart
-        ModelUsageChart(
-            modelUsage = data.modelUsage,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        // Response time chart
-        ResponseTimeChart(
-            modelDurations = data.modelDurations,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        // Model comparison card
-        ModelComparisonCard(
-            modelDurations = data.modelDurations,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
     }
 }

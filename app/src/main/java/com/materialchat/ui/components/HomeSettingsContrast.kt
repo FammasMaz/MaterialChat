@@ -125,7 +125,7 @@ internal enum class HomeSettingsSlot(
 
     // --- Shared components -------------------------------------------------------------
     // (ImageViewerDialog is owned by the chat pass and gated in ChatContrastTest.)
-    // Insights stat cards: label and value text on the surfaceContainerHigh card.
+    // Insights cards: labels, captions and values on the surfaceContainerHigh card.
     StatCardLabel(ThemeContrast.BODY_TEXT, { it.surfaceContainerHigh }, { it.onSurfaceVariant }, { listOf(it.onSurface) }),
     StatCardValue(ThemeContrast.BODY_TEXT, { it.surfaceContainerHigh }, { it.onSurface }),
 

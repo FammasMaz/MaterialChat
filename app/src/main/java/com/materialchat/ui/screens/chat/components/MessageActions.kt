@@ -103,10 +103,10 @@ data class MessageSpeedStats(
     val tps: String? = null,
     val ttft: String? = null,
     val total: String? = null,
-    val avg: String? = null
+    val usual: String? = null
 ) {
-    /** The non-null figures in display order (tok/s, first token, total, average). */
-    fun segments(): List<String> = listOfNotNull(tps, ttft, total, avg)
+    /** The non-null figures in display order (tok/s, first token, total, usual tok/s). */
+    fun segments(): List<String> = listOfNotNull(tps, ttft, total, usual)
 }
 
 data class BookmarkActionState(
