@@ -40,10 +40,11 @@ jobs:
         run: |
           set -x
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/avds"; mkdir -p "$ANDROID_AVD_HOME"
           image="system-images;android-${{ matrix.api }};google_apis;x86_64"
-          yes | sdkmanager --install "$image" emulator platform-tools >/tmp/sdk.log 2>&1 || { tail -50 /tmp/sdk.log; exit 1; }
+          (yes || true) | sdkmanager --install "$image" emulator platform-tools >/tmp/sdk.log 2>&1 || { tail -50 /tmp/sdk.log; exit 1; }
           echo no | avdmanager create avd -n probe -k "$image" -d pixel_6 --force
-          printf 'hw.ramSize=4096\nhw.cpu.ncore=4\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> ~/.android/avd/probe.avd/config.ini
+          printf 'hw.ramSize=4096\nhw.cpu.ncore=4\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> $ANDROID_AVD_HOME/probe.avd/config.ini
           nohup emulator -avd probe -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none > /tmp/emulator.log 2>&1 &
           timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           sleep 20
