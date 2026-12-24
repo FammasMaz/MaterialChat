@@ -237,7 +237,7 @@ class NewChatWithoutMemoryTest {
         }
         fun menu() = compose.onNodeWithContentDescription("More options").performClick()
         inEveryLook { look ->
-            compose.onNodeWithText("Ask anything").assertIsDisplayed()
+            compose.onNodeWithText("gpt-5 is ready. Replies stream in word by word.").assertIsDisplayed()
             compose.onNodeWithText("Memory off").assertDoesNotExist()
             save("empty-chat-$look")
             menu()
