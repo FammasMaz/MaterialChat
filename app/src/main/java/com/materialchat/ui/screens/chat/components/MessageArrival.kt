@@ -1,5 +1,9 @@
 package com.materialchat.ui.screens.chat.components
 
+import kotlin.math.roundToInt
+import kotlin.math.pow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -76,8 +80,22 @@ private fun between(start: Float, end: Float, fraction: Float) = start + (end - 
 
 internal val LocalMessageOrigin = staticCompositionLocalOf<MessageOrigin?> { null }
 
-internal fun LayoutCoordinates.bottomStartInWindow(): Offset? =
+private fun LayoutCoordinates.bottomStartInWindow(): Offset? =
     if (isAttached) localToWindow(Offset(0f, size.height.toFloat())) else null
+
+/**
+ * On its way from [from], the bottom left of the message box, to where the list has it by now.
+ * Placed there, and not moved by a layer, which would first show it where it ends.
+ */
+internal fun Modifier.liftedFrom(from: Offset?, arrived: () -> Float): Modifier = if (from == null) this else layout { measurable, constraints ->
+    val bubble = measurable.measure(constraints)
+    layout(bubble.width, bubble.height) {
+        val left = 1f - arrived()
+        val here = if (left != 0f) coordinates?.bottomStartInWindow() else null
+        val way = if (here == null) Offset.Zero else (from - here) * left
+        bubble.place(way.x.roundToInt(), way.y.roundToInt())
+    }
+}
 
 /**
  * A reply on its way in: at 0 a drop around the moving shape at its start, at 1 as big as the bubble.
@@ -101,7 +119,8 @@ internal class ReplyDropShape(private val open: Float) : Shape {
                 top = between((whole.center.y - radius).coerceAtLeast(0f), whole.top, open),
                 right = between((middle + radius).coerceAtMost(size.width), whole.right, open),
                 bottom = between((whole.center.y + radius).coerceAtMost(size.height), whole.bottom, open),
-                cornerRadius = CornerRadius(radius * (1f - open))
+                // Round for most of the way: the bubble's own corners take over at the end.
+                cornerRadius = CornerRadius(radius * (1f - open.pow(6)))
             )
         )
     }

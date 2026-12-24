@@ -1,8 +1,6 @@
 package com.materialchat.ui.screens.chat.components
 
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.layout.LayoutCoordinates
 import com.materialchat.ui.glass.glassSheen
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -284,7 +282,6 @@ fun MessageBubble(
             arrival.animateTo(1f, if (asDrop) ExpressiveMotion.Spatial.container() else ExpressiveMotion.Spatial.default())
         }
     }
-    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val layoutDirection = LocalLayoutDirection.current
     val settleScale = remember { Animatable(1f) }
     var wasStreaming by remember { mutableStateOf(message.isStreaming) }
@@ -429,21 +426,14 @@ fun MessageBubble(
                     shape = bubbleStyle.shape,
                     color = bubbleStyle.backgroundColor,
                     modifier = Modifier
-                        .onPlaced { place[0] = it }
+                        .liftedFrom(sentFrom) { arrival.value }
                         // Arrival / stream-end settle layer. Kept on the Surface (not the outer
                         // Box) so the bookmark burst still overflows on API 26, where a
                         // graphicsLayer clips outside-bounds drawing.
                         .graphicsLayer {
-                            val left = 1f - arrival.value
-                            val here = if (sentFrom != null && left != 0f) place[0]?.bottomStartInWindow() else null
-                            if (sentFrom != null && here != null) {
-                                // From where the box was to where the list has the bubble by now.
-                                translationX = (sentFrom.x - here.x) * left
-                                translationY = (sentFrom.y - here.y) * left
-                            }
                             val inPlace = animateArrival && sentFrom == null && !asDrop
                             val scale = settleScale.value * dropScale.value *
-                                if (inPlace) 1f - (1f - MESSAGE_ARRIVAL_SCALE) * left else 1f
+                                if (inPlace) 1f - (1f - MESSAGE_ARRIVAL_SCALE) * (1f - arrival.value) else 1f
                             scaleX = scale
                             scaleY = scale
                             alpha = if (inPlace) arrival.value.coerceIn(0f, 1f) else 1f
