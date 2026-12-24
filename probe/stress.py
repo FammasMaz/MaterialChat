@@ -40,6 +40,10 @@ def scroll(name, rounds):
     shot(f"{name}-end")
 
 try:
+    if os.environ.get("RACE"):
+        fresh(); scroll("home", 12); print("RACE home", frames(), flush=True)
+        fresh(); time.sleep(3); go("Long reference chat"); find("Ask anything", 40); time.sleep(3)
+        scroll("chat", 16); print("RACE chat", frames(), flush=True); sys.exit(0)
     fresh(); scroll("home", 10)
     fresh(); time.sleep(4); t = time.time(); go("Long reference chat"); print("chat opened:", bool(find("Ask anything", 40)), f"{time.time() - t:.0f}s", flush=True); time.sleep(3)
     scroll("chat", 30)

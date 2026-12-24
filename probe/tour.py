@@ -259,7 +259,7 @@ for _ in range(5):
     if find("Skip and explore the app", 1): break
     sh("input swipe 540 1700 540 600 300"); time.sleep(1)
 time.sleep(1); tap("Skip and explore the app"); time.sleep(4); seed()
-print("update:", adb("install", "-r", "apks/new.apk").strip()); fresh(); step("updated-home"); tap("Got it", 5, required=False); time.sleep(1); step("updated-home-list")
+print("update:", adb("install", "-r", "apks/new-in-use.apk" if os.environ.get("RACE") else "apks/new.apk").strip()); fresh(); step("updated-home"); tap("Got it", 5, required=False); time.sleep(1); step("updated-home-list")
 if not find("The quick answer is", 5): print("NO LINE FOR OLD CHATS", flush=True)
 adb("reverse", "tcp:11434", "tcp:11434"); adb("logcat", "-c", check=False)
 failed = []
