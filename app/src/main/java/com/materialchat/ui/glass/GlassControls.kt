@@ -1,5 +1,8 @@
 package com.materialchat.ui.glass
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.PressInteraction
@@ -107,7 +110,7 @@ internal fun InlineGlass(modifier: Modifier = Modifier, content: @Composable () 
     val scope = remember { GlassScopeImpl(flat = true) }
     val on = LocalGlassControls.current && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val host = if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        modifier.then(GlassScopeElement(scope, GlassAppearance(), Color.Transparent))
+        modifier.then(GlassScopeElement(scope, GlassAppearance(), MaterialTheme.colorScheme.surfaceContainerLow))
     } else {
         modifier
     }
@@ -118,6 +121,20 @@ internal fun InlineGlass(modifier: Modifier = Modifier, content: @Composable () 
         CompositionLocalProvider(LocalGlassPage provides inside, content = content)
     }
 }
+
+/** The page fades into its own colour below [from], and is all but gone from [until] on: what scrolls there goes out softly. */
+internal fun DrawScope.fadeToPage(page: Color, from: Float, until: Float) = drawRect(
+    brush = Brush.verticalGradient(
+        0f to page.copy(alpha = 0f),
+        0.35f to page.copy(alpha = 0.16f),
+        0.7f to page.copy(alpha = 0.6f),
+        1f to page.copy(alpha = 0.86f),
+        startY = from,
+        endY = until
+    ),
+    topLeft = Offset(0f, from),
+    size = Size(size.width, size.height - from)
+)
 
 /** Decoration that never stops, stops with glass: each of its frames would draw all glass on the page again. */
 @Composable
@@ -163,7 +180,7 @@ internal const val GLASS_MENU_TINT = 0.92f
 
 /** The least tint of a menu's glass over a page. It is full of small words, so it also blurs more. */
 internal const val GLASS_FROSTED_TINT = 0.65f
-internal val GlassMenuAppearance = GlassAppearance(blurRadius = 10.dp).sizedFor(48.dp)
+internal val GlassMenuAppearance = GlassAppearance(blurRadius = 10.dp, shadowDrop = 5.dp, shadowReach = 18.dp, shadow = 1.3f).sizedFor(48.dp)
 
 /** Glass for a whole menu in its own window, bending the page [behind] it. */
 @Composable

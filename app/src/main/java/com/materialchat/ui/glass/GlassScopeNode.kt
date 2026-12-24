@@ -2,6 +2,7 @@
 // assets/licenses/material-glass.txt
 package com.materialchat.ui.glass
 
+import androidx.compose.ui.graphics.luminance
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
@@ -140,7 +141,7 @@ internal class GlassScopeNode(
         val root = scope.coordinates?.takeIf { it.isAttached }
         val batches = if (root == null) emptyList() else batchElements(root)
         if (scope.flat) {
-            for (batch in batches) drawFlatGlass(batch.shapes(this), batch.members.first().node.appearance ?: appearance)
+            for (batch in batches) drawFlatGlass(batch.shapes(this), batch.members.first().node.appearance ?: appearance, page.luminance() < 0.5f)
             drawContent()
             return
         }
@@ -304,15 +305,21 @@ private class GlassBatchRenderer(private val surface: GlassSurface) {
         val blurRadiusPx = appearance.blurRadius.toPx()
         val thinnest = shapes.minOf { 2f * minOf(it.halfSize.width, it.halfSize.height) }
         val bend = appearance.strength.toPx() + appearance.aberration.toPx()
-        val reach = glassSampleReach(bend, shapes.maxOf { it.mergeRadius }, blurRadiusPx, thinnest)
+        val darkPage = page.luminance() < 0.5f
+        // A menu's window ends at the menu: its shadow would be cut off there. Glass that shrinks away takes its shadow along.
+        val shadow = if (scopeBounds == null) 0f else {
+            glassShadow(appearance, darkPage) * (shapes.maxOf { 2f * minOf(it.halfSize.width, it.halfSize.height) } / 32.dp.toPx()).coerceIn(0f, 1f)
+        }
+        val shadowReach = if (shadow > 0f) (appearance.shadowDrop + appearance.shadowReach).toPx() else 0f
+        val reach = glassSampleReach(bend, shapes.maxOf { it.mergeRadius }, blurRadiusPx, thinnest, shadowReach)
         val bounds = shapes.around(reach).roundOut().let { if (scopeBounds != null) it.intersect(scopeBounds) else it }
         if (bounds.isEmpty) return
 
         val origin = Offset(bounds.left.toFloat(), bounds.top.toFloat())
-        val key = listOf(shapes, appearance, origin, density)
+        val key = listOf(shapes, appearance, origin, density, darkPage)
         val glass = effect?.takeIf { key == madeFor } ?: run {
             val shader = PageGlass.shader
-            shader.setGlassAppearanceUniforms(this, appearance)
+            shader.setGlassAppearanceUniforms(this, appearance, darkPage, shadow)
             shader.setGlassGeometryUniforms(shapes, origin)
             shader.setGlassGlowUniform(shapes.glow(), origin)
             glassRenderEffect(shader, blurRadiusPx).also { effect = it; madeFor = key }

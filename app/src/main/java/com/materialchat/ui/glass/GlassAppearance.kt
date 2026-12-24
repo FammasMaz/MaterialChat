@@ -13,6 +13,9 @@ import androidx.compose.ui.unit.lerp
  * (chromatic aberration, at full refraction), and how much the backdrop
  * is blurred before it's refracted (0 = sharp). Set on a [GlassScope], or per
  * glass element to override it. All in dp, so glass bends the same on every screen.
+ *
+ * The soft shadow under it lies [shadowDrop] lower and fades out over [shadowReach]; [shadow] is how dark it
+ * is next to the usual one (0 = none).
  */
 data class GlassAppearance(
     val bevelWidth: Dp = 20.dp,
@@ -20,6 +23,9 @@ data class GlassAppearance(
     val strength: Dp = 38.dp,
     val aberration: Dp = 7.dp,
     val blurRadius: Dp = 3.dp,
+    val shadowDrop: Dp = 2.dp,
+    val shadowReach: Dp = 9.dp,
+    val shadow: Float = 1f,
 )
 
 /**
