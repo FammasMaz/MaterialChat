@@ -1,5 +1,8 @@
 package com.materialchat.ui.screens.chat.components
 
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.layout.LayoutCoordinates
 import com.materialchat.ui.glass.glassSheen
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -262,16 +265,27 @@ fun MessageBubble(
     val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
 
     // Expressive arrival for a message that was just created (never for an item scrolled into
-    // view — see MessageArrivalTracker): scale from 0.96 + fade on the spatial spring. When a
-    // stream completes the container settles once on the same spring.
-    val arrivalScale = remember { Animatable(if (animateArrival) MESSAGE_ARRIVAL_SCALE else 1f) }
-    val arrivalAlpha = remember { Animatable(if (animateArrival) 0f else 1f) }
+    // view — see MessageArrivalTracker). What was typed lifts out of the message box, a reply
+    // starts as a drop around its moving shape and opens into the bubble, and anything else
+    // scales from 0.96 and fades in. When a stream completes the container settles once.
+    val origin = LocalMessageOrigin.current
+    val sentFrom = remember { if (animateArrival && isUser) origin?.take() else null }
+    val asDrop = remember { animateArrival && isAssistant && message.isStreaming }
+    val arrival = remember { Animatable(if (animateArrival) 0f else 1f) }
+    val dropScale = remember { Animatable(if (asDrop) 0f else 1f) }
     LaunchedEffect(Unit) {
+        if (asDrop) {
+            // After the message it answers.
+            delay(REPLY_DROP_DELAY_MS)
+            launch { dropScale.animateTo(1f, ExpressiveMotion.Spatial.fast()) }
+            delay(REPLY_OPEN_DELAY_MS)
+        }
         if (animateArrival) {
-            launch { arrivalAlpha.animateTo(1f, ExpressiveMotion.Effects.reveal()) }
-            arrivalScale.animateTo(1f, ExpressiveMotion.Spatial.default())
+            arrival.animateTo(1f, if (asDrop) ExpressiveMotion.Spatial.container() else ExpressiveMotion.Spatial.default())
         }
     }
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val layoutDirection = LocalLayoutDirection.current
     val settleScale = remember { Animatable(1f) }
     var wasStreaming by remember { mutableStateOf(message.isStreaming) }
     LaunchedEffect(message.isStreaming) {
@@ -415,15 +429,31 @@ fun MessageBubble(
                     shape = bubbleStyle.shape,
                     color = bubbleStyle.backgroundColor,
                     modifier = Modifier
+                        .onPlaced { place[0] = it }
                         // Arrival / stream-end settle layer. Kept on the Surface (not the outer
                         // Box) so the bookmark burst still overflows on API 26, where a
                         // graphicsLayer clips outside-bounds drawing.
                         .graphicsLayer {
-                            val scale = arrivalScale.value * settleScale.value
+                            val left = 1f - arrival.value
+                            val here = if (sentFrom != null && left != 0f) place[0]?.bottomStartInWindow() else null
+                            if (sentFrom != null && here != null) {
+                                // From where the box was to where the list has the bubble by now.
+                                translationX = (sentFrom.x - here.x) * left
+                                translationY = (sentFrom.y - here.y) * left
+                            }
+                            val inPlace = animateArrival && sentFrom == null && !asDrop
+                            val scale = settleScale.value * dropScale.value *
+                                if (inPlace) 1f - (1f - MESSAGE_ARRIVAL_SCALE) * left else 1f
                             scaleX = scale
                             scaleY = scale
-                            alpha = arrivalAlpha.value
+                            alpha = if (inPlace) arrival.value.coerceIn(0f, 1f) else 1f
                             transformOrigin = if (isUser) TransformOrigin(1f, 1f) else TransformOrigin(0f, 1f)
+                            if (asDrop && arrival.value < 1f) {
+                                val drop = ReplyDropShape(arrival.value)
+                                shape = drop
+                                clip = true
+                                transformOrigin = TransformOrigin(drop.middle(size, layoutDirection, this) / size.width, 0.5f)
+                            }
                         }
                         .widthIn(min = 40.dp, max = bubbleStyle.maxWidth)
                         // Keep a little air around the bubble so tonal edges never kiss the list clip.

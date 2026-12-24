@@ -1,5 +1,9 @@
 package com.materialchat.ui.navigation
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material.ripple.RippleAlpha
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.coroutineScope
@@ -72,6 +76,11 @@ private val FabGap = 8.dp
 private val FabEndMargin = 16.dp
 /** How far the bar and the + button reach for each other halfway through folding; 0 at rest. */
 private val TravelMerge = 60.dp
+
+/** A tapped tab has no dark spot of its own: the pill comes to it. A keyboard's focus and a mouse still show. */
+private val TabRipple = RippleConfiguration(
+    rippleAlpha = RippleAlpha(draggedAlpha = 0.16f, focusedAlpha = 0.1f, hoveredAlpha = 0.08f, pressedAlpha = 0f)
+)
 
 /**
  * The chosen tab's pill. The end that leads the way is quick and the other one catches up, so the pill
@@ -225,15 +234,17 @@ internal fun GlassScope.GlassNavBar(
                     },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TopLevelTab.entries.forEach { tab ->
-                    ToolbarDestinationPill(
-                        tab = tab,
-                        selected = currentRoute == tab.route,
-                        expanded = true,
-                        onClick = { if (expanded && visible) onTabSelected(tab) },
-                        modifier = Modifier.onGloballyPositioned { pill.place(tab, it) },
-                        covered = pill.covers(tab)
-                    )
+                CompositionLocalProvider(LocalRippleConfiguration provides TabRipple) {
+                    TopLevelTab.entries.forEach { tab ->
+                        ToolbarDestinationPill(
+                            tab = tab,
+                            selected = currentRoute == tab.route,
+                            expanded = true,
+                            onClick = { if (expanded && visible) onTabSelected(tab) },
+                            modifier = Modifier.onGloballyPositioned { pill.place(tab, it) },
+                            covered = pill.covers(tab)
+                        )
+                    }
                 }
             }
             GlassButton(

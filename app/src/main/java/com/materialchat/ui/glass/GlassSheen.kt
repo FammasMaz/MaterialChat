@@ -82,11 +82,12 @@ internal val GlassEdgeShaderSource = """
         float d = radius - corner - min(max(q.x, q.y), 0.0);
         if (d <= -1.0) return half4(0.0);
 
-        float light = 0.0;
+        float finger = 0.0;
         if (glow.z > 0.0) {
             float near = clamp(1.0 - length(point - glow.xy) / glowRadius, 0.0, 1.0);
-            light = glow.z * near * near;
+            finger = glow.z * near * near;
         }
+        float light = 0.0;
         float shade = 0.0;
         if (d < bevelWidth * $GLASS_EDGE_REACH) {
             float2 away = corner > 0.0 ? max(q, 0.0) / corner : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
@@ -99,11 +100,11 @@ internal val GlassEdgeShaderSource = """
             float rim = (1.0 - n.z) * (0.15 + 0.85 * axis * axis * axis * axis) * fade;
             float inside = smoothstep(0.0, edgeWidth, d);
             shade = 0.16 * clamp(1.0 - inside + 0.6 * max(n.y, 0.0) * fade, 0.0, 1.0);
-            light += rim * (1.0 - smoothstep(0.0, edgeWidth, edgeWidth - d) * 0.6);
+            light = rim * (1.0 - smoothstep(0.0, edgeWidth, edgeWidth - d) * 0.6);
         }
         float alpha = clamp(max(mix(tint.a, 1.0, shade), light), 0.0, 1.0);
         float3 lit = clamp(tint.rgb * tint.a * (1.0 - shade) + light, 0.0, alpha);
-        return half4(half3(lit), half(alpha)) * half(smoothstep(-1.0, 1.0, d));
+        return mix(half4(half3(lit), half(alpha)), half4(1.0), half(finger)) * half(smoothstep(-1.0, 1.0, d));
     }
 """.trimIndent()
 

@@ -618,6 +618,34 @@ class GlassControlsTest {
         assertEquals("the far end stays", rest[1].right, pressed[1].right, 1f)
     }
 
+    /** It starts where it was typed and ends in the chat; the reply opens below it. */
+    @Test
+    fun aSentMessageLiftsOutOfTheMessageBox() {
+        var sent by mutableStateOf(false)
+        compose.setContent {
+            Themed {
+                GlassHost(Modifier.fillMaxSize()) {
+                    Chat(remember { LazyListState() }, onSend = { sent = true }, justSent = sent)
+                }
+            }
+        }
+        compose.waitForIdle()
+        val box = compose.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Send message").performClick()
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        fun bubble() = compose.onNodeWithText("What about Sunday?").fetchSemanticsNode().boundsInRoot
+        val start = bubble()
+        film("send", frames = 20)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        val end = bubble()
+        assertTrue("it starts at the box $box: $start", start.center.y > box.top - 24 * compose.density.density)
+        assertTrue("and goes up and to its side: $start to $end", end.bottom < box.top && end.left > start.left)
+        compose.onNodeWithText("Thinking").assertExists()
+    }
+
     /** For looking at: how the pieces move. */
     @Test
     fun filmsOfTheMovements() {
@@ -871,7 +899,8 @@ class GlassControlsTest {
         onEffort: (ReasoningEffort) -> Unit = {},
         onCopy: () -> Unit = {},
         onTakePhoto: () -> Unit = {},
-        count: Int = 40
+        count: Int = 40,
+        justSent: Boolean = false
     ) {
         val messages = List(count) { index ->
             Message(
@@ -880,7 +909,10 @@ class GlassControlsTest {
                 role = if (index % 2 == 0) MessageRole.USER else MessageRole.ASSISTANT,
                 content = "Message $index. " + "A few more words to fill the line. ".repeat(12)
             )
-        }
+        } + if (!justSent) emptyList() else listOf(
+            Message(id = "sent", conversationId = "c", role = MessageRole.USER, content = "What about Sunday?"),
+            Message(id = "reply", conversationId = "c", role = MessageRole.ASSISTANT, content = "", isStreaming = true)
+        )
         ChatContent(
             state = ChatUiState.Success(
                 conversationId = "c",

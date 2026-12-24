@@ -224,7 +224,7 @@ internal fun ToolbarDestinationPill(
     val icon = tabIcon(tab)
 
     val scale by animateFloatAsState(
-        targetValue = if (!isPressed) 1f else if (covered != null) 1.06f else 0.92f,
+        targetValue = if (!isPressed) 1f else if (covered != null) 1.1f else 0.92f,
         animationSpec = ExpressiveMotion.Spatial.scale(),
         label = "toolbarDestinationScale_${tab.name}"
     )
@@ -291,9 +291,10 @@ internal fun ToolbarDestinationPill(
 
             AnimatedVisibility(
                 visible = selected && expanded,
-                enter = expandHorizontally(animationSpec = ExpressiveMotion.Spatial.fabExpand()) +
+                // The word stays put and is uncovered from its first letter on.
+                enter = expandHorizontally(ExpressiveMotion.Spatial.fabExpand(), expandFrom = Alignment.Start) +
                     fadeIn(animationSpec = ExpressiveMotion.Effects.alpha()),
-                exit = shrinkHorizontally(animationSpec = ExpressiveMotion.Spatial.fabExpand()) +
+                exit = shrinkHorizontally(ExpressiveMotion.Spatial.fabExpand(), shrinkTowards = Alignment.Start) +
                     fadeOut(animationSpec = ExpressiveMotion.Effects.alpha())
             ) {
                 Text(

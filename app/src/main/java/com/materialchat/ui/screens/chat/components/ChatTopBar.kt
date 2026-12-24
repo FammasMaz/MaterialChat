@@ -1,5 +1,8 @@
 package com.materialchat.ui.screens.chat.components
 
+import com.materialchat.ui.glass.GlassButton
+import com.materialchat.ui.glass.glassReachOut
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.ExitTransition
@@ -180,7 +183,12 @@ fun ChatTopBar(
 
     val glass = glassScope()
     // The page's own colour would hide the buttons once the header is folded into the page.
-    val buttonColor = if (glass == null && isCollapsed) scheme.surfaceContainerHigh else scheme.surfaceContainerLow
+    val buttonColor by animateColorAsState(
+        targetValue = if (!isCollapsed) scheme.surfaceContainerLow
+        else if (glass == null) scheme.surfaceContainerHigh else scheme.surfaceContainerHighest,
+        animationSpec = ExpressiveMotion.Effects.color(),
+        label = "chatHeaderButton"
+    )
     val contentColor = if (isEphemeral) scheme.onTertiaryContainer else scheme.onSurface
     // Muted text on the ephemeral tertiary bar is resolved against that fill, never an on* role at alpha.
     val mutedColor = if (isEphemeral) scheme.readableMutedOn(scheme.tertiaryContainer) else scheme.onSurfaceVariant
@@ -216,13 +224,28 @@ fun ChatTopBar(
                     .padding(horizontal = if (glass != null) 12.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ExpressiveFilledIconButton(
-                    onClick = { haptics.perform(HapticPattern.CLICK); onNavigateBack() },
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    containerColor = buttonColor,
-                    contentColor = contentColor
-                )
+                // The back button and the title. A glass title comes out of the button and goes back into it.
+                val backAndTitle = remember { GlassNeighbours(2) }
+                val onBack = { haptics.perform(HapticPattern.CLICK); onNavigateBack() }
+                if (glass != null) {
+                    glass.GlassButton(
+                        onClick = onBack,
+                        containerColor = buttonColor,
+                        contentColor = contentColor,
+                        neighbours = backAndTitle,
+                        place = 0
+                    ) {
+                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                } else {
+                    ExpressiveFilledIconButton(
+                        onClick = onBack,
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        containerColor = buttonColor,
+                        contentColor = contentColor
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -236,8 +259,6 @@ fun ChatTopBar(
                         exit = fadeOut(ExpressiveMotion.Effects.reveal()) + if (glass != null) ExitTransition.None else
                             slideOutVertically(ExpressiveMotion.Spatial.collapse<IntOffset>()) { it / 2 }
                     ) {
-                        // A glass title rolls out of the back button and back into it.
-                        val rolled = remember { GlassNeighbours(1) }
                         val shown = transition.animateFloat(
                             transitionSpec = { glassPourSpec(out = targetState == EnterExitState.Visible) },
                             label = "chatTitlePillShown"
@@ -248,20 +269,22 @@ fun ChatTopBar(
                                 .offset { IntOffset(((shown.value - 1f) * 56.dp.toPx()).roundToInt(), 0) }
                                 .glassShrink(aboutEachCenter = true) { glassGrown(shown.value) }
                                 .glassPiece(
-                                    neighbours = rolled,
-                                    index = 0,
+                                    neighbours = backAndTitle,
+                                    index = 1,
                                     glass = Modifier.glass(
                                         cornerRadius = 24.dp,
                                         tint = rememberGlassTint(
-                                            if (isEphemeral) scheme.tertiaryContainer else scheme.surfaceContainerLow,
+                                            if (isEphemeral) scheme.tertiaryContainer else scheme.surfaceContainerHighest,
                                             contentColor,
                                             GLASS_TEXT_CONTRAST
                                         ),
-                                        appearance = GlassAppearance().sizedFor(48.dp)
+                                        group = backAndTitle.group,
+                                        appearance = GlassAppearance().sizedFor(48.dp),
+                                        mergeRadius = glassReachOut(shown.value)
                                     ),
                                     contentStays = true
                                 ) { end ->
-                                    val rest = (rolled.pieces[0].size.width - 48.dp.toPx()).coerceAtLeast(0f)
+                                    val rest = (backAndTitle.pieces[1].size.width - 48.dp.toPx()).coerceAtLeast(0f)
                                     if (end) -rest * (1f - glassUnrolled(shown.value)) else 0f
                                 }
                                 .graphicsLayer { alpha = glassContentAlpha(shown.value) }
@@ -393,7 +416,7 @@ fun ChatTopBar(
                             // The chips' height, also before they are there.
                             .heightIn(min = 48.dp)
                             // Glass does not fade with the header; it shrinks away with it.
-                            .glassShrink(aboutEachCenter = true) { cover }
+                            .glassShrink(aboutEachCenter = true) { ((cover - 0.2f) / 0.8f).coerceIn(0f, 1f) }
                             .horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)

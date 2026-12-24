@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.chat.components
 
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.materialchat.ui.glass.glassContentAlpha
 import com.materialchat.ui.glass.glassPourSpec
@@ -224,6 +225,7 @@ fun MessageInput(
 
     // With "Glass controls" the row is one piece of glass per control, sharing one surface.
     val glass = glassScope()
+    val origin = LocalMessageOrigin.current
     // In a new chat the box rolls out from where the + button was, and the buttons come out of the box.
     var rolledOut by rememberSaveable { mutableStateOf(glass == null || !shouldAutoFocus) }
     val glassRow = remember { GlassNeighbours(4, gathered = !rolledOut) }
@@ -428,7 +430,7 @@ fun MessageInput(
             )
             val fieldShape = remember(fieldRadius) { SquircleShape(fieldRadius) }
             ComposerField(
-                modifier = pillModifier,
+                modifier = pillModifier.onGloballyPositioned { origin?.box = it },
                 shape = fieldShape,
                 radius = fieldRadius,
                 color = fieldColor,
@@ -457,6 +459,7 @@ fun MessageInput(
                         onSend = {
                             if (canSend && !isStreaming) {
                                 haptics.perform(HapticPattern.CONFIRM, hapticsEnabled)
+                                origin?.send()
                                 onSend()
                             }
                         }
@@ -500,6 +503,7 @@ fun MessageInput(
                 canSend = canSend,
                 onSend = {
                     haptics.perform(HapticPattern.CONFIRM, hapticsEnabled)
+                    origin?.send()
                     onSend()
                 },
                 onCancel = {

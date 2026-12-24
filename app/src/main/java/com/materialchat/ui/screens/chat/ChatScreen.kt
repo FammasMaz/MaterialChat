@@ -1,5 +1,8 @@
 package com.materialchat.ui.screens.chat
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.materialchat.ui.screens.chat.components.MessageOrigin
+import com.materialchat.ui.screens.chat.components.LocalMessageOrigin
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.State
 import androidx.compose.ui.graphics.lerp
@@ -984,6 +987,8 @@ internal fun ChatContent(
     val headerPx = { with(density) { headerPadding.calculateTopPadding().toPx() } }
     val card = MaterialTheme.colorScheme.surfaceContainerLow
 
+    val messageOrigin = remember { MessageOrigin() }
+
     // M3 Expressive: Rounded container wrapping main content
     Surface(
         modifier = Modifier
@@ -1043,7 +1048,7 @@ internal fun ChatContent(
                     alpha = 1f - (kotlin.math.abs(slideOffset.value) * 0.2f)
                 }
             // Message list with sibling slide animation
-            NoGlass { MessageList(
+            CompositionLocalProvider(LocalMessageOrigin provides messageOrigin) { NoGlass { MessageList(
                 messages = state.messages,
                 listState = listState,
                 onCopyMessage = onCopyMessage,
@@ -1088,7 +1093,7 @@ internal fun ChatContent(
                     null
                 },
                 modifier = listModifier
-            ) }
+            ) } }
 
             val page = MaterialTheme.colorScheme.surfaceContainerLow
             Column(
@@ -1125,7 +1130,7 @@ internal fun ChatContent(
             )
 
             // Input area
-            MessageInput(
+            CompositionLocalProvider(LocalMessageOrigin provides messageOrigin) { MessageInput(
                 inputText = state.inputText,
                 isStreaming = state.isStreaming,
                 canSend = state.canSend,
@@ -1148,7 +1153,7 @@ internal fun ChatContent(
                     inputHeightPx = it.height
                     onComposerHeightChange(it.height)
                 }
-            )
+            ) }
             }
         }
 
@@ -1323,6 +1328,7 @@ internal fun MessageList(
                 DateSeparator(timestampMs = messageItem.message.createdAt)
             }
 
+            val arriving = remember(messageItem.message.id) { arrivalTracker.shouldAnimate(messageItem.message.id) }
             MessageBubble(
                 messageItem = messageItem,
                 onCopy = { onCopyMessage(messageItem.message.content) },
@@ -1386,12 +1392,11 @@ internal fun MessageList(
                 } else null,
                 onSectionToggled = onSectionToggled,
                 hapticsEnabled = hapticsEnabled,
-                animateArrival = remember(messageItem.message.id) {
-                    arrivalTracker.shouldAnimate(messageItem.message.id)
-                },
+                animateArrival = arriving,
                 modifier = Modifier
                     .animateItem(
-                        fadeInSpec = ExpressiveMotion.ListItem.FadeIn,
+                        // A new message comes from somewhere, solid: see MessageBubble's arrival.
+                        fadeInSpec = if (arriving) null else ExpressiveMotion.ListItem.FadeIn,
                         // The actively streaming bubble changes height constantly; placement
                         // animation fights the resize/auto-scroll and reads as vertical jitter.
                         placementSpec = if (messageItem.message.isStreaming) {

@@ -103,6 +103,12 @@ internal val GlassShaderSource = """
         return mix(b, a, h) + k * h * (1.0 - h);
     }
 
+    // How much a point belongs to the shapes at distance a, and not to the one at b, across the seam k.
+    float nearness(float a, float b, float k) {
+        if (k <= 0.0) return a > b ? 1.0 : 0.0;
+        return clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0);
+    }
+
     // Merged distance field across every active shape. Each shape joins the
     // union with the larger of its own merge radius and that of the shape
     // nearest this point so far, i.e. the neighbor it's being joined to, so a
@@ -110,17 +116,14 @@ internal val GlassShaderSource = """
     // a big radius bridges to its neighbors while theirs stay crisp elsewhere.
     float sceneSDF(float2 point) {
         float d = -1.0e5;
-        float nearest = -1.0e5;
         float nearestMerge = 0.0;
         for (int i = 0; i < MAX_GLASS; i++) {
             if (i >= count) break;
             float di = sdShape(point - centers[i], halfSizes[i], cornerRadii[i], waves[i], fills[i]);
-            float merge = mergeRadii[i];
-            d = smoothUnion(d, di, max(merge, nearestMerge));
-            if (di > nearest) {
-                nearest = di;
-                nearestMerge = merge;
-            }
+            float k = max(mergeRadii[i], nearestMerge);
+            float h = nearness(d, di, k);
+            d = smoothUnion(d, di, k);
+            nearestMerge = mix(mergeRadii[i], nearestMerge, h);
         }
         return d;
     }
@@ -131,23 +134,17 @@ internal val GlassShaderSource = """
     // smoothly mixed where they merge.
     float sceneSDFTint(float2 point, out float4 tint) {
         float d = -1.0e5;
-        float nearest = -1.0e5;
         float nearestMerge = 0.0;
         tint = float4(0.0);
         for (int i = 0; i < MAX_GLASS; i++) {
             if (i >= count) break;
             float di = sdShape(point - centers[i], halfSizes[i], cornerRadii[i], waves[i], fills[i]);
-            float merge = mergeRadii[i];
-            float k = max(merge, nearestMerge);
-            float h = k <= 0.0
-                ? (d > di ? 1.0 : 0.0)
-                : clamp(0.5 + 0.5 * (d - di) / k, 0.0, 1.0);
+            float k = max(mergeRadii[i], nearestMerge);
+            float h = nearness(d, di, k);
             tint = mix(tints[i], tint, h);
             d = smoothUnion(d, di, k);
-            if (di > nearest) {
-                nearest = di;
-                nearestMerge = merge;
-            }
+            // Handed over as smoothly as the tint, or the outline would jump where the nearest changes.
+            nearestMerge = mix(mergeRadii[i], nearestMerge, h);
         }
         return d;
     }
@@ -177,6 +174,7 @@ internal val GlassShaderSource = """
         return clamp(half3(level) + (seen - half3(y)) * half(saturation), half3(0.0), half3(alpha));
     }
 
+    // White this strong lies over the glass: plain to see on dark glass, and light glass does not burn out.
     float glowAt(float2 point) {
         if (glow.z <= 0.0) return 0.0;
         float near = clamp(1.0 - length(point - glow.xy) / glowRadius, 0.0, 1.0);
@@ -199,9 +197,7 @@ internal val GlassShaderSource = """
         if (d > bevelWidth + eps) {
             half4 seen = background.eval(point);
             half4 plain = mix(half4(settle(seen.rgb, seen.a, tint), seen.a), half4(half3(tint.rgb), 1.0), half(tint.a));
-            float light = glowAt(point);
-            float shown = max(float(plain.a), light);
-            return half4(min(plain.rgb + half3(light), half3(shown)), half(shown));
+            return mix(plain, half4(1.0), half(glowAt(point)));
         }
 
         float3 n = sceneNormal(point);
@@ -229,13 +225,13 @@ internal val GlassShaderSource = """
         // A dark line around the edge and a soft shade inside the lower one: on a light page the
         // white rim alone does not show.
         float shade = edgeShade * clamp(1.0 - smoothstep(0.0, edgeWidth, d) + 0.6 * max(n.y, 0.0), 0.0, 1.0);
-        float light = rim * (1.0 - smoothstep(0.0, edgeWidth, edgeWidth - d) * 0.6) + glowAt(point);
+        float light = rim * (1.0 - smoothstep(0.0, edgeWidth, edgeWidth - d) * 0.6);
         // 1 over a page. With nothing behind (glass inside a list), the page shows through the tint.
         float alpha = mix(float(middle.a), 1.0, tint.a);
         alpha = clamp(max(mix(alpha, 1.0, shade), light), 0.0, 1.0);
         half3 lit = clamp(tinted_color * half(1.0 - shade) + half3(light), half3(0.0), half3(alpha));
 
-        return half4(lit, half(alpha)) * half(mask);
+        return mix(half4(lit, half(alpha)), half4(1.0), half(glowAt(point))) * half(mask);
     }
 """.trimIndent()
 
