@@ -15,14 +15,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -152,7 +158,7 @@ class NewChatWithoutMemoryTest {
             for (item in listOf("New chat", "New chat without memory", "Temporary chat")) {
                 plus().performTouchInput { longClick() }
                 compose.onNodeWithText(item).assertIsDisplayed()
-                if (item == "New chat") save("home-menu-$look")
+                if (item == "New chat") save("home-menu-$look", menu = true)
                 compose.onNodeWithText(item).performClick()
                 compose.onNodeWithText("Temporary chat").assertDoesNotExist()
             }
@@ -163,7 +169,13 @@ class NewChatWithoutMemoryTest {
     @Test
     fun exploreHasNoGapWherePersonasWere() {
         compose.setContent { Themed { GlassHost(Modifier.fillMaxSize()) { ExploreScreen({}, {}, {}, {}, {}) } } }
-        inEveryLook { save("explore-$it") }
+        inEveryLook {
+            compose.onRoot().performTouchInput { swipeDown() }
+            save("explore-$it")
+            compose.onRoot().performTouchInput { swipeUp() }
+            compose.onNodeWithText("Workflows").assertIsDisplayed()
+            save("explore-end-$it")
+        }
     }
 
     @Test
@@ -242,7 +254,7 @@ class NewChatWithoutMemoryTest {
             save("empty-chat-$look")
             menu()
             compose.onNodeWithText("Don't use memory in this chat").assertIsDisplayed()
-            save("empty-chat-menu-$look")
+            save("empty-chat-menu-$look", menu = true)
             compose.onNodeWithText("Don't use memory in this chat").performClick()
             compose.onNodeWithText("Memory off").assertIsDisplayed()
             save("empty-chat-memory-off-$look")
@@ -276,15 +288,27 @@ class NewChatWithoutMemoryTest {
         }
     }
 
-    /** The whole screen: a menu is a window of its own, which a picture of the page leaves out. */
-    private fun save(name: String) {
+    /** A [menu] is a window of its own, which only a picture of the whole screen has. */
+    private fun save(name: String, menu: Boolean = false) {
         compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         val directory = if (output != null) File(output, "new-chat")
         else File(instrumentation.targetContext.getExternalFilesDir(null), "new-chat")
         check(directory.isDirectory || directory.mkdirs())
-        val picture = instrumentation.uiAutomation.takeScreenshot() ?: return
+        val picture = if (menu) instrumentation.uiAutomation.takeScreenshot() ?: return else page()
         File(directory, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** The first glass can take the test phone longer to draw than a picture waits for. */
+    private fun page(): Bitmap {
+        repeat(3) {
+            try {
+                return compose.onRoot().captureToImage().asAndroidBitmap()
+            } catch (_: ComposeTimeoutException) {
+                // Drawn by now, or the next try waits again.
+            }
+        }
+        return compose.onRoot().captureToImage().asAndroidBitmap()
     }
 }
