@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
@@ -69,7 +70,6 @@ import com.materialchat.ui.components.ExpressiveButtonStyle
 import com.materialchat.ui.components.HapticPattern
 import com.materialchat.ui.components.TallSurface
 import com.materialchat.ui.components.rememberHapticFeedback
-import com.materialchat.ui.theme.CustomShapes
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.theme.ExpressiveSizes
@@ -113,6 +113,9 @@ internal fun InsightsCards(data: InsightsData, modifier: Modifier = Modifier) {
 }
 
 private val CARD_GAP = 12.dp
+
+/** A pill at normal text size, but not a circle when large text makes the tile tall. */
+private val ROUND_TILE = RoundedCornerShape(40.dp)
 private val GRAPH_HEIGHT = 168.dp
 private val TREND_HEIGHT = 112.dp
 
@@ -129,8 +132,8 @@ private fun Headlines(data: InsightsData, perRow: Int) {
     val colors = MaterialTheme.colorScheme
     val tiles: List<@Composable (Modifier) -> Unit> = listOf(
         { m -> Headline(data.messages.toDouble(), "Messages", colors.primaryContainer, colors.onPrimaryContainer, ExpressiveShapes.Card, m) { grouped(it) } },
-        { m -> Headline(data.chats.toDouble(), "Chats", colors.secondaryContainer, colors.onSecondaryContainer, CustomShapes.Pill, m) { grouped(it) } },
-        { m -> Headline(data.firstTokenMs, "To first token", colors.tertiaryContainer, colors.onTertiaryContainer, CustomShapes.Pill, m) { formatWait(it) } },
+        { m -> Headline(data.chats.toDouble(), "Chats", colors.secondaryContainer, colors.onSecondaryContainer, ROUND_TILE, m) { grouped(it) } },
+        { m -> Headline(data.firstTokenMs, "To first token", colors.tertiaryContainer, colors.onTertiaryContainer, ROUND_TILE, m) { formatWait(it) } },
         { m -> Headline(data.tokensPerSecond, "Tokens per second", colors.surfaceContainerHigh, colors.onSurface, ExpressiveShapes.Card, m) { formatTokensPerSecond(it) } }
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -442,7 +445,8 @@ private fun Trend(
     val points = remember(steps) {
         LinePoints(
             xs = FloatArray(steps.size) { steps[it].start.toEpochDay().toFloat() },
-            ys = FloatArray(steps.size) { point(steps[it])!!.toFloat() }
+            ys = FloatArray(steps.size) { point(steps[it])!!.toFloat() },
+            top = speedTop(steps.map { point(it)!! })
         )
     }
     var selected by remember(steps) { mutableStateOf<Int?>(null) }
@@ -577,7 +581,7 @@ private fun WhenCard(data: InsightsData) {
     ) {
         BarGraph(
             counts = data.byHour,
-            axis = remember(hourFormat) { List(24) { if (it % 6 == 0) hourName(it) else null } },
+            axis = remember(hourFormat, narrow) { List(24) { if (it % (if (narrow) 12 else 6) == 0) hourName(it) else null } },
             color = MaterialTheme.colorScheme.secondary,
             description = "Messages by hour of the day, most around ${hourName(topHour)} with ${data.byHour[topHour]}",
             selected = hour,

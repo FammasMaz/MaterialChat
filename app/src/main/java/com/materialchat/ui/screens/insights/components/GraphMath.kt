@@ -1,5 +1,6 @@
 package com.materialchat.ui.screens.insights.components
 
+import com.materialchat.domain.util.median
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
@@ -57,6 +58,15 @@ internal fun roundTop(value: Double): Double {
     val unit = 10.0.pow(floor(log10(value)))
     return ROUND_STEPS.first { it * unit >= value * 0.9999 } * unit
 }
+
+/**
+ * The top of a speed graph. One reply that hung would press all other days flat, so the graph ends
+ * at [OUTLIER_FACTOR] times the typical value and the line runs along its top there.
+ */
+internal fun speedTop(values: List<Double>): Double =
+    roundTop(minOf(values.maxOrNull() ?: 0.0, (values.median() ?: 0.0) * OUTLIER_FACTOR))
+
+private const val OUTLIER_FACTOR = 2.5
 
 private val ROUND_STEPS = doubleArrayOf(1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0)
 

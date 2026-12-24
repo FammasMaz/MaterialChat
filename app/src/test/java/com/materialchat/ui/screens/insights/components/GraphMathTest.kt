@@ -33,6 +33,12 @@ class GraphMathTest {
     }
 
     @Test
+    fun `one hung reply does not flatten a speed graph`() {
+        assertEquals("ends near the usual values", 1.5, speedTop(listOf(0.5, 0.5, 0.6, 0.4, 120.0)), 0.001)
+        assertEquals("ordinary values all fit", 0.6, speedTop(listOf(0.4, 0.5, 0.6)), 0.001)
+    }
+
+    @Test
     fun `percents add up to a hundred`() {
         assertEquals(listOf(34, 33, 33), wholePercents(listOf(1, 1, 1)))
         assertEquals(100, wholePercents(listOf(997, 1, 1, 1)).sum())

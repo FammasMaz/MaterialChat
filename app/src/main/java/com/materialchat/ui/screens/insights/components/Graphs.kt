@@ -72,13 +72,15 @@ internal fun rememberMorph(target: FloatArray): Morph {
     return morph
 }
 
-/** The points of a line: [xs] rising, one or more. */
+/** The points of a line: [xs] rising, one or more. Values above [top] are drawn at the top. */
 @Stable
-internal class LinePoints(val xs: FloatArray, val ys: FloatArray) {
+internal class LinePoints(
+    val xs: FloatArray,
+    ys: FloatArray,
     val top: Double = roundTop(ys.maxOrNull()?.toDouble() ?: 0.0)
-
+) {
     val curve = FloatArray(LINE_STEPS).also { out ->
-        sampleCurve(xs, FloatArray(ys.size) { (ys[it] / top).toFloat() }, out)
+        sampleCurve(xs, FloatArray(ys.size) { (ys[it] / top).toFloat().coerceAtMost(1f) }, out)
     }
 
     fun fraction(index: Int): Float =
@@ -225,16 +227,16 @@ internal fun BarGraph(
         val slot = size.width / counts.size
         val barWidth = minOf(slot * 0.72f, 28.dp.toPx())
         val bottom = size.height - labelHeight - 6.dp.toPx()
-        val radius = CornerRadius(barWidth / 2)
+        val stub = minOf(barWidth, 6.dp.toPx())
         for (index in counts.indices) {
             val center = slot * (index + 0.5f)
-            // An hour without a message is a dot: the hour is there, nothing was written in it.
-            val barHeight = maxOf(barWidth, bottom * morph[index])
+            // Nothing written then is a small stub: the hour is there, but it is empty.
+            val barHeight = maxOf(stub, bottom * morph[index])
             drawRoundRect(
                 color = if (index == (selected ?: highest)) color else quiet,
                 topLeft = Offset(center - barWidth / 2, bottom - barHeight),
                 size = Size(barWidth, barHeight),
-                cornerRadius = radius
+                cornerRadius = CornerRadius(minOf(barWidth, barHeight) / 2)
             )
             labels[index]?.let {
                 val x = (center - it.size.width / 2f).coerceIn(0f, maxOf(0f, size.width - it.size.width))
