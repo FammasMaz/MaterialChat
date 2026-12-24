@@ -12,7 +12,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - {name: old, ref: 9a55fb51}
+          - {name: old, ref: v2.52.0}
           - {name: fixed, ref: fix/assistant-update}
     steps:
       - uses: actions/checkout@v4
