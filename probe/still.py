@@ -336,18 +336,20 @@ def settings_pages(tag):
     """Every part of Settings and the pages in it, for looking at the glass on its buttons."""
     fresh(); go("Settings"); time.sleep(2)
     for i in range(12): shot(f"{tag}-settings-{i:02d}"); sh("input swipe 540 1700 540 700 400"); time.sleep(1)
-    for page in ("Model assignments", "Memory", "Voice", "Backup", "Add provider"):
+    for page in ("Model assignments", "Interaction & motion", "On-device models"):
         fresh(); go("Settings"); time.sleep(1.5)
-        for _ in range(12):
+        for _ in range(14):
             if find(page, 1): break
             sh("input swipe 540 1700 540 900 300"); time.sleep(.6)
         if go(page, None, 2):
             time.sleep(2)
-            for i in range(3): shot(f"{tag}-page-{page.replace(' ', '-')}-{i}"); sh("input swipe 540 1700 540 700 400"); time.sleep(1)
+            for i in range(4): shot(f"{tag}-page-{page.split()[0]}-{i}"); sh("input swipe 540 1700 540 900 400"); time.sleep(1)
+    fresh(); go("Explore"); time.sleep(1.5); go("Insights"); time.sleep(3); shot(f"{tag}-insights")
+    p = find("30 days", 3)
+    if p:
+        press = subprocess.Popen(["adb", "shell", f"input swipe {p[0]} {p[1]} {p[0]} {p[1]} 500"]); time.sleep(.2); shot(f"{tag}-insights-pressed"); press.wait()
 glass_on("light")
-run(settings_pages, "light"); run(still_menus, "moving")
-for k in ("animator_duration_scale", "transition_animation_scale", "window_animation_scale"): sh(f"settings put global {k} 0")
-run(still_menus, "still")
+run(settings_pages, "light")
 sh("cmd uimode night yes"); run(settings_pages, "dark")
 log = adb("logcat", "-d"); open(f"{OUT}/logcat.txt", "w").write(log)
 crash = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or f"ANR in {PKG}" in l or "StrictMode" in l and PKG in l]
