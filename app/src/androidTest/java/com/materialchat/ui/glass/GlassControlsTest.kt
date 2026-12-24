@@ -1,5 +1,7 @@
 package com.materialchat.ui.glass
 
+import androidx.compose.ui.graphics.luminance
+import android.os.SystemClock
 import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.geometry.Rect
@@ -706,17 +708,15 @@ class GlassControlsTest {
         }
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Reasoning: ${ReasoningEffort.HIGH.displayName}").performClick()
-        compose.onNodeWithText(ReasoningEffort.LOW.displayName).assertExists()
         compose.waitForIdle()
-        saveScreen("glass-thinking-levels")
+        assertWordsOnScreen(ReasoningEffort.LOW.displayName, "glass-thinking-levels")
         compose.onNodeWithText(ReasoningEffort.LOW.displayName).performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(ReasoningEffort.LOW, effort) }
 
         compose.onNodeWithContentDescription("Image actions").performClick()
-        compose.onNodeWithText("Create image").assertExists()
         compose.waitForIdle()
-        saveScreen("glass-plus-menu")
+        assertWordsOnScreen("Create image", "glass-plus-menu")
     }
 
     @Test
@@ -977,6 +977,32 @@ class GlassControlsTest {
             save(picture(node), "film-$name-%02d".format(index))
             compose.mainClock.advanceTimeBy(step)
         }
+    }
+
+    /**
+     * What the phone shows by itself. [picture] draws the page once more, which hides words that only
+     * come with the next drawing. The test's clock runs ahead of the screen, so it may take a moment.
+     */
+    private fun assertWordsOnScreen(words: String, name: String) {
+        val place = compose.onNodeWithText(words).fetchSemanticsNode().boundsInWindow.deflate(14 * compose.density.density)
+        val start = SystemClock.uptimeMillis()
+        var shades = 0
+        do {
+            val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            val after = SystemClock.uptimeMillis() - start
+            val light = buildList {
+                for (y in place.top.toInt()..place.bottom.toInt()) for (x in place.left.toInt()..place.right.toInt()) {
+                    add(Color(screen.getPixel(x, y)).luminance())
+                }
+            }
+            val around = light.sorted()[light.size * 3 / 4]
+            shades = light.count { it < around / 3 }
+            println("$name: $shades dark pixels of ${light.size} after $after ms")
+            save(screen, if (shades > light.size / 50) name else "$name-no-words-after-$after-ms")
+            if (shades > light.size / 50) return
+            SystemClock.sleep(1_000)
+        } while (after < 10_000)
+        throw AssertionError("\"$words\" is not on the screen: $shades dark pixels at $place")
     }
 
     /** The whole screen: a menu is a window of its own, which a picture of the page leaves out. */
