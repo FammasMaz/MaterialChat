@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# 1) What a dead main binding looks like to the user, and which repair revives it.
-# 2) How often real updates leave the binding dead, idle and under load.
+# Paired rounds: is the assistant alive after updating to the old build, and to the fixed build?
 set -uo pipefail
-out="$1"; mkdir -p "$out"
+out="$1"; api="$2"; mode="$3"; mkdir -p "$out"
 pkg=com.materialchat
 svc=$pkg/.assistant.service.MaterialChatVoiceInteractionService
 results="$out/results.txt"; : > "$results"
@@ -19,85 +18,75 @@ rec=[b for b in re.split(r'\n(?=  \* )',s) if b.lstrip().startswith('* ServiceRe
 app=re.search(r'\n\s+app=(\S+)',rec[0]).group(1) if rec else 'no-record'
 conns=len(set(re.findall(r'ConnectionRecord\{(\w+)',rec[0]))) if rec else 0
 ours=bool(comp and 'materialchat' in comp.group(1))
-st='NOT-OURS' if not ours else 'DEAD' if conns==0 else 'alive' if ms and ms.group(1)!='null' else 'starting'
+st='NONE' if not comp else 'NOT-OURS' if not ours else 'DEAD' if conns==0 else 'alive' if ms and ms.group(1)!='null' else 'starting'
 print(st,'mBound=%s'%(mb.group(1) if mb else '?'),'record=%s conns=%d'%(app[:14],conns))
 P
 }
-caps() { sh_ dumpsys activity processes $pkg | grep -oE 'curProcState=[0-9]+|curCapability=\S+|setCapability=\S+' | sort -u | tr '\n' ' '; }
 
-look() { # name trigger
-  sh_ input keyevent KEYCODE_HOME >/dev/null; sleep 2
-  sh_ log -t PROBE "open-$1" >/dev/null
-  case "$2" in
-    key) sh_ input keyevent KEYCODE_ASSIST >/dev/null;;
-    power) sh_ input keyevent --longpress KEYCODE_POWER >/dev/null;;
-    corner) sh_ input swipe 5 2395 420 1900 220 >/dev/null;;
-  esac
+shots() { # name: press the assist key and keep three pictures
+  sh_ input keyevent KEYCODE_HOME >/dev/null; sleep 2; sh_ input keyevent KEYCODE_ASSIST >/dev/null
   local n; for n in 1 2 3; do sleep 6; adb exec-out screencap -p > "$out/$1-$n.png"; done
-  local win=no; sh_ dumpsys window windows | grep -q 'VoiceInteractionSession' && win=yes
-  say "[$1/$2] session-window=$win binding=$(binding) | $(caps)"
-  sh_ input keyevent KEYCODE_BACK >/dev/null; sleep 1; sh_ input keyevent KEYCODE_HOME >/dev/null; sleep 2
+  sh_ dumpsys voiceinteraction > "$out/$1.vi.txt"
+  sh_ input keyevent KEYCODE_BACK >/dev/null; sleep 1; sh_ input keyevent KEYCODE_HOME >/dev/null; sleep 1
 }
+await_alive() { local i; for i in $(seq 1 15); do case "$(binding)" in alive*) return 0;; esac; sleep 2; done; return 1; }
+reselect() { # what the user does by hand; also clears Android's retry counter
+  sh_ cmd role add-role-holder android.app.role.ASSISTANT com.google.android.googlequicksearchbox >/dev/null; sleep 3
+  sh_ cmd role add-role-holder android.app.role.ASSISTANT $pkg >/dev/null; await_alive || say "  reselect did not connect: $(binding)"
+}
+update() { sh_ pm install -r -i com.google.android.packageinstaller /data/local/tmp/$1.apk | tail -1; }
+kill_binding() { sh_ am broadcast -a android.intent.action.PACKAGE_REMOVED -d package:$pkg --ei android.intent.extra.UID $uid --ez android.intent.extra.REPLACING true >/dev/null; sleep 3; }
+component_state() { sh_ dumpsys package $pkg | grep -A3 -E 'disabledComponents|enabledComponents' | grep -E 'Components|VoiceInteractionService' | tr -s ' ' | tr '\n' ' '; }
 
 adb root; sleep 3; adb wait-for-device
 adb logcat -G 32M; adb logcat -c
 ( adb logcat -v threadtime > "$out/logcat.txt" ) & logpid=$!
 sh_ svc power stayon true >/dev/null; sh_ settings put global package_verifier_enable 0
 sh_ getprop ro.build.fingerprint | tee "$out/device.txt"
-say "first install: $(adb install apks/2.52.0.apk 2>&1 | tail -1)"
+adb push apks/old.apk /data/local/tmp/old.apk >/dev/null; adb push apks/fixed.apk /data/local/tmp/fixed.apk >/dev/null
+say "first install (old): $(adb install apks/old.apk 2>&1 | tail -1)"
 sh_ pm grant $pkg android.permission.RECORD_AUDIO; sh_ pm grant $pkg android.permission.POST_NOTIFICATIONS
 sh_ am start -W -n $pkg/.MainActivity >/dev/null; sleep 10; sh_ input keyevent KEYCODE_HOME
-sh_ cmd role add-role-holder android.app.role.ASSISTANT $pkg; sleep 6
-sh_ settings put global power_button_long_press 5
-say "selected: $(binding)"
-look 00-warm key
-look 01-healthy key
-look 02-healthy power
-look 03-healthy corner
-
-# The same event the update sends, without the "added" that normally follows it.
+reselect; say "selected: $(binding)"; shots 00-healthy
 uid=$(sh_ pm list packages -U $pkg | grep -oE 'uid:[0-9]+' | cut -d: -f2)
-kill_binding() { sh_ am broadcast -a android.intent.action.PACKAGE_REMOVED -d package:$pkg --ei android.intent.extra.UID $uid --ez android.intent.extra.REPLACING true >/dev/null; sleep 5; }
-kill_binding; say "forced: $(binding)"
-if binding | grep -q DEAD; then
-  look 10-dead key; look 11-dead key; look 12-dead power; look 13-dead corner
-  say "after opening overlay: $(binding)"
-  sh_ am start -W -n $pkg/.MainActivity >/dev/null; sleep 6; sh_ input keyevent KEYCODE_HOME; sleep 2
-  say "after opening app: $(binding)"
-  # Candidate repair A: today's disable+enable of the service. B: enable only.
-  sh_ pm disable $svc >/dev/null; sh_ pm enable $svc >/dev/null; sleep 6
-  say "repair A disable+enable: $(binding) role=$(sh_ cmd role get-role-holders android.app.role.ASSISTANT) vis=$(sh_ settings get secure voice_interaction_service)"
-  look 20-repaired key
-  kill_binding; say "forced again: $(binding)"
-  sh_ pm default-state $svc >/dev/null; sleep 4; say "repair B1 default-state: $(binding)"
-  kill_binding; sh_ pm enable $svc >/dev/null; sleep 4; say "repair B2 enable: $(binding)"
-  kill_binding; sh_ pm enable $svc >/dev/null; sleep 4; say "repair B3 enable when already enabled: $(binding)"
-  # The user's own workaround.
-  sh_ cmd role add-role-holder android.app.role.ASSISTANT com.google.android.googlequicksearchbox; sleep 4
-  sh_ cmd role add-role-holder android.app.role.ASSISTANT $pkg; sleep 6
-  say "workaround google and back: $(binding)"
-fi
 
-adb push apks/2.52.0.apk /data/local/tmp/u.apk >/dev/null
-loop() { # name count
-  local dead=0 i b
-  for i in $(seq 1 "$2"); do
-    sh_ log -t PROBE "update-$1-$i" >/dev/null
-    [ $((i % 3)) = 0 ] && { sh_ am start -n $pkg/.MainActivity >/dev/null; sleep 2; }
-    r=$(sh_ pm install -r -i com.google.android.packageinstaller /data/local/tmp/u.apk | tail -1)
-    sleep 12; b=$(binding)
-    case "$b" in starting*) sleep 15; b=$(binding);; esac
-    case "$b" in alive*) ;; *) dead=$((dead+1)); say "  $1 #$i $r -> $b"; adb exec-out screencap -p > "$out/$1-$i.png"
-      sh_ cmd role remove-role-holder android.app.role.ASSISTANT $pkg; sleep 3; sh_ cmd role add-role-holder android.app.role.ASSISTANT $pkg; sleep 5;; esac
+if [ "$mode" = busy ]; then
+  adb shell 'for i in 1 2 3 4 5 6; do (while :; do :; done) & done; sleep 3000' >/dev/null 2>&1 & loadpid=$!
+fi
+rounds=6; [ "$api" = 37.2 ] && rounds=20
+declare -A dead=([old]=0 [fixed]=0); shot_old=0; shot_fixed=0
+for i in $(seq 1 $rounds); do
+  for build in old fixed; do
+    reselect
+    [ $((i % 2)) = 0 ] && { sh_ am start -n $pkg/.MainActivity >/dev/null; sleep 3; }
+    sh_ log -t PROBE "update-$build-$i" >/dev/null
+    r=$(update $build); sleep 22; b=$(binding)
+    case "$b" in alive*) ;; *) sleep 20; b=$(binding);; esac
+    case "$b" in
+      alive*) say "  #$i $build $r: alive";;
+      *) dead[$build]=$((dead[$build]+1)); say "  #$i $build $r: BROKEN $b"
+         [ $shot_old = 0 ] && [ $build = old ] && { shot_old=1; shots broken-old-$i; };;
+    esac
   done
-  say "loop $1: $dead of $2 updates left the binding dead"
-}
-loop idle 15
-sh_ "for i in 1 2 3 4 5 6 7 8; do (while :; do :; done) & done; sleep 420; kill 0" >/dev/null 2>&1 & loadpid=$!
-sleep 3; loop busy 15
-kill $loadpid 2>/dev/null
-sh_ dumpsys package $pkg > "$out/package.txt"
+done
+say "RESULT real updates: old broken ${dead[old]}/$rounds, fixed broken ${dead[fixed]}/$rounds"
+
+# Fixed build only: a binding that is already dead, healed by the update event and by opening the app.
+[ -n "${loadpid:-}" ] && { kill $loadpid; adb shell pkill -f 'while :' ; }
+reselect; shots 90-fixed-healthy
+if [ "$api" != 37.2 ]; then
+  for i in 1 2 3; do
+    kill_binding; a=$(binding)
+    sh_ am broadcast -a android.intent.action.MY_PACKAGE_REPLACED -n $pkg/.assistant.service.AssistantRebindReceiver >/dev/null; sleep 14
+    say "  forced dead #$i: ${a%% *} -> after the update event: $(binding)"
+  done
+  kill_binding; a=$(binding); sh_ am start -W -n $pkg/.MainActivity >/dev/null; sleep 14
+  say "  forced dead: ${a%% *} -> after opening the app: $(binding)"; sh_ input keyevent KEYCODE_HOME
+  shots 91-fixed-repaired
+fi
+say "component state: $(component_state) role=$(sh_ cmd role get-role-holders android.app.role.ASSISTANT)"
 sleep 2; kill $logpid
-grep -E 'PROBE   |VoiceInteraction|Force stopping .*materialchat|Start proc .*materialchat|Killing .*materialchat|onBindingDied|onServiceStartListening|RecognitionService#|SpeechRecognitionManager|MaterialChatAssistant|AppOps.*materialchat|Speech recognition error' "$out/logcat.txt" > "$out/logcat-short.txt" || true
+grep -E 'PROBE   |VoiceInteraction(Manager|Service)|Force stopping com.materialchat|Start proc .*materialchat|assistant binding|FATAL|ANR in com.materialchat' "$out/logcat.txt" > "$out/logcat-short.txt" || true
+say "repairs logged: $(grep -c 'assistant binding: Reconnected' "$out/logcat.txt"), already connected: $(grep -c 'assistant binding: AlreadyConnected' "$out/logcat.txt"), failed: $(grep -c 'assistant binding: StillDisconnected' "$out/logcat.txt"), crashes/ANRs of our app: $(grep -cE 'ANR in com.materialchat|FATAL EXCEPTION.*materialchat|Process: com.materialchat' "$out/logcat.txt")"
 gzip -f "$out/logcat.txt"; rm -f "$out"/*.tmp
 exit 0

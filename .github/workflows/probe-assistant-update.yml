@@ -5,58 +5,83 @@ on:
 permissions:
   contents: read
 jobs:
-  probe:
-    name: API ${{ matrix.api }}
+  build:
+    name: Build ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        include:
+          - {name: old, ref: 9a55fb51}
+          - {name: fixed, ref: fix/assistant-update}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17', cache: gradle}
+      - run: |
+          git log --oneline -1
+          chmod +x gradlew
+          ./gradlew :app:assembleGithubRelease --stacktrace -q
+          mkdir -p apk && cp $(find app/build/outputs/apk/github/release -name '*.apk' | head -1) apk/${{ matrix.name }}.apk
+      - uses: actions/upload-artifact@v4
+        with: {name: 'apk-${{ matrix.name }}', path: apk/, retention-days: 3}
+  probe:
+    needs: build
+    name: API ${{ matrix.api }} ${{ matrix.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {api: '34', gpu: swiftshader_indirect}
-          - {api: '35', gpu: lavapipe}
-          - {api: '36', gpu: lavapipe}
-          - {api: '36.1', gpu: lavapipe}
-          - {api: '37.0', gpu: lavapipe}
-          - {api: '37.2', gpu: lavapipe}
+          - {api: '37.2', mode: busy}
+          - {api: '37.2', mode: idle}
+          - {api: '37.0', mode: busy}
+          - {api: '36.1', mode: busy}
+          - {api: '35', mode: busy}
+          - {api: '34', mode: busy}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'apk-*', merge-multiple: true, path: unsigned}
+      - name: Sign both with one throwaway key
+        run: |
+          bt=$(ls -d $ANDROID_HOME/build-tools/3* | sort -V | tail -1)
+          keytool -genkeypair -keystore /tmp/k.jks -storepass android -keypass android -alias a -keyalg RSA -validity 30 -dname CN=probe
+          mkdir -p apks
+          for n in old fixed; do
+            $bt/zipalign -f -P 16 4 unsigned/$n.apk /tmp/$n.apk
+            $bt/apksigner sign --ks /tmp/k.jks --ks-pass pass:android --out apks/$n.apk /tmp/$n.apk
+          done
+          ls -l apks
       - name: KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Released APKs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p apks
-          for v in 2.52.0; do
-            gh release download "v$v" -p '*.apk' -O "apks/$v.apk"
-          done
-          ls -l apks
       - name: Emulator
         run: |
-          set -x
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          export ANDROID_AVD_HOME="$HOME/avds"; mkdir -p "$ANDROID_AVD_HOME"
+          export ANDROID_AVD_HOME="$HOME/avds"; mkdir -p "$ANDROID_AVD_HOME" out
           image="system-images;android-${{ matrix.api }};google_apis;x86_64"
           (yes || true) | sdkmanager --install "$image" emulator platform-tools >/tmp/sdk.log 2>&1 || { tail -50 /tmp/sdk.log; exit 1; }
           echo no | avdmanager create avd -n probe -k "$image" -d pixel_6 --force
           printf 'hw.ramSize=4096\nhw.cpu.ncore=4\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> $ANDROID_AVD_HOME/probe.avd/config.ini
-          nohup emulator -avd probe -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none > /tmp/emulator.log 2>&1 &
+          gpu=lavapipe; [ "${{ matrix.api }}" = 34 ] && gpu=swiftshader_indirect
+          nohup emulator -avd probe -no-window -gpu $gpu -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none > /tmp/emulator.log 2>&1 &
           timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           sleep 20
-          mkdir -p out
-          bash probe/run.sh out 2>&1 | tee out/run.log
+          bash probe/run.sh out ${{ matrix.api }} ${{ matrix.mode }} 2>&1 | tee out/run.log
       - name: Summary
         if: always()
         run: |
-          { echo "## API ${{ matrix.api }}"; echo '```'; cat out/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
-          cp /tmp/emulator.log out/ || true
+          { echo "## API ${{ matrix.api }} ${{ matrix.mode }}"; echo '```'; cat out/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: probe-api-${{ matrix.api }}
-          retention-days: 3
+          name: probe-${{ matrix.api }}-${{ matrix.mode }}
+          retention-days: 7
           path: out/
