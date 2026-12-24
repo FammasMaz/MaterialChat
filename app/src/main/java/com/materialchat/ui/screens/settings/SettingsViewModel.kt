@@ -124,7 +124,7 @@ class SettingsViewModel @Inject constructor(
     /** Repairs the binding silently; only falls back to the system picker if that fails. */
     fun reconnectAssistant() {
         viewModelScope.launch {
-            val repaired = runCatching { assistantRebinder.rebindIfNeeded() }
+            val repaired = runCatching { assistantRebinder.rebindIfNeeded(graceMillis = 0L) }
                 .getOrDefault(RebindResult.StillDisconnected)
             if (repaired == RebindResult.Reconnected || repaired == RebindResult.AlreadyConnected) {
                 refreshAssistantBinding()

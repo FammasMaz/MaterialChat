@@ -8,13 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/**
- * Runs after the app is updated, which is when Android drops its assistant binding.
- *
- * Without this the assistant stays dead until the user switches to another assistant and
- * back, because the platform sees the same component name as before and keeps its stale
- * binding.
- */
+/** Runs after the app is updated, which is when Android can lose its assistant binding. */
 class AssistantRebindReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {

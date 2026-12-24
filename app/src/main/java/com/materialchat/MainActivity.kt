@@ -62,8 +62,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.materialchat.assistant.service.AssistantRebinder
 import com.materialchat.data.local.preferences.AppPreferences
 import com.materialchat.data.repository.UpdateManager
 import com.materialchat.di.AppInitializer
@@ -107,6 +109,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var updateManager: UpdateManager
 
+    @Inject
+    lateinit var assistantRebinder: AssistantRebinder
+
     /**
      * Pending route from the assistant's OPEN_CHAT / OPEN_SETTINGS launch. The rule lives in
      * [AssistantLaunchRoute] (plain JVM, unit-tested); the activity only feeds it intents.
@@ -121,7 +126,11 @@ class MainActivity : ComponentActivity() {
 
         // Handle assistant navigation intent, once: a recreated activity (rotation) still holds the
         // intent it was first opened with.
-        if (savedInstanceState == null) handleAssistantIntent(intent)
+        if (savedInstanceState == null) {
+            handleAssistantIntent(intent)
+            // Android can also give up on the assistant between updates; opening the app fixes it.
+            lifecycleScope.launch { assistantRebinder.rebindIfNeeded() }
+        }
 
         // Keep the splash screen until there is something to show
         var isReady = false
