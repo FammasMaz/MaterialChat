@@ -1,0 +1,62 @@
+name: Probe assistant update
+on:
+  push:
+    branches: [probe/assistant-update]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: API ${{ matrix.api }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: '33', gpu: swiftshader_indirect}
+          - {api: '34', gpu: swiftshader_indirect}
+          - {api: '35', gpu: lavapipe}
+          - {api: '36', gpu: lavapipe}
+          - {api: '36.1', gpu: lavapipe}
+          - {api: '37.0', gpu: lavapipe}
+          - {api: '37.2', gpu: lavapipe}
+    steps:
+      - uses: actions/checkout@v4
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Released APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p apks
+          for v in 2.51.0 2.51.1 2.51.2 2.52.0; do
+            gh release download "v$v" -p '*.apk' -O "apks/$v.apk"
+          done
+          ls -l apks
+      - name: Emulator
+        run: |
+          set -x
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          yes | sdkmanager --install "$image" emulator platform-tools >/tmp/sdk.log 2>&1 || { tail -50 /tmp/sdk.log; exit 1; }
+          echo no | avdmanager create avd -n probe -k "$image" -d pixel_6 --force
+          printf 'hw.ramSize=4096\nhw.cpu.ncore=4\nhw.keyboard=yes\ndisk.dataPartition.size=6G\n' >> ~/.android/avd/probe.avd/config.ini
+          nohup emulator -avd probe -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none > /tmp/emulator.log 2>&1 &
+          timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 20
+          mkdir -p out
+          bash probe/run.sh out 2>&1 | tee out/run.log
+      - name: Summary
+        if: always()
+        run: |
+          { echo "## API ${{ matrix.api }}"; echo '```'; cat out/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+          cp /tmp/emulator.log out/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-api-${{ matrix.api }}
+          retention-days: 3
+          path: out/
