@@ -6,14 +6,12 @@ import com.materialchat.ui.glass.sizedFor
 import com.materialchat.ui.glass.GlassAppearance
 import com.materialchat.ui.glass.glassShrink
 import com.materialchat.ui.glass.glassScope
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.EnterExitState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateIntAsState
@@ -58,7 +56,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -112,10 +109,8 @@ import kotlin.math.roundToInt
  *
  * @param headerScrollState Scroll-driven fold state from [rememberChatHeaderScrollState]; null
  *   keeps the header permanently expanded.
- * @param scrollBehavior Kept for call-site compatibility only. The container tone is fixed
- *   (see [resolveChatHeaderTone]): it never lifts when content scrolls under the bar, because
- *   the bar is cut with 24dp bottom corners over a scaffold of the same colour and any tonal
- *   difference reveals those corners as an artifact while the list scrolls.
+ * The header has no container of its own: the screen draws the colour behind it, and the page alone
+ * once it is folded.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,7 +134,6 @@ fun ChatTopBar(
     onModelSelected: (AiModel) -> Unit,
     onLoadModels: () -> Unit,
     onMindMapClick: () -> Unit = {},
-    scrollBehavior: TopAppBarScrollBehavior? = null,
     headerScrollState: ChatHeaderScrollState? = null
 ) {
     val haptics = rememberHapticFeedback()
@@ -174,24 +168,9 @@ fun ChatTopBar(
     )
     val titleFontWeight = FontWeight(titleWeight)
 
-    // One tone in every scroll and fold state: the same colour as the scaffold behind the bar,
-    // so neither a colour shift nor the bar's bottom corners show while the list scrolls.
-    // Glass: no bar at all, only the buttons. The messages' card is behind them (see ChatContent).
     val glass = glassScope()
-    val containerColor by animateColorAsState(
-        targetValue = when (
-            resolveChatHeaderTone(
-                isEphemeral = isEphemeral,
-                contentScrolledUnder = (scrollBehavior?.state?.contentOffset ?: 0f) < -1f,
-                isCollapsed = isCollapsed
-            )
-        ) {
-            ChatHeaderTone.Ephemeral -> scheme.tertiaryContainer
-            ChatHeaderTone.Standard -> scheme.surfaceContainer
-        },
-        animationSpec = ExpressiveMotion.Effects.color(),
-        label = "chatHeaderContainer"
-    )
+    // The page's own colour would hide the buttons once the header is folded into the page.
+    val buttonColor = if (glass == null && isCollapsed) scheme.surfaceContainerHigh else scheme.surfaceContainerLow
     val contentColor = if (isEphemeral) scheme.onTertiaryContainer else scheme.onSurface
     // Muted text on the ephemeral tertiary bar is resolved against that fill, never an on* role at alpha.
     val mutedColor = if (isEphemeral) scheme.readableMutedOn(scheme.tertiaryContainer) else scheme.onSurfaceVariant
@@ -210,8 +189,7 @@ fun ChatTopBar(
         label = "chatHeaderCover"
     )
     Surface(
-        shape = if (glass != null) RectangleShape else CustomShapes.TopAppBar,
-        color = if (glass != null) Color.Transparent else containerColor,
+        color = Color.Transparent,
         contentColor = contentColor,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -232,7 +210,7 @@ fun ChatTopBar(
                     onClick = { haptics.perform(HapticPattern.CLICK); onNavigateBack() },
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
-                    containerColor = scheme.surfaceContainerLow,
+                    containerColor = buttonColor,
                     contentColor = contentColor
                 )
                 Box(
@@ -309,7 +287,7 @@ fun ChatTopBar(
                         onClick = { haptics.perform(HapticPattern.CLICK); showMenu = true },
                         icon = Icons.Filled.MoreVert,
                         contentDescription = "More options",
-                        containerColor = scheme.surfaceContainerLow,
+                        containerColor = buttonColor,
                         contentColor = if (isEphemeral) scheme.onTertiaryContainer else scheme.onSurfaceVariant
                     )
                     AppDropdownMenu(

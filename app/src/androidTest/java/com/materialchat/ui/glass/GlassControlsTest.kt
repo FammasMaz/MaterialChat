@@ -332,16 +332,13 @@ class GlassControlsTest {
             listState.layoutInfo.visibleItemsInfo.first().offset + listState.layoutInfo.beforeContentPadding
         }
         assertTrue("messages are behind the header", firstVisibleTop < headerBottom())
-        /** The messages' card starts at [top], with round corners: the page's colour is in the very corner. */
-        fun assertCardStartsAt(top: Int, page: Bitmap) {
-            fun near(x: Int, colour: Color): Boolean {
-                val seen = Color(page.getPixel(x, top + 2))
-                return abs(seen.red - colour.red) + abs(seen.green - colour.green) + abs(seen.blue - colour.blue) < 0.03f
+        // Folded, the messages are the whole page: no strip above them and no round corners.
+        picture().let { page ->
+            save(page, "glass-header-folded")
+            for (y in listOf(2, statusBar + 2)) for (x in listOf(2, page.width / 2, page.width - 3)) {
+                assertFalse("page at $x, $y", page.shows(behind, x, y))
             }
-            assertTrue("round corner at $top", near(2, behind) && near(page.width - 3, behind))
-            assertFalse("card at $top", near(page.width / 2, behind))
         }
-        picture().let { save(it, "glass-header-folded"); assertCardStartsAt(statusBar, it) }
 
         // A chat nobody has touched goes back to its end, so a finger moves it first. That unfolds the header.
         compose.onRoot().performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.5f) }
@@ -356,9 +353,42 @@ class GlassControlsTest {
         compose.onNodeWithContentDescription("Weekend plans. Tap to expand header").performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertFalse(header.isCollapsed) }
-        picture().let { save(it, "glass-header-open"); assertCardStartsAt(headerBottom().toInt(), it) }
+        picture().let { save(it, "glass-header-open"); assertCard(it, headerBottom().toInt(), behind) }
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Export").assertExists()
+    }
+
+    /** Without glass too: the card is there under an open header only. */
+    @Test
+    fun theCardGoesWhenTheHeaderFoldsWithoutGlass() {
+        var collapsed by mutableStateOf(false)
+        var behind = Color.Unspecified
+        compose.setContent {
+            Themed(glass = false) {
+                behind = MaterialTheme.colorScheme.tertiaryContainer
+                Box(Modifier.fillMaxSize().background(behind)) {
+                    Chat(LazyListState(), headerHeight = 100.dp, headerCollapsed = collapsed)
+                }
+            }
+        }
+        compose.waitForIdle()
+        val top = with(compose.density) { 100.dp.roundToPx() }
+        assertCard(picture(), top, behind)
+        collapsed = true
+        compose.waitForIdle()
+        val page = picture()
+        for (x in listOf(2, page.width / 2, page.width - 3)) assertFalse("page at $x", page.shows(behind, x, top + 2))
+    }
+
+    private fun Bitmap.shows(colour: Color, x: Int, y: Int): Boolean {
+        val seen = Color(getPixel(x, y))
+        return abs(seen.red - colour.red) + abs(seen.green - colour.green) + abs(seen.blue - colour.blue) < 0.03f
+    }
+
+    /** The messages' card starts at [top], with round corners: what is [behind] it shows in the very corners. */
+    private fun assertCard(page: Bitmap, top: Int, behind: Color) {
+        assertTrue("round corner at $top", page.shows(behind, 2, top + 2) && page.shows(behind, page.width - 3, top + 2))
+        assertFalse("card at $top", page.shows(behind, page.width / 2, top + 2))
     }
 
     /** Glass draws on its page, so a menu, a sheet and a scrolling list must fall back to solid controls. */

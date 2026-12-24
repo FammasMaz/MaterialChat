@@ -527,16 +527,6 @@ object CustomShapes {
     val Pill = RoundedCornerShape(50)
 
     /**
-     * Shape for top app bar (when using shape).
-     */
-    val TopAppBar = RoundedCornerShape(
-        topStart = 0.dp,
-        topEnd = 0.dp,
-        bottomStart = 24.dp,
-        bottomEnd = 24.dp
-    )
-
-    /**
      * Shape for search bar - fully rounded pill shape.
      */
     val SearchBar = RoundedCornerShape(32.dp)
