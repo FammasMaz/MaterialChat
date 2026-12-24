@@ -623,14 +623,8 @@ fun ChatScreen(
                             else -> VsQuestion.NONE
                         },
                         onLoadModels = { viewModel.loadModels() },
-                        onSwitch = { model ->
-                            isModelCardOpen = false
-                            viewModel.changeModel(model)
-                        },
-                        onStartVs = { first, second ->
-                            isModelCardOpen = false
-                            viewModel.startVs(first, second)
-                        },
+                        onSwitch = viewModel::changeModel,
+                        onStartVs = viewModel::startVs,
                         onDismiss = { isModelCardOpen = false }
                     )
                 }

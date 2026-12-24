@@ -20,10 +20,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -35,7 +40,6 @@ import com.materialchat.ui.theme.CustomShapes
 import com.materialchat.ui.theme.ExpressiveMotion
 import kotlinx.coroutines.launch
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.sin
 
 /**
@@ -57,24 +61,33 @@ fun FollowSwitch(
     val fill = MaterialTheme.colorScheme.primary
     val onFill = MaterialTheme.colorScheme.onPrimary
     val onTrack = MaterialTheme.colorScheme.onSurfaceVariant
-    val position = { pagerState.currentPage + pagerState.currentPageOffsetFraction }
+
+    fun DrawScope.drawFilledPart(color: Color, blendMode: BlendMode = BlendMode.SrcOver) {
+        val width = size.width / labels.size
+        val at = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, labels.lastIndex.toFloat())
+        val start = if (layoutDirection == LayoutDirection.Ltr) at * width else size.width - (at + 1) * width
+        val between = sin(PI.toFloat() * (at - at.toInt()))
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(start, 0f),
+            size = Size(width, size.height),
+            cornerRadius = CornerRadius(size.height / 2 * (1f - between / 2)),
+            blendMode = blendMode
+        )
+    }
 
     Row(
         modifier = modifier
             .height(IntrinsicSize.Min)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest, CustomShapes.Pill)
             .padding(4.dp)
-            .drawBehind {
-                val width = size.width / labels.size
-                val at = position().coerceIn(0f, labels.lastIndex.toFloat())
-                val start = if (layoutDirection == LayoutDirection.Ltr) at * width else size.width - (at + 1) * width
-                val between = sin(PI.toFloat() * (at - at.toInt()))
-                drawRoundRect(
-                    color = fill,
-                    topLeft = Offset(start, 0f),
-                    size = Size(width, size.height),
-                    cornerRadius = CornerRadius(size.height / 2 * (1f - between / 2))
-                )
+            .drawBehind { drawFilledPart(fill) }
+            // A layer of its own holds the words only: they change colour exactly where the filled
+            // part covers them, so they can be read all the way.
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawFilledPart(onFill, BlendMode.SrcAtop)
             }
             .selectableGroup(),
         verticalAlignment = Alignment.CenterVertically
@@ -98,12 +111,11 @@ fun FollowSwitch(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
-                val share = (1f - abs(position() - page)).coerceIn(0f, 1f)
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = lerp(onTrack, onFill, share),
+                    color = onTrack,
                     textAlign = TextAlign.Center,
                     maxLines = 1
                 )

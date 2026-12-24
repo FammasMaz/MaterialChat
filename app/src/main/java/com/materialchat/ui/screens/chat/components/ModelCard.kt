@@ -10,14 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,6 +38,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -49,12 +47,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -78,6 +76,7 @@ import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveShapes
 import com.materialchat.ui.theme.SquircleShape
 import com.materialchat.ui.util.ModelNameParser
+import kotlinx.coroutines.launch
 
 /** What a vs would ask right now. */
 enum class VsQuestion { DRAFT, LAST_QUESTION, NONE }
@@ -119,19 +118,19 @@ fun ModelCard(
         models.distinctBy { it.id }.splitByRecentUse(usedModels) { it.id }
     }
     val pagerState = rememberPagerState { 2 }
-    val density = LocalDensity.current
-    val keyboard = WindowInsets.ime.getBottom(density)
-    val navigationBar = WindowInsets.navigationBars.getBottom(density)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
 
-    AppBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = with(density) { (keyboard - navigationBar).coerceAtLeast(0).toDp() })
-        ) {
+    /** Does it at once, while the card slides out. */
+    fun closeAnd(action: () -> Unit) {
+        if (sheetState.targetValue == SheetValue.Hidden) return
+        action()
+        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+    }
+
+    AppBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        // The sheet itself makes room for the keyboard.
+        Column(modifier = Modifier.fillMaxWidth()) {
             FollowSwitch(
                 pagerState = pagerState,
                 labels = listOf("Switch", "Vs"),
@@ -154,14 +153,14 @@ fun ModelCard(
                         choices = choices,
                         showsNiceNames = showsNiceNames,
                         initialProvider = provider,
-                        onSwitch = onSwitch
+                        onSwitch = { model -> closeAnd { onSwitch(model) } }
                     )
                     else -> VsPage(
                         currentModel = currentModel,
                         choices = choices,
                         showsNiceNames = showsNiceNames,
                         question = question,
-                        onStart = onStartVs
+                        onStart = { first, second -> closeAnd { onStartVs(first, second) } }
                     )
                 }
             }

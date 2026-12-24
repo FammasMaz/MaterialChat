@@ -163,6 +163,8 @@ class ChatVsManagerTest {
         assertNotNull("total time", reply.totalDurationMs)
         assertTrue("token count", reply.generatedTokenCount!! > 0)
 
+        assertEquals("the chat goes on with the winner", TWO, conversations.getValue(CHAT).modelName)
+
         val version = conversations.values.single { it.id != CHAT }
         assertEquals(CHAT, version.parentId)
         assertEquals(messages.first { it.conversationId == CHAT }.id, version.branchSourceMessageId)

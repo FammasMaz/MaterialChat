@@ -458,6 +458,10 @@ class ChatVsManager @Inject constructor(
             )
         }
         conversationRepository.addMessage(message(slot, record.replyId, conversationId))
+        // Here and not on the screen, which may be closed right after the vote.
+        if (outcome == ChatVsOutcome.WON) {
+            conversationRepository.updateConversationModel(conversationId, contenders[slot].modelName)
+        }
         states.update {
             it + (conversationId to ChatVsState(
                 result = ChatVsResult(record.replyId, outcome, contenders.map { side -> side.modelName }, slot),

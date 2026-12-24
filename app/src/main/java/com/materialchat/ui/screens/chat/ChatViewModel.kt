@@ -303,7 +303,7 @@ class ChatViewModel @Inject constructor(
                             )
                         }
 
-                        val messageItems = filteredMessages.mapIndexed { index, message ->
+                        val storedItems = filteredMessages.mapIndexed { index, message ->
                             val openVs = vs?.open?.takeIf { it.replyId == message.id }
                             MessageUiItem(
                                 message = message,
@@ -315,7 +315,6 @@ class ChatViewModel @Inject constructor(
                                 showActions = message.role == MessageRole.ASSISTANT ||
                                         message.role == MessageRole.USER,
                                 groupPosition = resolveGroupPosition(filteredMessages, index),
-                                siblingInfo = answerVersions[answeredQuestionId(filteredMessages, index)],
                                 showModelLabel = message.modelName != null &&
                                         message.modelName != conversation.modelName,
                                 isErrored = openVs == null && isErroredReply(
@@ -357,6 +356,8 @@ class ChatViewModel @Inject constructor(
                             lastHistoryTokensValue
                         }
                         if (observedId != activeConversationId.value) return@collect
+                        // Only now: another version may have been stored during the count above.
+                        val messageItems = storedItems.withAnswerVersions()
                         // The same count typing needs: without it the first key press after every
                         // change of the chat counted all its words again on the main thread.
                         historyTokensMemo = messageItems to historyTokens
@@ -1239,6 +1240,10 @@ class ChatViewModel @Inject constructor(
      * Changes the model for this conversation.
      */
     fun changeModel(model: AiModel) {
+        changeModel(model, saysSo = true)
+    }
+
+    private fun changeModel(model: AiModel, saysSo: Boolean) {
         if ((_uiState.value as? ChatUiState.Success)?.isStreaming != false) return
         viewModelScope.launch {
             try {
@@ -1257,7 +1262,7 @@ class ChatViewModel @Inject constructor(
                     appPreferences.setLastUsedModel(model.id)
                 }
 
-                _events.emit(ChatEvent.ModelChanged(model.name))
+                if (saysSo) _events.emit(ChatEvent.ModelChanged(model.name))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1353,8 +1358,10 @@ class ChatViewModel @Inject constructor(
                 val state = _uiState.value as? ChatUiState.Success
                 if (winner != null && state?.conversationId == conversationId && state.modelName != winner) {
                     val provider = getConversationsUseCase.getConversation(conversationId)?.providerId ?: return@launch
+                    // The line under the answer says who won; a second notice would only cover it.
                     changeModel(
-                        state.availableModels.find { it.id == winner } ?: AiModel(id = winner, providerId = provider)
+                        state.availableModels.find { it.id == winner } ?: AiModel(id = winner, providerId = provider),
+                        saysSo = false
                     )
                 }
             } catch (e: CancellationException) {
@@ -1710,14 +1717,14 @@ class ChatViewModel @Inject constructor(
 
     /** Puts [answerVersions] on the messages already on screen. */
     private fun refreshSiblingInfoInState() {
-        updateSuccess { state ->
-            val messages = state.messages.map { it.message }
-            state.copy(
-                messages = state.messages.mapIndexed { index, item ->
-                    val versions = answerVersions[answeredQuestionId(messages, index)]
-                    if (item.siblingInfo == versions) item else item.copy(siblingInfo = versions)
-                }
-            )
+        updateSuccess { state -> state.copy(messages = state.messages.withAnswerVersions()) }
+    }
+
+    private fun List<MessageUiItem>.withAnswerVersions(): List<MessageUiItem> {
+        val messages = map { it.message }
+        return mapIndexed { index, item ->
+            val versions = answerVersions[answeredQuestionId(messages, index)]
+            if (item.siblingInfo == versions) item else item.copy(siblingInfo = versions)
         }
     }
 

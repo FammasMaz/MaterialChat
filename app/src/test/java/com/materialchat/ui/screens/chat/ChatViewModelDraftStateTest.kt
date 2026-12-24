@@ -256,6 +256,26 @@ class ChatViewModelDraftStateTest(private val fusion: Boolean) {
     }
 
     @Test
+    fun `another version stored while the chat is being read still gets its switcher`() = runTest {
+        messages.value = listOf(
+            Message(id = "q", conversationId = conversation.id, role = MessageRole.USER, content = "question"),
+            Message(id = "a", conversationId = conversation.id, role = MessageRole.ASSISTANT, content = "answer")
+        )
+        val branches = MutableStateFlow<List<Conversation>>(emptyList())
+        every { repository.observeBranches(conversation.id) } returns branches
+        coEvery { repository.getBranches(conversation.id) } answers { branches.value }
+        val (viewModel, io) = createViewModel()
+
+        pauseObservation(io)
+        branches.value = listOf(conversation.copy(id = "branch", parentId = conversation.id, branchSourceMessageId = "q"))
+        runCurrent()
+        io.resume()
+        runCurrent()
+
+        assertEquals(2, state(viewModel).messages.last().siblingInfo?.totalCount)
+    }
+
+    @Test
     fun `regenerating does not ask for a scroll while the old answer is still stored`() = runTest {
         val question = Message(id = "q", conversationId = conversation.id, role = MessageRole.USER, content = "question")
         val answer = Message(id = "a", conversationId = conversation.id, role = MessageRole.ASSISTANT, content = "answer")

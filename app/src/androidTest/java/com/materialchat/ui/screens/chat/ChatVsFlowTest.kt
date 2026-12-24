@@ -23,8 +23,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
-import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
@@ -60,6 +59,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -77,6 +77,7 @@ import org.junit.runner.RunWith
 /** The model card and a vs, on the real chat screen with a real database and made-up models. */
 @RunWith(AndroidJUnit4::class)
 class ChatVsFlowTest {
+    /** The v2 rule queues what the screen starts, as the app does. The old one runs it at once, even in the middle of a layout. */
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -123,8 +124,13 @@ class ChatVsFlowTest {
     @After
     fun tearDown(): Unit = runBlocking {
         gate.complete(Unit)
+        // The next test starts only once the phone is back to normal.
+        instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_0)
         instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
         shell("settings put system font_scale 1.0")
+        withTimeout(TIMEOUT) {
+            while (context.resources.configuration.run { fontScale > 1f || screenWidthDp > screenHeightDp }) delay(50)
+        }
         val job = applicationScope.coroutineContext[Job]!!
         applicationScope.cancel()
         withTimeout(TIMEOUT) { job.join() }
@@ -144,7 +150,9 @@ class ChatVsFlowTest {
         compose.onNode(hasSetTextAction() and hasText("Search models")).performTextInput("mini")
         compose.waitForIdle()
         row("Claude Sonnet 4.5").assertDoesNotExist()
-        row("Gemini 2.5 Pro").performTouchInput { click() }
+        rest(500)
+        save("light-switch-search")
+        row("Gemini 2.5 Pro").assertIsDisplayed().performTouchInput { click() }
 
         until("the chat uses the picked model") { runBlocking { conversations.getConversation(CHAT) }!!.modelName == GEMINI }
         until("the card is gone") { !exists("Switch") }
@@ -179,7 +187,7 @@ class ChatVsFlowTest {
         until("the card is gone") { !exists("Ask both") }
         assertFalse("a first word shows", exists("Two days in", substring = true))
         listOf(GPT, CLAUDE).forEach { model -> assertEquals(listOf(QUESTION), asked.first { it.first == model }.second) }
-        compose.mainClock.advanceTimeBy(1_500)
+        rest(1_500)
         save("$look-3-waiting")
 
         letThemAnswer()
@@ -322,20 +330,18 @@ class ChatVsFlowTest {
 
     @Test
     fun turningThePhoneKeepsTheCardAndTheChoice() {
-        val restoration = StateRestorationTester(compose)
-        viewModel = app.viewModel(CHAT)
-        restoration.setContent { Themed(dark = false, glass = false) { ChatScreen(onNavigateBack = {}, viewModel = viewModel) } }
-        until("the chat is open") { viewModel.uiState.value is ChatUiState.Success }
+        fun aboveAndInTheList(name: String) =
+            compose.onAllNodes(hasText(name) and isSelectable()).fetchSemanticsNodes().size == 2
+        openChat()
         openVsPage()
         row("Gemini 2.5 Pro").performTouchInput { click() }
-        compose.waitForIdle()
+        until("the opponent is picked") { aboveAndInTheList("Gemini 2.5 Pro") }
 
-        restoration.emulateSavedInstanceStateRestore()
+        // What turning the phone does. A tester that only imitates it does not reach into the sheet.
+        compose.activityRule.scenario.recreate()
+        showChat()
         until("the vs page is still open") { shows("Ask both") }
-        assertEquals(
-            "the picked opponent is still there, above and in the list",
-            2, compose.onAllNodes(hasText("Gemini 2.5 Pro") and isSelectable()).fetchSemanticsNodes().size
-        )
+        until("the picked opponent is still there") { aboveAndInTheList("Gemini 2.5 Pro") }
         compose.onNodeWithText("Ask both").assertIsNotEnabled()
     }
 
@@ -355,7 +361,7 @@ class ChatVsFlowTest {
 
         val cell = compose.onNodeWithText("$word number 2")
         val before = cell.fetchSemanticsNode().positionInRoot.x
-        cell.performTouchInput { swipeLeft() }
+        compose.onNodeWithText("$word number 1").performTouchInput { swipeLeft(startX = centerX, endX = left) }
         compose.waitForIdle()
         assertTrue("the table moves, not the page", cell.fetchSemanticsNode().positionInRoot.x < before - 20f)
         compose.onNodeWithContentDescription("Answer A").assertIsSelected()
@@ -370,14 +376,14 @@ class ChatVsFlowTest {
         until("the text is large") { compose.activity.resources.configuration.fontScale > 1.4f }
         instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_90)
         until("the phone lies on its side") { compose.activity.resources.configuration.let { it.screenWidthDp > it.screenHeightDp } }
+        runBlocking { conversations.addMessage(Message(conversationId = CHAT, role = MessageRole.USER, content = QUESTION)) }
         openChat()
         openCard()
         save("light-landscape-large-switch")
         compose.onNodeWithContentDescription("Vs: ask two models").performClick()
         until("the vs page is open") { shows("Ask both") }
         save("light-landscape-large-vs")
-        runBlocking { conversations.addMessage(Message(conversationId = CHAT, role = MessageRole.USER, content = QUESTION)) }
-        until("there is a question") { exists("Both answer your last question again.", substring = true) }
+        assertTrue(exists("Both answer your last question again.", substring = true))
         askBoth()
         until("both answers are there") { exists("Which answer is better?") }
         compose.waitForIdle()
@@ -417,6 +423,21 @@ class ChatVsFlowTest {
         }
     }
 
+    @Test
+    fun largeTextInDarkWithGlass() {
+        shell("settings put system font_scale 1.5")
+        until("the text is large") { compose.activity.resources.configuration.fontScale > 1.4f }
+        openChat(dark = true, glass = true)
+        startVs { save("dark-glass-large-vs") }
+        until("both answers are there") { exists("Which answer is better?") }
+        compose.waitForIdle()
+        save("dark-glass-large-answers")
+        scrollToTheEnd()
+        save("dark-glass-large-buttons")
+        vote("A is better")
+        until("the vote is in") { exists("You picked A.", substring = true) }
+    }
+
     private fun startApp() {
         app = RealChat(
             context, database, conversations, ProviderRepositoryImpl(database.providerDao(), EncryptedPreferences(context)),
@@ -444,21 +465,28 @@ class ChatVsFlowTest {
     )
 
     private fun openChat(dark: Boolean = false, glass: Boolean = false) {
-        compose.setContent {
-            Themed(dark, glass) {
-                screen?.let { ChatScreen(onNavigateBack = {}, viewModel = it) }
-            }
-        }
+        showChat(dark, glass)
         openAgain()
+    }
+
+    private fun showChat(dark: Boolean = false, glass: Boolean = false) = compose.setContent {
+        Themed(dark, glass) {
+            screen?.let { ChatScreen(onNavigateBack = {}, viewModel = it) }
+        }
     }
 
     private fun openAgain() {
         viewModel = app.viewModel(CHAT)
         compose.runOnIdle { screen = viewModel }
-        until("the chat is open") { viewModel.uiState.value is ChatUiState.Success && exists("GPT 5") }
+        until("the chat is open") { viewModel.uiState.value is ChatUiState.Success && exists("Weekend plans") }
     }
 
     private fun openCard() {
+        // On a low screen the header starts folded, with the chip inside.
+        if (!exists("GPT 5")) {
+            compose.onNodeWithContentDescription("Weekend plans. Tap to expand header").performClick()
+            until("the header is open") { shows("GPT 5") }
+        }
         compose.onNodeWithText("GPT 5").performClick()
         until("the card is open") { shows("Search models") && shows("Recent") }
         compose.waitForIdle()
@@ -471,9 +499,10 @@ class ChatVsFlowTest {
         compose.waitForIdle()
     }
 
-    private fun startVs() {
+    private fun startVs(onCard: () -> Unit = {}) {
         compose.onNode(hasSetTextAction()).performTextInput(QUESTION)
         openVsPage()
+        onCard()
         askBoth()
     }
 
@@ -575,6 +604,16 @@ class ChatVsFlowTest {
             compose.mainClock.advanceTimeByFrame()
             Thread.sleep(10)
         }
+    }
+
+    /** Lets the screen move and draw for [millis] while something on it never comes to rest. */
+    private fun rest(millis: Long) {
+        repeat((millis / 16).toInt()) {
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(16)
+        }
+        // A hosted phone draws well behind the clock.
+        Thread.sleep(2_000)
     }
 
     private fun shell(command: String) {
