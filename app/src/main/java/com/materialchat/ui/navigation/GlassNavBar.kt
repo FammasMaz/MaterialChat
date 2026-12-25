@@ -1,10 +1,5 @@
 package com.materialchat.ui.navigation
 
-import com.materialchat.ui.screens.conversations.HomeListInsets
-import com.materialchat.ui.glass.fadeToPage
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Spacer
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.glass.GlassPourItem
 import com.materialchat.ui.glass.GlassPourMenu
@@ -148,22 +143,6 @@ private class TabPill {
         val Ahead: AnimationSpec<Float> = spring(dampingRatio = 0.7f, stiffness = 700f)
         val Behind: AnimationSpec<Float> = spring(dampingRatio = 0.8f, stiffness = 300f)
     }
-}
-
-/** The end of the page behind the glass bar: it fades there, so no half words show around the bar. */
-@Composable
-internal fun GlassNavBarFade(visible: Boolean, modifier: Modifier = Modifier) {
-    val shown = animateFloatAsState(if (visible) 1f else 0f, ExpressiveMotion.Effects.alpha(), label = "glassNavBarFade")
-    val page = MaterialTheme.colorScheme.surfaceContainerLow
-    Spacer(
-        modifier
-            .fillMaxWidth()
-            .graphicsLayer { alpha = shown.value }
-            // Down to the edge of the screen, under Android's own bar too.
-            .drawBehind { fadeToPage(page, from = 0f, until = 56.dp.toPx()) }
-            .navigationBarsPadding()
-            .height(HomeListInsets.ToolbarBottomMargin + BarHeight + 16.dp)
-    )
 }
 
 /**

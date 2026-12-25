@@ -7,7 +7,6 @@ import com.materialchat.ui.glass.GlassHost
 import com.materialchat.ui.glass.GlassSupported
 import com.materialchat.ui.glass.glassScope
 import com.materialchat.ui.navigation.GlassNavBar
-import com.materialchat.ui.navigation.GlassNavBarFade
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import com.materialchat.ui.whatsnew.WhatsNewSheet
@@ -466,7 +465,6 @@ fun MaterialChatApp(
             }
         }
         val glass = glassScope()
-        if (glass != null) GlassNavBarFade(visible = showBottomBar, modifier = Modifier.align(Alignment.BottomCenter))
         glass?.GlassNavBar(
             visible = showBottomBar,
             currentRoute = currentRoute,

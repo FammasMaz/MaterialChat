@@ -1,6 +1,5 @@
 package com.materialchat.ui.screens.chat
 
-import com.materialchat.ui.glass.fadeToPage
 import androidx.compose.runtime.CompositionLocalProvider
 import com.materialchat.ui.screens.chat.components.MessageOrigin
 import com.materialchat.ui.screens.chat.components.LocalMessageOrigin
@@ -1161,8 +1160,10 @@ internal fun ChatContent(
                     .fillMaxWidth()
                     .onSizeChanged { belowListPx = it.height }
                     .drawBehind {
-                        // Quiets the messages before they reach the glass, instead of cutting a line in half.
-                        if (glassControls) fadeToPage(page, from = -16.dp.toPx(), until = 40.dp.toPx())
+                        // Quiets the messages behind the glass, most at the very bottom.
+                        if (glassControls) {
+                            drawRect(Brush.verticalGradient(listOf(page.copy(alpha = 0f), page.copy(alpha = 0.7f))))
+                        }
                     }
             ) {
             // Fusion progress view - shows real-time per-model streaming during fusion

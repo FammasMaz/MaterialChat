@@ -1,7 +1,5 @@
 package com.materialchat.ui.glass
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.luminance
 import android.graphics.Color as AndroidColor
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -64,11 +62,9 @@ internal val GlassEdgeShaderSource = """
     uniform float4 tint;
     uniform float extrusion;
     uniform float bevelWidth;
-    uniform float2 hairline;
     uniform float edgeWidth;
     uniform float3 glow;
     uniform float glowRadius;
-    uniform float topLight;
 
     float heightAt(float d) {
         float t = 1.0 - clamp(d / bevelWidth, 0.0, 1.0);
@@ -100,11 +96,9 @@ internal val GlassEdgeShaderSource = """
             float fade = 1.0 - smoothstep(0.5, 1.0, d / (bevelWidth * $GLASS_EDGE_REACH));
             float axis = dot(away, float2(0.70710678));
             float rim = (1.0 - n.z) * (0.15 + 0.85 * axis * axis * axis * axis) * fade;
-            float below = 0.5 + 0.5 * dot(away, float2(0.35, 0.94));
-            shade = (1.0 - smoothstep(0.0, edgeWidth, d)) * mix(hairline.x, hairline.y, below) + 0.05 * fade * below;
+            float inside = smoothstep(0.0, edgeWidth, d);
+            shade = 0.16 * clamp(1.0 - inside + 0.6 * max(n.y, 0.0) * fade, 0.0, 1.0);
             light = rim * (1.0 - smoothstep(0.0, edgeWidth, edgeWidth - d) * 0.6);
-            light += topLight * (1.0 - below) * (1.0 - below)
-                * smoothstep(edgeWidth * 0.6, edgeWidth * 1.2, d) * (1.0 - smoothstep(edgeWidth * 1.4, edgeWidth * 2.4, d));
         }
         float alpha = clamp(max(mix(tint.a, 1.0, shade), light), 0.0, 1.0);
         float3 lit = clamp(tint.rgb * tint.a * (1.0 - shade) + light, 0.0, alpha);
@@ -123,16 +117,8 @@ private object GlassEdge {
 
 /** Draws one rounded rect of glass on a plain page. [parts] limits it to the places that have something to draw. */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun DrawScope.drawGlassEdge(
-    shape: GlassBounds,
-    appearance: GlassAppearance,
-    darkPage: Boolean,
-    parts: List<Rect>? = null,
-    strength: Float = 1f
-) {
+private fun DrawScope.drawGlassEdge(shape: GlassBounds, appearance: GlassAppearance, parts: List<Rect>? = null) {
     with(GlassEdge.shader) {
-        setGlassEdgeLight(darkPage, strength)
-        setFloatUniform("topLight", GLASS_TOP_LIGHT * strength)
         setFloatUniform("center", shape.center.x, shape.center.y)
         setFloatUniform("halfSize", shape.halfSize.width, shape.halfSize.height)
         setFloatUniform("radii", shape.cornerRadii.run { floatArrayOf(topLeft, topRight, bottomRight, bottomLeft) })
@@ -151,14 +137,14 @@ private fun DrawScope.drawGlassEdge(
 
 /** Draws [shapes] as glass on a plain page. */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-internal fun DrawScope.drawFlatGlass(shapes: List<GlassBounds>, appearance: GlassAppearance, darkPage: Boolean) {
+internal fun DrawScope.drawFlatGlass(shapes: List<GlassBounds>, appearance: GlassAppearance) {
     // Only shapes that melt into each other, or have lobes, need the big shader.
     if (shapes.all { it.mergeRadius <= 0f && it.wave == null }) {
-        for (shape in shapes) drawGlassEdge(shape, appearance, darkPage)
+        for (shape in shapes) drawGlassEdge(shape, appearance)
         return
     }
     val shader = FlatGlass.shader
-    shader.setGlassAppearanceUniforms(this, appearance, darkPage)
+    shader.setGlassAppearanceUniforms(this, appearance)
     shader.setGlassGeometryUniforms(shapes, Offset.Zero)
     shader.setGlassGlowUniform(shapes.glow(), Offset.Zero)
     val all = shapes.around(shapes.maxOf { it.mergeRadius } + 2.dp.toPx())
@@ -177,7 +163,7 @@ internal fun DrawScope.drawFlatGlass(shapes: List<GlassBounds>, appearance: Glas
 @Composable
 fun Modifier.glassSheen(shape: Shape, interactionSource: InteractionSource? = null): Modifier =
     if (LocalGlassControls.current && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        this then GlassSheenElement(shape, interactionSource, MaterialTheme.colorScheme.surface.luminance() < 0.5f)
+        this then GlassSheenElement(shape, interactionSource)
     } else {
         this
     }
@@ -185,19 +171,17 @@ fun Modifier.glassSheen(shape: Shape, interactionSource: InteractionSource? = nu
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private data class GlassSheenElement(
     val shape: Shape,
-    val interactionSource: InteractionSource?,
-    val darkPage: Boolean
+    val interactionSource: InteractionSource?
 ) : ModifierNodeElement<GlassSheenNode>() {
-    override fun create() = GlassSheenNode(shape, interactionSource, darkPage)
+    override fun create() = GlassSheenNode(shape, interactionSource)
 
-    override fun update(node: GlassSheenNode) = node.update(shape, interactionSource, darkPage)
+    override fun update(node: GlassSheenNode) = node.update(shape, interactionSource)
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class GlassSheenNode(
     private var shape: Shape,
-    private var interactionSource: InteractionSource?,
-    private var darkPage: Boolean
+    private var interactionSource: InteractionSource?
 ) : Modifier.Node(), DrawModifierNode {
     private val press = Animatable(0f)
     private var pressedAt = Offset.Zero
@@ -209,9 +193,8 @@ private class GlassSheenNode(
         watching = null
     }
 
-    fun update(shape: Shape, interactionSource: InteractionSource?, darkPage: Boolean) {
+    fun update(shape: Shape, interactionSource: InteractionSource?) {
         this.shape = shape
-        this.darkPage = darkPage
         if (interactionSource !== this.interactionSource) {
             this.interactionSource = interactionSource
             watch()
@@ -249,12 +232,9 @@ private class GlassSheenNode(
         )
         // At rest only the edge has something to draw, and a long reply is mostly not edge.
         val parts = if (glass.glow != null) null else edgeParts(size, corners, appearance.bevelWidth.toPx() * GLASS_EDGE_REACH + 1f)
-        drawGlassEdge(glass, appearance, darkPage, parts, SheenStrength)
+        drawGlassEdge(glass, appearance, parts)
     }
 }
-
-/** A page full of rows and bubbles wears its edges more quietly than one floating button. */
-private const val SheenStrength = 0.6f
 
 /** Glass taller than this keeps the bevel of this height: a card is a sheet, not a pillow. */
 private val SheenHeight = 56.dp
