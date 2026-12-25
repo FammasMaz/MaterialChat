@@ -1,3 +1,7 @@
+## 2.54.1 | 2026-12-25
+Fixed
+- Glass controls look like they did in 2.53.1 again. The new look from 2.54.0 is gone.
+
 ## 2.54.0 | 2026-12-25
 New
 - Tap the model name in a chat for a new card. Switch the model there, or swipe to Vs and let two models answer the same question.
