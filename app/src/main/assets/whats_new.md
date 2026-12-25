@@ -1,3 +1,17 @@
+## 2.54.0 | 2026-12-25
+New
+- Tap the model name in a chat for a new card. Switch the model there, or swipe to Vs and let two models answer the same question.
+- In a Vs you see both answers without names. Vote, and the chat goes on with the better one. The other answer is still there.
+- The models you used last are at the top of every model list.
+Improved
+- Glass controls look better: soft shadows under them, light from above, and no more rainbow colours along straight edges.
+- With glass on, messages fade out softly before the message box and the bottom bar, instead of being cut off.
+- Scrolling with glass controls on is faster.
+Fixed
+- With glass controls, pills in Settings and Insights no longer have a second outline around them.
+- The small arrow button on provider cards keeps its round end.
+- Rows of pills no longer touch each other in Model assignments and the Arena.
+
 ## 2.53.1 | 2026-12-24
 Fixed
 - MaterialChat keeps working as your phone's assistant after an app update. No more switching to Google and back.
