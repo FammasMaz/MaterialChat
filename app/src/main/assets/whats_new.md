@@ -1,9 +1,3 @@
-## 2.56.0 | 2026-12-29
-New
-- Compare two models from the + next to the message box. Pick two, and your next message goes to both.
-Improved
-- The swap button under a reply opens the same card: redo it with another model, or let two models answer again.
-
 ## 2.55.0 | 2026-12-29
 New
 - Compare two models from the + next to the message box. Pick two, and your next message goes to both.
