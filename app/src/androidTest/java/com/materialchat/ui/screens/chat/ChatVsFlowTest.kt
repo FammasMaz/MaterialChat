@@ -33,7 +33,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipe
-import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -71,6 +70,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -320,13 +320,8 @@ class ChatVsFlowTest {
     private fun pickTwoFromThePlusMenu(glass: Boolean, onStep: (String) -> Unit = {}) {
         compose.onNodeWithContentDescription("Photos and models").performClick()
         until("the + menu is open") { shows("Compare models") }
-        // The keyboard may be on its way out, and the menu has to come along with its button. A menu
-        // of glass is part of the page; the other one is a window, which can stay behind.
-        fun place(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().let { it.positionOnScreen.y to it.size.height }
-        if (glass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) until("the menu stands right above its button") {
-            val (menuTop, menuHeight) = place(compose.onNodeWithText("Compare models"))
-            val gap = place(compose.onNodeWithContentDescription("Photos and models")).first - (menuTop + menuHeight)
-            gap in 0f..compose.density.run { 40.dp.toPx() }
+        if (glass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            until("the menu stands right above its button") { gapUnder("Compare models", "Photos and models") in 0f..40f }
         }
         rest(300)
         onStep("1-menu")
@@ -337,6 +332,51 @@ class ChatVsFlowTest {
         onStep("2-card")
         compose.onNodeWithText("Use these two").performClick()
         until("the two wait above the message box") { shows("GPT 5 vs Claude Sonnet 4.5") && !exists("Use these two") }
+    }
+
+    /**
+     * A new chat opens the keyboard, and a menu closes it again. Whenever the tap comes, the menu ends up at
+     * its button. Without glass a menu is a window, and that could stop halfway.
+     */
+    @Test
+    fun theMenusStayAtTheirButtonsWhileTheKeyboardMoves() {
+        // Before Android 11 the window of this test resizes for the keyboard; the app's own never does.
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+        showChat()
+        val astray = mutableListOf<String>()
+        fun frames(count: Int) = repeat(count) {
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(16)
+        }
+        for (round in 0 until 12) {
+            compose.runOnIdle { screen = null }
+            openAgain()
+            val (button, item) =
+                if (round % 2 == 0) "Photos and models" to "Compare models"
+                else "Reasoning: ${success().reasoningEffort.displayName}" to ReasoningEffort.MAX.displayName
+            frames(round / 2 * 8)
+            compose.onNodeWithContentDescription(button).performClick()
+            // Time for the keyboard to come and go.
+            frames(120)
+            val end = SystemClock.uptimeMillis() + 3_000
+            var gap = gapUnder(item, button)
+            while (gap !in 0f..40f && SystemClock.uptimeMillis() < end) {
+                frames(5)
+                gap = gapUnder(item, button)
+            }
+            if (gap !in 0f..40f) {
+                save("astray-$round")
+                astray += "round $round: $item is $gap dp above its button"
+            }
+        }
+        assertTrue(astray.joinToString("; "), astray.isEmpty())
+    }
+
+    /** Room between an [item] of a menu and the button below it, in dp. */
+    private fun gapUnder(item: String, button: String): Float {
+        val above = compose.onNodeWithText(item).fetchSemanticsNode()
+        val below = compose.onNodeWithContentDescription(button).fetchSemanticsNode()
+        return (below.positionOnScreen.y - above.positionOnScreen.y - above.size.height) / compose.density.density
     }
 
     @Test
