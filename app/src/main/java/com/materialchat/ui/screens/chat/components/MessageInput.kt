@@ -333,7 +333,12 @@ fun MessageInput(
                 animationSpec = ExpressiveMotion.Spatial.shapeMorph(),
                 label = "imageActionPlusRotation"
             )
-            Box(Modifier.glassPourButton(plusPour)) {
+            val plusMenuPlace = rememberMenuPlace(
+                offset = popupOffset(with(density) { (48.dp + 12.dp).roundToPx() }, glass != null, endAligned = false),
+                endAligned = false,
+                open = imageActionMenuExpanded
+            )
+            Box(Modifier.glassPourButton(plusPour).menuButton(plusMenuPlace)) {
                 InputShapeButton(
                     icon = Icons.Filled.Add,
                     contentDescription = "Photos and models",
@@ -395,6 +400,7 @@ fun MessageInput(
 
                 ImageActionMenu(
                     expanded = imageActionMenuExpanded,
+                    place = plusMenuPlace,
                     onDismiss = { imageActionMenuExpanded = false },
                     onAttachImage = {
                         imageActionMenuExpanded = false
@@ -722,6 +728,7 @@ private fun PourLabel(icon: ImageVector, label: String) {
 @Composable
 private fun ImageActionMenu(
     expanded: Boolean,
+    place: MenuPlace,
     onDismiss: () -> Unit,
     onAttachImage: () -> Unit,
     onTakePhoto: () -> Unit,
@@ -744,7 +751,6 @@ private fun ImageActionMenu(
     LaunchedEffect(expanded) { open = expanded }
 
     val density = LocalDensity.current
-    val menuAnchorOffset = with(density) { (48.dp + 12.dp).roundToPx() }
     // Reveal reads as the menu growing out of the + button: it scales from the button's
     // bottom-start corner on the spatial spring, and the group's outer corner relaxes from the
     // button's roundness to the group's 20dp as it lands.
@@ -773,8 +779,7 @@ private fun ImageActionMenu(
     val pageHasGlass = glassScope() != null
     val page = glassPageBehind()
     Popup(
-        alignment = Alignment.BottomStart,
-        offset = popupOffset(menuAnchorOffset, pageHasGlass, endAligned = false),
+        popupPositionProvider = place,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true)
     ) {
@@ -1003,7 +1008,11 @@ private fun ReasoningEffortSelector(
     val menuOffsetPx = with(density) { menuOffset.dp.toPx() }
     val itemOffsetPx = with(density) { 18.dp.toPx() }
     val cascadeStepPx = with(density) { 6.dp.toPx() }
-    val menuAnchorOffset = with(density) { (48.dp + 8.dp).roundToPx() }
+    val menuPlace = rememberMenuPlace(
+        offset = popupOffset(with(density) { (48.dp + 8.dp).roundToPx() }, glassScope() != null, endAligned = true),
+        endAligned = true,
+        open = menuVisible
+    )
 
     val isActive = selectedEffort != ReasoningEffort.NONE
     val interactionSource = remember { MutableInteractionSource() }
@@ -1074,7 +1083,7 @@ private fun ReasoningEffortSelector(
         }
     }
 
-    Box(modifier = modifier.glassPourButton(pour)) {
+    Box(modifier = modifier.glassPourButton(pour).menuButton(menuPlace)) {
         glass?.GlassButton(
             onClick = onToggle,
             enabled = enabled,
@@ -1142,8 +1151,7 @@ private fun ReasoningEffortSelector(
         val page = glassPageBehind()
         if (menuVisible) {
             Popup(
-                alignment = Alignment.BottomEnd,
-                offset = popupOffset(menuAnchorOffset, glass != null, endAligned = true),
+                popupPositionProvider = menuPlace,
                 onDismissRequest = { expanded = false },
                 properties = PopupProperties(focusable = true)
             ) {
