@@ -2,6 +2,7 @@ package com.materialchat.ui.screens.chat
 
 import android.app.UiAutomation
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
@@ -319,9 +320,10 @@ class ChatVsFlowTest {
     private fun pickTwoFromThePlusMenu(onStep: (String) -> Unit = {}) {
         compose.onNodeWithContentDescription("Photos and models").performClick()
         until("the + menu is open") { shows("Compare models") }
-        // The keyboard may be on its way out, and the menu has to come along with its button.
+        // The keyboard may be on its way out, and the menu has to come along with its button. Before
+        // Android 11 the window of this test resizes for the keyboard; the app's own never does.
         fun place(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().let { it.positionOnScreen.y to it.size.height }
-        until("the menu stands right above its button") {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) until("the menu stands right above its button") {
             val (menuTop, menuHeight) = place(compose.onNodeWithText("Compare models"))
             val gap = place(compose.onNodeWithContentDescription("Photos and models")).first - (menuTop + menuHeight)
             gap in 0f..compose.density.run { 40.dp.toPx() }
