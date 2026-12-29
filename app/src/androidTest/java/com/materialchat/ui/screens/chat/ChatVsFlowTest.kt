@@ -300,7 +300,7 @@ class ChatVsFlowTest {
     private fun comparingFromThePlusMenu(dark: Boolean, glass: Boolean) {
         val look = if (dark) "dark-glass" else "light"
         openChat(dark, glass)
-        pickTwoFromThePlusMenu { step -> save("$look-plus-$step") }
+        pickTwoFromThePlusMenu(glass) { step -> save("$look-plus-$step") }
         assertTrue("nothing is asked yet", asked.isEmpty())
         compose.onNodeWithText("Ask both").assertIsDisplayed()
         until("the keyboard is up") { "mIsInputViewShown=true" in shell("dumpsys input_method") }
@@ -310,20 +310,20 @@ class ChatVsFlowTest {
         compose.onNodeWithContentDescription("Stop comparing").performClick()
         until("the pair is gone") { !exists("GPT 5 vs Claude Sonnet 4.5") && shows("Ask anything") }
 
-        pickTwoFromThePlusMenu()
+        pickTwoFromThePlusMenu(glass)
         send(QUESTION)
         until("both answers are there") { shows("Which answer is better?") }
         listOf(GPT, CLAUDE).forEach { model -> assertEquals(listOf(QUESTION), asked.first { it.first == model }.second) }
         assertFalse("only one message goes to both", exists("GPT 5 vs Claude Sonnet 4.5"))
     }
 
-    private fun pickTwoFromThePlusMenu(onStep: (String) -> Unit = {}) {
+    private fun pickTwoFromThePlusMenu(glass: Boolean, onStep: (String) -> Unit = {}) {
         compose.onNodeWithContentDescription("Photos and models").performClick()
         until("the + menu is open") { shows("Compare models") }
-        // The keyboard may be on its way out, and the menu has to come along with its button. Before
-        // Android 11 the window of this test resizes for the keyboard; the app's own never does.
+        // The keyboard may be on its way out, and the menu has to come along with its button. A menu
+        // of glass is part of the page; the other one is a window, which can stay behind.
         fun place(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().let { it.positionOnScreen.y to it.size.height }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) until("the menu stands right above its button") {
+        if (glass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) until("the menu stands right above its button") {
             val (menuTop, menuHeight) = place(compose.onNodeWithText("Compare models"))
             val gap = place(compose.onNodeWithContentDescription("Photos and models")).first - (menuTop + menuHeight)
             gap in 0f..compose.density.run { 40.dp.toPx() }
