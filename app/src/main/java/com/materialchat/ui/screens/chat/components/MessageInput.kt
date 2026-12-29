@@ -511,7 +511,7 @@ fun MessageInput(
                         ) {
                             if (inputText.isEmpty()) {
                                 Text(
-                                    text = if (comparedModels != null) "Ask both models" else "Ask anything",
+                                    text = if (comparedModels != null) "Ask both" else "Ask anything",
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     // One line, so the empty composer keeps its height on

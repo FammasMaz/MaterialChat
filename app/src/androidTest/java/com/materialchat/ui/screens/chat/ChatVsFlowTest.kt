@@ -32,6 +32,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -300,7 +301,7 @@ class ChatVsFlowTest {
         openChat(dark, glass)
         pickTwoFromThePlusMenu { step -> save("$look-plus-$step") }
         assertTrue("nothing is asked yet", asked.isEmpty())
-        compose.onNodeWithText("Ask both models").assertIsDisplayed()
+        compose.onNodeWithText("Ask both").assertIsDisplayed()
         until("the keyboard is up") { "mIsInputViewShown=true" in shell("dumpsys input_method") }
         rest(500)
         save("$look-plus-3-pair")
@@ -318,7 +319,14 @@ class ChatVsFlowTest {
     private fun pickTwoFromThePlusMenu(onStep: (String) -> Unit = {}) {
         compose.onNodeWithContentDescription("Photos and models").performClick()
         until("the + menu is open") { shows("Compare models") }
-        compose.waitForIdle()
+        // The keyboard may be on its way out, and the menu has to come along with its button.
+        fun place(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().let { it.positionOnScreen.y to it.size.height }
+        until("the menu stands right above its button") {
+            val (menuTop, menuHeight) = place(compose.onNodeWithText("Compare models"))
+            val gap = place(compose.onNodeWithContentDescription("Photos and models")).first - (menuTop + menuHeight)
+            gap in 0f..compose.density.run { 40.dp.toPx() }
+        }
+        rest(300)
         onStep("1-menu")
         compose.onNodeWithText("Compare models").performTouchInput { click() }
         until("the card is open on its second page") { shows("Use these two") }
@@ -447,6 +455,8 @@ class ChatVsFlowTest {
         until("the text is large") { compose.activity.resources.configuration.fontScale > 1.4f }
         instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_90)
         until("the phone lies on its side") { compose.activity.resources.configuration.let { it.screenWidthDp > it.screenHeightDp } }
+        // Not an empty chat: that opens the keyboard, which leaves no room for the header on its side.
+        answerOnce()
         openChat()
         compose.runOnIdle { viewModel.updateInputText(QUESTION) }
         openCard()
