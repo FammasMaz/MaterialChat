@@ -53,8 +53,8 @@ android {
         applicationId = "com.materialchat"
         minSdk = 26
         targetSdk = 36
-        versionCode = 244
-        versionName = "2.55.0"
+        versionCode = 243
+        versionName = "2.54.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
