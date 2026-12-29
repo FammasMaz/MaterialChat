@@ -1294,23 +1294,26 @@ class ChatViewModel @Inject constructor(
     // ========== Vs ==========
 
     /**
-     * Asks two models at once: what is in the composer, or the last question again when that is
-     * empty. Both answers appear in the chat, in the place of one reply.
+     * Asks two models at once: what is in the composer, or the last question [again]. Both answers
+     * appear in the chat, in the place of one reply.
+     *
+     * @return Whether the two are being asked
      */
-    fun startVs(first: AiModel, second: AiModel) = startVs(listOf(first.id, second.id), useComposer = true)
+    fun startVs(first: String, second: String, again: Boolean = false): Boolean =
+        startVs(listOf(first, second), asksDraft = !again)
 
     /** Asks the two models of a vs that has no answers once more. */
     fun retryVs() {
         viewModelScope.launch {
-            startVs(chatVs.modelsOf(activeConversationId.value), useComposer = false)
+            startVs(chatVs.modelsOf(activeConversationId.value), asksDraft = false)
         }
     }
 
-    private fun startVs(models: List<String>, useComposer: Boolean) {
-        val draft = _uiState.value as? ChatUiState.Success ?: return
-        if (draft.isStreaming || models.size != 2) return
-        val asksDraft = useComposer && draft.canSend
-        if (!asksDraft && draft.messages.none { it.message.role == MessageRole.USER }) return
+    private fun startVs(models: List<String>, asksDraft: Boolean): Boolean {
+        val draft = _uiState.value as? ChatUiState.Success ?: return false
+        if (draft.isStreaming || models.size != 2) return false
+        val hasQuestion = if (asksDraft) draft.canSend else draft.messages.any { it.message.role == MessageRole.USER }
+        if (!hasQuestion) return false
 
         updateSuccess { latest ->
             if (!asksDraft) latest.copy(streamingState = StreamingState.Starting)
@@ -1347,6 +1350,7 @@ class ChatViewModel @Inject constructor(
             }
             trackReply(targetConversationId, job)
         }
+        return true
     }
 
     /** Votes for answer A (0) or B (1), or for neither (null). The chat goes on with the winner. */
@@ -1729,52 +1733,13 @@ class ChatViewModel @Inject constructor(
     }
 
     /**
-     * Shows the redo model picker for the given assistant message.
-     */
-    fun showRedoModelPicker(messageId: String) {
-        val currentState = _uiState.value
-        if (currentState !is ChatUiState.Success) return
-        if (currentState.isStreaming) return
-
-        updateSuccess { latest -> latest.copy(
-            showRedoModelPicker = true,
-            redoTargetMessageId = messageId
-        ) }
-
-        // Ensure models are loaded
-        if (currentState.availableModels.isEmpty()) {
-            loadModels()
-        }
-    }
-
-    /**
-     * Hides the redo model picker.
-     */
-    fun hideRedoModelPicker() {
-        updateSuccess { currentState ->
-            currentState.copy(
-                showRedoModelPicker = false,
-                redoTargetMessageId = null
-            )
-        }
-    }
-
-    /**
      * Redo the response with a different model.
      * Creates a branch and navigates to it with autoSend=true.
      */
-    fun redoWithModel(model: AiModel) {
+    fun redoWithModel(targetMessageId: String, model: AiModel) {
         val currentState = _uiState.value
         if (currentState !is ChatUiState.Success) return
         if (currentState.isStreaming) return
-
-        val targetMessageId = currentState.redoTargetMessageId ?: return
-
-        // Hide picker immediately
-        updateSuccess { latest -> latest.copy(
-            showRedoModelPicker = false,
-            redoTargetMessageId = null
-        ) }
 
         viewModelScope.launch {
             try {

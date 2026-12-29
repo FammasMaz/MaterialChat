@@ -16,7 +16,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
@@ -99,6 +98,7 @@ class ChatVsFlowTest {
     private var remembersModel = true
     private var searchesWeb = false
     private var screen by mutableStateOf<ChatViewModel?>(null)
+    private var redoneWith: String? = null
 
     @Before
     fun setUp(): Unit = runBlocking {
@@ -258,16 +258,13 @@ class ChatVsFlowTest {
 
     @Test
     fun askingTheLastQuestionAgainAndStopBringsTheAnswerBack() {
-        runBlocking {
-            conversations.addMessage(Message(conversationId = CHAT, role = MessageRole.USER, content = QUESTION, createdAt = 10))
-            conversations.addMessage(
-                Message(conversationId = CHAT, role = MessageRole.ASSISTANT, content = "The first answer.", modelName = GPT, createdAt = 11)
-            )
-        }
+        answerOnce()
         gate = CompletableDeferred()
         openChat()
-        openVsPage()
+        openCardOfReply()
+        openVsTab()
         compose.onNodeWithText("Both answer your last question again.", substring = true).assertIsDisplayed()
+        save("light-again")
         askBoth()
         until("the vs stands where the answer was") { shows("Two models are answering") && !exists("The first answer.") }
 
@@ -276,6 +273,60 @@ class ChatVsFlowTest {
         until("the answer is back") { shows("The first answer.") && !exists("Two models are answering") }
         assertEquals(2, runBlocking { conversations.getMessages(CHAT) }.size)
         assertFalse(success().isStreaming)
+    }
+
+    /** The redo button of a reply leads to the same card, and there to another model for this reply only. */
+    @Test
+    fun theRedoButtonOfAReplyOpensTheCard() {
+        answerOnce()
+        openChat()
+        openCardOfReply()
+        compose.onNodeWithText("Pick a model to answer your question again.").assertIsDisplayed()
+        save("light-redo")
+        row("Gemini 2.5 Pro").performTouchInput { click() }
+        until("the question goes to the picked model") { redoneWith == GEMINI }
+        assertEquals("the chat keeps its model", GPT, runBlocking { conversations.getConversation(CHAT) }!!.modelName)
+    }
+
+    @Test
+    fun comparingFromThePlusMenuInLight() = comparingFromThePlusMenu(dark = false, glass = false)
+
+    @Test
+    fun comparingFromThePlusMenuInDarkWithGlass() = comparingFromThePlusMenu(dark = true, glass = true)
+
+    /** In a chat with nothing written yet: pick two models, then write. The next message goes to both. */
+    private fun comparingFromThePlusMenu(dark: Boolean, glass: Boolean) {
+        val look = if (dark) "dark-glass" else "light"
+        openChat(dark, glass)
+        pickTwoFromThePlusMenu { step -> save("$look-plus-$step") }
+        assertTrue("nothing is asked yet", asked.isEmpty())
+        compose.onNodeWithText("Ask both models").assertIsDisplayed()
+        until("the keyboard is up") { "mIsInputViewShown=true" in shell("dumpsys input_method") }
+        rest(500)
+        save("$look-plus-3-pair")
+
+        compose.onNodeWithContentDescription("Stop comparing").performClick()
+        until("the pair is gone") { !exists("GPT 5 vs Claude Sonnet 4.5") && shows("Ask anything") }
+
+        pickTwoFromThePlusMenu()
+        send(QUESTION)
+        until("both answers are there") { shows("Which answer is better?") }
+        listOf(GPT, CLAUDE).forEach { model -> assertEquals(listOf(QUESTION), asked.first { it.first == model }.second) }
+        assertFalse("only one message goes to both", exists("GPT 5 vs Claude Sonnet 4.5"))
+    }
+
+    private fun pickTwoFromThePlusMenu(onStep: (String) -> Unit = {}) {
+        compose.onNodeWithContentDescription("Photos and models").performClick()
+        until("the + menu is open") { shows("Compare models") }
+        compose.waitForIdle()
+        onStep("1-menu")
+        compose.onNodeWithText("Compare models").performTouchInput { click() }
+        until("the card is open on its second page") { shows("Use these two") }
+        compose.waitForIdle()
+        compose.onNodeWithText("Both answer the next message you write.", substring = true).assertIsDisplayed()
+        onStep("2-card")
+        compose.onNodeWithText("Use these two").performClick()
+        until("the two wait above the message box") { shows("GPT 5 vs Claude Sonnet 4.5") && !exists("Use these two") }
     }
 
     @Test
@@ -360,9 +411,9 @@ class ChatVsFlowTest {
         // What turning the phone does. A tester that only imitates it does not reach into the sheet.
         compose.activityRule.scenario.recreate()
         showChat()
-        until("the vs page is still open") { shows("Ask both") }
+        until("the vs page is still open") { shows("Use these two") }
         until("the picked opponent is still there") { aboveAndInTheList("Gemini 2.5 Pro") }
-        compose.onNodeWithText("Ask both").assertIsNotEnabled()
+        compose.onNodeWithText("Use these two").assertIsEnabled()
     }
 
     /** Answers taller than a layer: tables still scroll sideways, and the buttons below still work. */
@@ -396,16 +447,16 @@ class ChatVsFlowTest {
         until("the text is large") { compose.activity.resources.configuration.fontScale > 1.4f }
         instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_90)
         until("the phone lies on its side") { compose.activity.resources.configuration.let { it.screenWidthDp > it.screenHeightDp } }
-        runBlocking { conversations.addMessage(Message(conversationId = CHAT, role = MessageRole.USER, content = QUESTION)) }
         openChat()
+        compose.runOnIdle { viewModel.updateInputText(QUESTION) }
         openCard()
         save("light-landscape-large-switch")
         row("Claude Sonnet 4.5").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Vs: ask two models").performClick()
+        compose.onNodeWithContentDescription("Compare two models").performClick()
         until("the vs page is open") { shows("Ask both") }
         save("light-landscape-large-vs")
         assertTrue("a model to pick", compose.onAllNodes(hasText("Claude Sonnet 4.5") and isSelectable()).fetchSemanticsNodes().size == 2)
-        assertTrue(exists("Both answer your last question again.", substring = true))
+        assertTrue(exists("Both answer the message you just wrote.", substring = true))
         askBoth()
         until("both answers are there") { exists("Which answer is better?") }
         compose.waitForIdle()
@@ -493,7 +544,9 @@ class ChatVsFlowTest {
 
     private fun showChat(dark: Boolean = false, glass: Boolean = false) = compose.setContent {
         Themed(dark, glass) {
-            screen?.let { ChatScreen(onNavigateBack = {}, viewModel = it) }
+            screen?.let {
+                ChatScreen(onNavigateBack = {}, onNavigateToBranch = { _, _, model -> redoneWith = model }, viewModel = it)
+            }
         }
     }
 
@@ -514,10 +567,28 @@ class ChatVsFlowTest {
         compose.waitForIdle()
     }
 
+    private fun answerOnce() = runBlocking {
+        conversations.addMessage(Message(conversationId = CHAT, role = MessageRole.USER, content = QUESTION, createdAt = 10))
+        conversations.addMessage(
+            Message(conversationId = CHAT, role = MessageRole.ASSISTANT, content = "The first answer.", modelName = GPT, createdAt = 11)
+        )
+    }
+
+    private fun openCardOfReply() {
+        until("the reply has its buttons") { exists("The first answer.") }
+        compose.onNodeWithContentDescription("Redo or compare models").performTouchInput { click() }
+        until("the card is open") { shows("Search models") && shows("Recent") }
+        compose.waitForIdle()
+    }
+
     private fun openVsPage() {
         openCard()
-        compose.onNodeWithContentDescription("Vs: ask two models").performClick()
-        until("the vs page is open") { shows("Ask both") }
+        openVsTab()
+    }
+
+    private fun openVsTab() {
+        compose.onNodeWithContentDescription("Compare two models").performClick()
+        until("the vs page is open") { shows("Ask both") || shows("Use these two") }
         compose.waitForIdle()
     }
 

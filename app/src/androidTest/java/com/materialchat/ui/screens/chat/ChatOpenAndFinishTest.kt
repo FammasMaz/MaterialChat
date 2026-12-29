@@ -153,7 +153,7 @@ class ChatOpenAndFinishTest {
             MaterialTheme { Chat(state, listState) }
         }
         compose.waitForIdle()
-        fun plus() = compose.onNodeWithContentDescription("Image actions").fetchSemanticsNode().boundsInRoot
+        fun plus() = compose.onNodeWithContentDescription("Photos and models").fetchSemanticsNode().boundsInRoot
         fun reasoning() = compose.onNodeWithContentDescription("Reasoning", substring = true).fetchSemanticsNode().boundsInRoot
         fun reply() = compose.onNodeWithText("Message 39.", substring = true).fetchSemanticsNode().boundsInRoot
         val (plusBefore, reasoningBefore, replyBefore) = Triple(plus(), reasoning(), reply())

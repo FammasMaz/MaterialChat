@@ -84,8 +84,17 @@ import com.materialchat.ui.theme.SquircleShape
 import com.materialchat.ui.util.ModelNameParser
 import kotlinx.coroutines.launch
 
-/** What a vs would ask right now. */
-enum class VsQuestion { DRAFT, LAST_QUESTION, NONE }
+/** What the two models of a vs would answer. */
+enum class VsQuestion {
+    /** The message in the message box. */
+    DRAFT,
+
+    /** The box is empty: the two wait for the message the user writes next. */
+    NEXT_MESSAGE,
+
+    /** The card was opened from a reply: the question of that reply, once more. */
+    LAST_QUESTION
+}
 
 /** From this many models on, the list can be searched. */
 private const val SEARCH_FROM = 6
@@ -94,7 +103,8 @@ private const val SEARCH_FROM = 6
 private val CARD_MAX_HEIGHT = 560.dp
 
 /**
- * The card behind the model chip. Page one changes the model of the chat, page two asks two models
+ * The card behind the model chip, the + menu and the redo button of a reply. Page one changes the
+ * model of the chat, or answers a reply's question again with another one. Page two asks two models
  * the same question. Swiping and the switch on top both lead from one to the other.
  *
  * @param currentModel The id of the chat's model
@@ -102,6 +112,7 @@ private val CARD_MAX_HEIGHT = 560.dp
  * @param showsNiceNames Whether models show as a readable name and a provider instead of their id
  * @param provider The provider to show at first, or null for all
  * @param question What a vs would ask
+ * @param opensOnVs Whether page two is the first to show
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,14 +127,18 @@ fun ModelCard(
     onLoadModels: () -> Unit,
     onSwitch: (AiModel) -> Unit,
     onStartVs: (AiModel, AiModel) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    opensOnVs: Boolean = false
 ) {
+    // Set when the card opens: a sent message leaves the box empty while the card still slides out.
+    val asks = rememberSaveable { question }
+    val isRedo = asks == VsQuestion.LAST_QUESTION
     LaunchedEffect(Unit) { if (models.isEmpty() && !isLoading) onLoadModels() }
     // Set when the card opens: a reply ending behind it must not move the rows.
     val choices = remember(models, usedModels.isEmpty()) {
         models.distinctBy { it.id }.splitByRecentUse(usedModels) { it.id }
     }
-    val pagerState = rememberPagerState { 2 }
+    val pagerState = rememberPagerState(initialPage = if (opensOnVs) 1 else 0) { 2 }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
@@ -139,8 +154,8 @@ fun ModelCard(
         Column(modifier = Modifier.fillMaxWidth()) {
             FollowSwitch(
                 pagerState = pagerState,
-                labels = listOf("Switch", "Vs"),
-                descriptions = listOf("Switch model", "Vs: ask two models"),
+                labels = listOf(if (isRedo) "Redo" else "Switch", "Compare"),
+                descriptions = listOf(if (isRedo) "Redo with another model" else "Switch model", "Compare two models"),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = SheetGutter)
@@ -159,13 +174,14 @@ fun ModelCard(
                         choices = choices,
                         showsNiceNames = showsNiceNames,
                         initialProvider = provider,
+                        isRedo = isRedo,
                         onSwitch = { model -> closeAnd { onSwitch(model) } }
                     )
                     else -> VsPage(
                         currentModel = currentModel,
                         choices = choices,
                         showsNiceNames = showsNiceNames,
-                        question = question,
+                        question = asks,
                         onStart = { first, second -> closeAnd { onStartVs(first, second) } }
                     )
                 }
@@ -198,6 +214,7 @@ private fun SwitchPage(
     choices: RecentModels<AiModel>,
     showsNiceNames: Boolean,
     initialProvider: String?,
+    isRedo: Boolean,
     onSwitch: (AiModel) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -221,6 +238,12 @@ private fun SwitchPage(
 
     @Composable
     fun Controls() {
+        if (isRedo) Text(
+            text = "Pick a model to answer your question again.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = SheetGutter).padding(top = 16.dp)
+        )
         if (all.size >= SEARCH_FROM) {
             SearchField(query = query, onQueryChange = { query = it }, placeholder = "Search models")
         }
@@ -322,8 +345,8 @@ private fun VsPage(
         Text(
             text = when (question) {
                 VsQuestion.DRAFT -> "Both answer the message you just wrote."
+                VsQuestion.NEXT_MESSAGE -> "Both answer the next message you write."
                 VsQuestion.LAST_QUESTION -> "Both answer your last question again."
-                VsQuestion.NONE -> "Write a message first. Then both can answer it."
             } + " You see who is who after your vote.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -362,8 +385,8 @@ private fun VsPage(
     fun AskBoth() {
         ExpressiveButton(
             onClick = { if (first != null && second != null) onStart(first, second) },
-            text = "Ask both",
-            enabled = first != null && second != null && question != VsQuestion.NONE,
+            text = if (question == VsQuestion.NEXT_MESSAGE) "Use these two" else "Ask both",
+            enabled = first != null && second != null,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = SheetGutter)
@@ -490,7 +513,7 @@ private fun LazyListScope.modelRows(
     section(if (models.recent.isEmpty()) "Models" else "Other models", models.others)
 }
 
-private fun titleOf(model: AiModel, showsNiceNames: Boolean): String =
+internal fun titleOf(model: AiModel, showsNiceNames: Boolean): String =
     if (showsNiceNames) ModelNameParser.parse(model.id).model else model.name
 
 /** The company behind a model, or null when its id does not say. */

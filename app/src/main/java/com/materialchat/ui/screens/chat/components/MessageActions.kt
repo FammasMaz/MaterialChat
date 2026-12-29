@@ -391,7 +391,7 @@ private val MessageActionKind.label: String
         MessageActionKind.Copy -> "Copy message"
         MessageActionKind.Quote -> "Quote message"
         MessageActionKind.Branch -> "Branch chat"
-        MessageActionKind.RedoWithModel -> "Redo with different model"
+        MessageActionKind.RedoWithModel -> "Redo or compare models"
         MessageActionKind.Regenerate -> "Regenerate response"
     }
 

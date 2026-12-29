@@ -224,7 +224,7 @@ class GlassControlsTest {
 
         compose.onNodeWithText("Draft").performTextInput("a")
         compose.onNodeWithContentDescription("Send message").performClick()
-        compose.onNodeWithContentDescription("Image actions").performClick()
+        compose.onNodeWithContentDescription("Photos and models").performClick()
         compose.onNodeWithText("Take photo").assertExists()
         compose.runOnIdle {
             assertTrue("typing reaches the message box", typed.contains("a"))
@@ -556,9 +556,9 @@ class GlassControlsTest {
             Themed { GlassHost(Modifier.fillMaxSize()) { Chat(LazyListState(), onTakePhoto = { photos++ }) } }
         }
         compose.waitForIdle()
-        val items = listOf("Take photo", "Attach photo", "Create image")
+        val items = listOf("Take photo", "Attach photo", "Create image", "Compare models")
         fun bounds(item: String) = compose.onNodeWithText(item).fetchSemanticsNode().boundsInRoot
-        val plus = compose.onNodeWithContentDescription("Image actions")
+        val plus = compose.onNodeWithContentDescription("Photos and models")
 
         compose.mainClock.autoAdvance = false
         plus.performClick()
@@ -718,7 +718,7 @@ class GlassControlsTest {
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(ReasoningEffort.LOW, effort) }
 
-        compose.onNodeWithContentDescription("Image actions").performClick()
+        compose.onNodeWithContentDescription("Photos and models").performClick()
         compose.onNodeWithText("Create image").assertExists()
         compose.waitForIdle()
         save(picture(), "glass-plus-menu")

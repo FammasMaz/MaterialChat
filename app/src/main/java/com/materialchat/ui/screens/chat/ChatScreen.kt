@@ -1,5 +1,7 @@
 package com.materialchat.ui.screens.chat
 
+import com.materialchat.domain.model.AiModel
+import com.materialchat.ui.screens.chat.components.titleOf
 import androidx.compose.runtime.CompositionLocalProvider
 import com.materialchat.ui.screens.chat.components.MessageOrigin
 import com.materialchat.ui.screens.chat.components.LocalMessageOrigin
@@ -135,7 +137,6 @@ import com.materialchat.ui.screens.chat.components.VsActions
 import com.materialchat.ui.screens.chat.components.VsQuestion
 import com.materialchat.ui.screens.chat.components.VsReplySlot
 import com.materialchat.ui.screens.chat.components.MessageInput
-import com.materialchat.ui.screens.chat.components.RedoModelPickerSheet
 import com.materialchat.ui.screens.chat.components.DateSeparator
 import com.materialchat.ui.screens.chat.components.ScrollToBottomFab
 import com.materialchat.ui.screens.chat.components.HoldListPositionAcrossTopInset
@@ -240,6 +241,17 @@ fun ChatScreen(
     var isModelCardOpen by rememberSaveable { mutableStateOf(false) }
     // The provider whose chip was tapped, or null for the whole list.
     var modelCardProvider by rememberSaveable { mutableStateOf<String?>(null) }
+    var modelCardOpensOnVs by rememberSaveable { mutableStateOf(false) }
+    // The reply whose button opened the card, or null.
+    var modelCardReplyId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Ids of the two models that both answer the next message.
+    var nextVs by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    fun openModelCard(provider: String? = null, onVs: Boolean = false, replyId: String? = null) {
+        modelCardProvider = provider
+        modelCardOpensOnVs = onVs
+        modelCardReplyId = replyId
+        isModelCardOpen = true
+    }
     val vsActions = remember(viewModel) {
         VsActions(
             onVote = viewModel::voteVs,
@@ -445,10 +457,7 @@ fun ChatScreen(
                         contextWindowUsage = state.contextWindowUsage,
                         onNavigateBack = { viewModel.navigateBack() },
                         onExportClick = { viewModel.showExportOptions() },
-                        onModelClick = { provider ->
-                            modelCardProvider = provider
-                            isModelCardOpen = true
-                        },
+                        onModelClick = { provider -> openModelCard(provider) },
                         onMindMapClick = { onNavigateToMindMap(state.conversationId) },
                         // A temporary chat never uses memory anyway.
                         canChangeMemory = state.messages.isEmpty() && !state.isEphemeral,
@@ -520,7 +529,11 @@ fun ChatScreen(
                     paddingValues = paddingValues,
                     listState = listState,
                     onInputChange = { viewModel.updateInputText(it) },
-                    onSendMessage = { viewModel.sendMessage() },
+                    onSendMessage = {
+                        val pair = nextVs
+                        if (pair == null) viewModel.sendMessage()
+                        else if (viewModel.startVs(pair[0], pair[1])) nextVs = null
+                    },
                     onGenerateImage = { viewModel.generateImage() },
                     onCancelStreaming = { viewModel.cancelStreaming() },
                     vsActions = vsActions,
@@ -530,7 +543,13 @@ fun ChatScreen(
                     },
                     onRegenerateResponse = { viewModel.regenerateResponse() },
                     onBranchFromMessage = { messageId -> viewModel.branchFromMessage(messageId) },
-                    onRedoWithModel = { messageId -> viewModel.showRedoModelPicker(messageId) },
+                    onRedoWithModel = { messageId -> openModelCard(replyId = messageId) },
+                    onCompareModels = { openModelCard(onVs = true) },
+                    comparedModels = nextVs?.joinToString(" vs ") { id ->
+                        val model = state.availableModels.find { it.id == id } ?: AiModel(id = id, providerId = "")
+                        titleOf(model, state.beautifulModelNamesEnabled)
+                    },
+                    onClearCompared = { nextVs = null },
                     onBookmarkToggle = { messageId -> viewModel.toggleBookmark(messageId) },
                     onBookmarkLongPress = { messageId -> viewModel.showAddBookmarkSheet(messageId) },
                     bookmarkedMessageIds = state.bookmarkedMessageIds,
@@ -608,7 +627,7 @@ fun ChatScreen(
                     onExportFormat = { format -> viewModel.exportConversation(format) }
                 )
 
-                // The model card: switch the model, or ask two at once
+                // The model card: another model for the chat or for one reply, or two at once
                 if (isModelCardOpen) {
                     ModelCard(
                         currentModel = state.modelName,
@@ -618,13 +637,21 @@ fun ChatScreen(
                         showsNiceNames = state.beautifulModelNamesEnabled,
                         provider = modelCardProvider,
                         question = when {
-                            state.inputText.isNotBlank() || state.hasAttachments -> VsQuestion.DRAFT
-                            state.messages.any { it.message.role == MessageRole.USER } -> VsQuestion.LAST_QUESTION
-                            else -> VsQuestion.NONE
+                            modelCardReplyId != null -> VsQuestion.LAST_QUESTION
+                            state.canSend -> VsQuestion.DRAFT
+                            else -> VsQuestion.NEXT_MESSAGE
                         },
+                        opensOnVs = modelCardOpensOnVs,
                         onLoadModels = { viewModel.loadModels() },
-                        onSwitch = viewModel::changeModel,
-                        onStartVs = viewModel::startVs,
+                        onSwitch = { model ->
+                            val replyId = modelCardReplyId
+                            if (replyId == null) viewModel.changeModel(model) else viewModel.redoWithModel(replyId, model)
+                        },
+                        onStartVs = { first, second ->
+                            val again = modelCardReplyId != null
+                            if (again || state.canSend) viewModel.startVs(first.id, second.id, again)
+                            else nextVs = listOf(first.id, second.id)
+                        },
                         onDismiss = {
                             isModelCardOpen = false
                             // The header was only opened for its chip; the messages need the room.
@@ -632,17 +659,6 @@ fun ChatScreen(
                         }
                     )
                 }
-
-                // Redo model picker bottom sheet
-                RedoModelPickerSheet(
-                    isVisible = state.showRedoModelPicker,
-                    models = state.availableModels,
-                    usedModels = state.usedModels,
-                    isLoading = state.isLoadingModels,
-                    currentModelName = state.modelName,
-                    onModelSelected = { model -> viewModel.redoWithModel(model) },
-                    onDismiss = { viewModel.hideRedoModelPicker() }
-                )
 
                 // Add bookmark bottom sheet
                 AddBookmarkSheet(
@@ -743,6 +759,9 @@ internal fun ChatContent(
     onOpenCanvas: (com.materialchat.domain.model.CanvasArtifact) -> Unit = {},
     onQuoteMessage: (String) -> Unit = {},
     vsActions: VsActions = VsActions(),
+    onCompareModels: () -> Unit = {},
+    comparedModels: String? = null,
+    onClearCompared: () -> Unit = {},
     onClearQuote: () -> Unit = {},
     quotedMessage: com.materialchat.domain.model.Message? = null,
     onComposerHeightChange: (Int) -> Unit = {},
@@ -1190,6 +1209,9 @@ internal fun ChatContent(
                 onAttachImage = onAttachImage,
                 onTakePhoto = onTakePhoto,
                 onGenerateImage = onGenerateImage,
+                onCompareModels = onCompareModels,
+                comparedModels = comparedModels,
+                onClearCompared = onClearCompared,
                 onRemoveAttachment = onRemoveAttachment,
                 reasoningEffort = reasoningEffort,
                 onReasoningEffortChange = onReasoningEffortChange,

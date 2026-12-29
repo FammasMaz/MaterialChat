@@ -37,9 +37,27 @@ import com.materialchat.ui.theme.CustomShapes
 import com.materialchat.ui.theme.ExpressiveMotion
 import com.materialchat.ui.theme.ExpressiveShapes
 
+/** The quoted message above the message box, after a swipe on it. */
+@Composable
+fun QuoteReplyPreview(
+    quotedText: String,
+    quotedRole: String,
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    hapticsEnabled: Boolean = true
+) = ComposerNote(
+    label = quotedRole,
+    text = quotedText,
+    closeDescription = "Clear quote",
+    visible = visible,
+    onDismiss = onDismiss,
+    modifier = modifier,
+    hapticsEnabled = hapticsEnabled
+)
+
 /**
- * Quote reply preview shown above the message input when the user swipes
- * on a message to quote it.
+ * What comes along with the next message, above the message box, with a button to drop it.
  *
  * Follows M3 Expressive guidelines:
  * - Contained design with rounded corners and tonal surface
@@ -48,16 +66,16 @@ import com.materialchat.ui.theme.ExpressiveShapes
  * - 48dp close button touch target
  * - Haptic feedback on dismiss
  *
- * @param quotedText The text of the message being quoted (truncated preview)
- * @param quotedRole Label for the quoted source ("You" or "Assistant")
- * @param visible Whether the quote preview is visible
- * @param onDismiss Callback when the user clears the quote
+ * @param label The small line on top
+ * @param text What comes along, cut after two lines
+ * @param closeDescription What the button says to a screen reader
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun QuoteReplyPreview(
-    quotedText: String,
-    quotedRole: String,
+internal fun ComposerNote(
+    label: String,
+    text: String,
+    closeDescription: String,
     visible: Boolean,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -112,12 +130,12 @@ fun QuoteReplyPreview(
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = quotedRole,
+                        text = label,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = quotedText,
+                        text = text,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -137,7 +155,7 @@ fun QuoteReplyPreview(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Clear quote",
+                        contentDescription = closeDescription,
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )

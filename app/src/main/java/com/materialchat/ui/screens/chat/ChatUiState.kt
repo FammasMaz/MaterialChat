@@ -67,8 +67,6 @@ sealed interface ChatUiState {
         val reasoningEffort: ReasoningEffort = ReasoningEffort.HIGH,
         val beautifulModelNamesEnabled: Boolean = true,
         val alwaysShowThinking: Boolean = false,
-        val showRedoModelPicker: Boolean = false,
-        val redoTargetMessageId: String? = null,
         val slideDirection: Int = 0,
         /**
          * After switching to another version of an answer that has more messages below it: the

@@ -1,5 +1,8 @@
 package com.materialchat.ui.screens.chat.components
 
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.materialchat.ui.glass.glassContentAlpha
@@ -171,6 +174,7 @@ internal const val COMPOSER_SEND = 3
  * @param onCancel Callback when stop button is clicked (during streaming)
  * @param onAttachImage Callback when the attach image button is clicked
  * @param onRemoveAttachment Callback when an attachment is removed
+ * @param comparedModels The two models that both answer the next message, or null
  * @param modifier Modifier for the input bar container
  * @param hapticsEnabled Whether haptic feedback is enabled
  */
@@ -187,6 +191,7 @@ fun MessageInput(
     onAttachImage: () -> Unit = {},
     onTakePhoto: () -> Unit = {},
     onGenerateImage: () -> Unit = {},
+    onCompareModels: () -> Unit = {},
     onRemoveAttachment: (Attachment) -> Unit = {},
     reasoningEffort: ReasoningEffort = ReasoningEffort.HIGH,
     onReasoningEffortChange: (ReasoningEffort) -> Unit = {},
@@ -195,6 +200,8 @@ fun MessageInput(
     shouldAutoFocus: Boolean = false,
     quotedMessage: Message? = null,
     onClearQuote: () -> Unit = {},
+    comparedModels: String? = null,
+    onClearCompared: () -> Unit = {},
     showTokenCounter: Boolean = false
 ) {
     val haptics = rememberHapticFeedback()
@@ -215,6 +222,19 @@ fun MessageInput(
             focusRequester.requestFocus()
             keyboardController?.show()
         }
+    }
+
+    // Two models were picked for the next message, so on with writing it. The card has its own
+    // window; the keyboard only comes up once that is gone.
+    val windowInfo = LocalWindowInfo.current
+    var writingFor by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(comparedModels) {
+        if (comparedModels == writingFor) return@LaunchedEffect
+        writingFor = comparedModels
+        if (comparedModels == null) return@LaunchedEffect
+        snapshotFlow { windowInfo.isWindowFocused }.first { it }
+        focusRequester.requestFocus()
+        keyboardController?.show()
     }
 
     LaunchedEffect(inputText) {
@@ -240,7 +260,7 @@ fun MessageInput(
             }
         }
     }
-    val plusPour = rememberGlassPour(count = 3)
+    val plusPour = rememberGlassPour(count = 4)
 
     // M3 Expressive: Transparent container, edge-to-edge with nav bar padding
     Column(
@@ -262,6 +282,17 @@ fun MessageInput(
             },
             visible = quotedMessage != null,
             onDismiss = onClearQuote,
+            hapticsEnabled = hapticsEnabled
+        )
+
+        var shownPair by remember { mutableStateOf(comparedModels) }
+        if (comparedModels != null && comparedModels != shownPair) shownPair = comparedModels
+        ComposerNote(
+            label = "Both answer your next message",
+            text = shownPair.orEmpty(),
+            closeDescription = "Stop comparing",
+            visible = comparedModels != null,
+            onDismiss = onClearCompared,
             hapticsEnabled = hapticsEnabled
         )
 
@@ -294,7 +325,7 @@ fun MessageInput(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Add menu - compact image actions, kept behind the familiar plus affordance.
+            // Add menu - photos, pictures and comparing models, kept behind the familiar plus affordance.
             // The + turns into a × on the spatial spring while the menu is open.
             val plusOpen = imageActionMenuExpanded || plusPour.open
             val plusRotation by animateFloatAsState(
@@ -305,7 +336,7 @@ fun MessageInput(
             Box(Modifier.glassPourButton(plusPour)) {
                 InputShapeButton(
                     icon = Icons.Filled.Add,
-                    contentDescription = "Image actions",
+                    contentDescription = "Photos and models",
                     iconRotation = plusRotation,
                     enabled = !isStreaming,
                     containerColor = if (!isStreaming) {
@@ -353,6 +384,9 @@ fun MessageInput(
                         },
                         GlassPourItem(scheme.primaryContainer, scheme.onPrimaryContainer, poured(onGenerateImage)) {
                             PourLabel(Icons.Filled.AutoAwesome, "Create image")
+                        },
+                        GlassPourItem(scheme.secondaryContainer, scheme.onSecondaryContainer, poured(onCompareModels)) {
+                            PourLabel(Icons.AutoMirrored.Filled.CompareArrows, "Compare models")
                         }
                     ),
                     fromEnd = false,
@@ -373,6 +407,10 @@ fun MessageInput(
                     onGenerateImage = {
                         imageActionMenuExpanded = false
                         onGenerateImage()
+                    },
+                    onCompareModels = {
+                        imageActionMenuExpanded = false
+                        onCompareModels()
                     }
                 )
             }
@@ -473,7 +511,7 @@ fun MessageInput(
                         ) {
                             if (inputText.isEmpty()) {
                                 Text(
-                                    text = "Ask anything",
+                                    text = if (comparedModels != null) "Ask both models" else "Ask anything",
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     // One line, so the empty composer keeps its height on
@@ -687,7 +725,8 @@ private fun ImageActionMenu(
     onDismiss: () -> Unit,
     onAttachImage: () -> Unit,
     onTakePhoto: () -> Unit,
-    onGenerateImage: () -> Unit
+    onGenerateImage: () -> Unit,
+    onCompareModels: () -> Unit
 ) {
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(expanded) {
@@ -739,7 +778,7 @@ private fun ImageActionMenu(
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true)
     ) {
-        // One connected vertical group (2dp joins, per-position corners) instead of three
+        // One connected vertical group (2dp joins, per-position corners) instead of four
         // floating pills.
         val innerCorner = 8.dp
         val reveal = Modifier.graphicsLayer {
@@ -784,12 +823,21 @@ private fun ImageActionMenu(
                 label = "Create image",
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                restingShape = RoundedCornerShape(innerCorner),
+                glassGroup = menuGroup,
+                onClick = onGenerateImage
+            )
+            ImageActionPill(
+                icon = Icons.AutoMirrored.Filled.CompareArrows,
+                label = "Compare models",
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 restingShape = RoundedCornerShape(
                     topStart = innerCorner, topEnd = innerCorner,
                     bottomStart = menuOuterCorner, bottomEnd = menuOuterCorner
                 ),
                 glassGroup = menuGroup,
-                onClick = onGenerateImage
+                onClick = onCompareModels
             )
         }
         }

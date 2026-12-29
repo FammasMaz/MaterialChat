@@ -28,7 +28,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
@@ -376,7 +375,7 @@ class ChatStreamingSurfaceTest {
 
         stop.assertIsDisplayed().assertIsEnabled()
         send.assertDoesNotExist()
-        compose.onNodeWithContentDescription("Image actions").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Photos and models").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(listOf("send:Test message"), actions) }
         saveEvidence("composer-streaming")
         stop.performTouchInput { click() }
@@ -452,29 +451,6 @@ class ChatStreamingSurfaceTest {
         folded.performTouchInput { click() }
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(false, header.isCollapsed) }
-    }
-
-    @OptIn(ExperimentalMaterial3Api::class)
-    @Test
-    fun redoSheetMarksTheCurrentModelAndPicksAnother() {
-        val models = listOf("gpt-4.1", "gpt-5").map { AiModel(id = it, providerId = "test") }
-        val picked = mutableListOf<String>()
-        compose.setContent {
-            MaterialChatTheme(hapticsEnabled = false) {
-                RedoModelPickerSheet(
-                    isVisible = true,
-                    models = models,
-                    usedModels = emptyList(),
-                    isLoading = false,
-                    currentModelName = "gpt-4.1",
-                    onModelSelected = { picked += it.id },
-                    onDismiss = {}
-                )
-            }
-        }
-        compose.onNodeWithText("gpt-4.1").assertIsDisplayed().assertIsSelected()
-        compose.onNodeWithText("gpt-5").assertIsDisplayed().assertIsNotSelected().performTouchInput { click() }
-        compose.runOnIdle { assertEquals(listOf("gpt-5"), picked) }
     }
 
     @Test
